@@ -199,9 +199,10 @@ export class AudioEngine {
    *  - Per-scene Mute Range [audioMuteStart, audioMuteEnd] (silences bad syllables like "바디포스-" cleanly!)
    *  - 45ms smooth fade-in/out at clip edges (prevents audio clicks on cut switches)
    */
-  computeSceneClipGain(scene, clipTime, globalEnabled) {
+  computeSceneClipGain(scene, clipTime, globalEnabled, globalVol01 = 1.0) {
     if (!globalEnabled || !scene) return 0;
-    const vol = (scene.clipVolume != null ? Number(scene.clipVolume) : 100) / 100;
+    const sceneVol = (scene.clipVolume != null ? Number(scene.clipVolume) : 100) / 100;
+    const vol = Math.max(0, Math.min(2.25, sceneVol * Math.max(0, Number(globalVol01) || 0)));
     if (vol <= 0.001) return 0;
 
     const mStart = scene.audioMuteStart != null && scene.audioMuteStart !== '' ? Number(scene.audioMuteStart) : null;

@@ -482,6 +482,67 @@ export const CREATOR_TOPICS = [
       };
     },
   },
+  {
+    id: 'longform-youtube',
+    name: '유튜브 롱폼 (16:9 가로)',
+    shortName: '16:9 롱폼',
+    tagline: '가로 Full HD · 긴 영상 이어붙이기 · 자막',
+    isCommerce: false,
+    accentSwatch: '#dc2626',
+    svgIcon: '<rect x="2" y="5" width="20" height="14" rx="3"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor"/>',
+    preset: {
+      aspectRatio: '16:9',
+      template: 'youtube-vlog',
+      bgmPreset: 'vlog-lofi',
+      bgmVolume: 24,
+      colorGrade: 'original',
+      colorGradeStrength: 100,
+      fontPreset: 'gowun-dodum',
+      subtitleStyle: 'cinema-box',
+      subtitleAnim: 'fade-up',
+      subtitlePos: 'bottom',
+      transitionStyle: 'fade',
+      accentColor: '#f5d08a',
+      cornerCoverMode: 'none',
+      endBrandOnly: false,
+      showWatermark: false,
+      showProgress: false,
+      keepClipAudio: true,
+      multiAnglePace: '3.0',
+      cropWatermark: false,
+    },
+    form: {
+      sectionTitle: '2단계. 롱폼 영상 제목 · 챕터 메모',
+      nameLabel: '유튜브 롱폼 제목',
+      namePlaceholder: '예: 발리 신혼여행 4박 5일 풀 브이로그 / 자취생 주말 브이로그',
+      featuresLabel: '주요 챕터 · 구간 메모 (선택)',
+      featuresPlaceholder: '예: 1일차 공항 출발, 리조트 룸투어, 선셋 디너, 마지막 날 정리',
+      ctaLabel: '엔딩 인사 문구 (비워도 OK)',
+      ctaDefault: '오늘도 끝까지 시청해 주셔서 감사합니다 ✨',
+      defaultTitle: '신혼여행 4박 5일 풀 브이로그',
+      defaultFeatures: '설레는 공항 출발, 꿈같던 리조트 룸투어, 노을 지는 저녁 산책',
+    },
+    demoPalette: [
+      ['#1c1b22', '#8f5d3d', 'EPISODE 01', '16:9 가로 롱폼 브이로그'],
+      ['#162633', '#c8844c', 'CHAPTER 02', '긴 영상을 여러 개 이어붙여 편집'],
+      ['#211f1b', '#a88454', 'CHAPTER 03', '원본 볼륨 + 깔끔한 하단 자막'],
+      ['#14151c', '#e7c268', 'OUTRO', '끝까지 시청해 주셔서 감사합니다'],
+    ],
+    buildStoryboard: (title, feats, cta) => {
+      const t = title || '나의 첫 16:9 풀 브이로그';
+      const f = feats.length ? feats : ['설레는 시작 순간', '가장 기억에 남는 하이라이트', '여유로웠던 오후의 기록'];
+      return {
+        scenes: [
+          { role: 'hook', badge: 'FULL VLOG', headline: `[${t}]`, subtext: '16:9 와이드 브이로그', narration: `안녕하세요! 오늘은 ${t} 영상을 담아봤어요.`, motion: 'static', sfx: 'none', duration: 4.0 },
+          { role: 'feature', badge: 'CHAPTER 01', headline: `[${f[0]}]`, subtext: '첫 번째 이야기', narration: `${f[0]}부터 시작해 볼게요.`, motion: 'static', sfx: 'none', duration: 4.0 },
+          { role: 'detail', badge: 'CHAPTER 02', headline: `[${f[1] || '하이라이트 순간'}]`, subtext: '가장 좋았던 순간', narration: `${f[1] || '이 장면이 정말 좋았어요'}.`, motion: 'static', sfx: 'none', duration: 4.0 },
+          { role: 'cta', badge: 'OUTRO', headline: cta || '끝까지 시청해 주셔서 감사합니다', subtext: t, narration: `다음 영상에서 또 만나요!`, motion: 'static', sfx: 'none', duration: 3.5 },
+        ],
+        caption: `🎬 ${t}\n\n${f.map((x, i) => `0${i + 1}. ${x}`).join('\n')}\n\n${cta || '끝까지 시청해 주셔서 감사합니다 ✨'}`,
+        hashtags: '#유튜브브이로그 #롱폼브이로그 #여행브이로그 #신혼여행브이로그 #일상브이로그',
+      };
+    },
+  },
 ];
 
 export function getTopicById(topicId) {

@@ -303,7 +303,8 @@ export async function exportReelsVideo({
         const clipGain = audioEngine.computeSceneClipGain(
           info.scene,
           clipTime,
-          state.audio.keepClipAudio !== false
+          state.audio.keepClipAudio !== false,
+          (state.audio.globalClipVolume ?? 100) / 100
         );
         audioEngine.setClipAudioGain(clipGain);
         audioEngine.updateAutoDucking({
@@ -312,7 +313,7 @@ export async function exportReelsVideo({
           clipGain,
           baseBgmVol01: state.audio.bgmVolume / 100,
           enableBgm: state.audio.enableBgm !== false,
-          autoDuck: state.audio.autoDuck !== false,
+          autoDuck: false,
           enableTts: state.audio.enableTtsVoice !== false,
           bgmFadeIn: Number(state.audio.bgmFadeIn) || 0,
           bgmFadeOut: Number(state.audio.bgmFadeOut) || 0,

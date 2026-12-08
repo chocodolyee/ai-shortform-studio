@@ -8,7 +8,8 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23f6d98a'/%3E%3Cstop offset='1' stop-color='%23c69334'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%230d0d11'/%3E%3Crect x='3' y='3' width='58' height='58' rx='14' fill='none' stroke='url(%23g)' stroke-width='3'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-weight='900' font-size='28' fill='url(%23g)'%3EAI%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Jua&family=Montserrat:wght@700;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Black+Han+Sans&family=Do+Hyeon&family=Gaegu:wght@400;700&family=Gamja+Flower&family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&family=Hi+Melody&family=IBM+Plex+Sans+KR:wght@500;700&family=Jua&family=Montserrat:wght@700;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@700;800&family=Nanum+Myeongjo:wght@700;800&family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@700;900&family=Noto+Serif+KR:wght@700;900&family=Poor+Story&family=Single+Day&family=Song+Myung&family=Sunflower:wght@500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -57,8 +58,8 @@
           </button>
           <div class="topbar-dropdown hidden">
             <button id="btnOpenTopicWizardMenu" type="button" class="dropdown-item" title="8가지 인기 숏폼 주제 중 골라서 음악·자막·색감 자동 세팅">
-              <span>주제 선택 마법사 (8종)</span>
-              <small>브이로그 · 맛집 · 아기 · 펫 · 쇼핑몰</small>
+              <span>주제 선택 마법사 (9종)</span>
+              <small>브이로그 · 맛집 · 아기 · 펫 · 16:9 롱폼</small>
             </button>
             <button id="btnLoadDemo" type="button" class="dropdown-item" title="선택한 주제에 맞는 샘플 4컷 다시 불러오기">
               <span>현재 주제 샘플 불러오기</span>
@@ -124,7 +125,7 @@
     <div id="easyModeBanner" class="easy-mode-banner">
       <span><strong>3단계 초간단 편집</strong> — ① 사진·영상 올리기 → ② 제목 쓰고 <strong>원클릭 자동 완성</strong> → ③ 우측 상단 <strong>내보내기</strong></span>
       <div style="display:flex;align-items:center;gap:6px;">
-        <button id="btnChangeTopicBanner" type="button" class="btn btn-outline btn-xs">주제 바꾸기 (8종)</button>
+        <button id="btnChangeTopicBanner" type="button" class="btn btn-outline btn-xs">주제 바꾸기 (9종)</button>
         <button id="btnSwitchToProBanner" type="button" class="btn btn-ghost btn-xs">전문가 기능 모두 보기</button>
       </div>
     </div>
@@ -171,6 +172,10 @@
         <button class="rail-item tab pro-only" data-tab="ai-kit" title="10대 3D 앵글 Flow 키트 및 무료 멀티AI 브리프">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
           <span>AI기획</span>
+        </button>
+        <button id="btnOpenShortcutsModal" type="button" class="rail-item rail-bottom-btn" title="편집 단축키 가이드 열기 (단축키 ?)" aria-label="편집 단축키 가이드">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01"/><path d="M10 9h.01"/><path d="M14 9h.01"/><path d="M18 9h.01"/><path d="M6 13h.01"/><path d="M18 13h.01"/><path d="M8 15h8"/></svg>
+          <span>단축키</span>
         </button>
       </nav>
 
@@ -672,12 +677,28 @@
                   </select>
                 </div>
                 <div class="field">
-                  <label for="fontPreset">트렌디 폰트 스타일</label>
+                  <label for="fontPreset">상업적 무료 인기 폰트 (20종)</label>
                   <select id="fontPreset">
-                    <option value="modern-trend">모던 트렌드 (Pretendard · 추천)</option>
-                    <option value="sport-impact">스포츠 임팩트 (Do Hyeon)</option>
-                    <option value="bold-poster">시선강탈 포스터 (Black Han Sans)</option>
-                    <option value="soft-friendly">친근 리뷰형 (Jua)</option>
+                    <option value="modern-trend">프리텐다드 (모던 표준 · 추천)</option>
+                    <option value="noto-sans">노토산스 KR (깔끔 정보/유튜브)</option>
+                    <option value="ibm-plex">IBM 플렉스 (세련된 에디토리얼)</option>
+                    <option value="gowun-dodum">고운돋움 (감성 브이로그 · 담백)</option>
+                    <option value="gowun-batang">고운바탕 (신혼여행 · 감성 영화)</option>
+                    <option value="noto-serif">본명조 (매거진 · 고급 화보)</option>
+                    <option value="nanum-myeongjo">나눔명조 (따뜻한 에세이 · 추억)</option>
+                    <option value="song-myung">송명 (시네마 포스터 타이틀)</option>
+                    <option value="sport-impact">배민 도현체 (예능 · 스포츠 임팩트)</option>
+                    <option value="bold-poster">검은고딕 (시선강탈 굵은 제목)</option>
+                    <option value="soft-friendly">배민 주아체 (귀여운 육아 · 펫)</option>
+                    <option value="bagel-fat">베이글팻원 (통통 팝 · 디저트)</option>
+                    <option value="sunflower">해바라기 (산뜻 깔끔 · 카페/일상)</option>
+                    <option value="nanum-gothic">나눔고딕 (친숙 가독성 · 설명)</option>
+                    <option value="gamja-flower">감자꽃 (아기자기 손글씨 · 아기)</option>
+                    <option value="gaegu">개구 (장난꾸러기 손글씨 · 펫)</option>
+                    <option value="hi-melody">하이멜로디 (포근 손글씨 · 일기)</option>
+                    <option value="nanum-pen">나눔펜스크립트 (감성 캘리 손글씨)</option>
+                    <option value="single-day">싱글데이 (귀염 뽀짝 · 일상/먹방)</option>
+                    <option value="poor-story">서툰이야기 (소박 담백 · 브이로그)</option>
                   </select>
                 </div>
               </div>
@@ -796,37 +817,35 @@
                   <option value="none">🔇 BGM 없음 (원본 소리만)</option>
                 </select>
               </div>
-              <div class="field-row compact">
-                <label class="checkbox-label">
-                  <input type="checkbox" id="chkAutoDuck" checked />
-                  <span>🎚️ 목소리 나올 때 BGM 자동 줄임 (Auto-Ducking)</span>
-                </label>
-              </div>
-              <p class="hint" style="margin:0;">💡 BGM·성우·SFX·원본음 켜기/끄기는 중앙 미리보기 아래 <strong>⚡ 원클릭 바</strong>에서 바로 제어할 수 있습니다.</p>
               <div class="field">
-                <label for="sfxVolume">시네마 SFX 볼륨: <span id="sfxVolumeVal">55%</span></label>
+                <label for="globalClipVolume">업로드 동영상 원본 볼륨: <span id="globalClipVolumeVal">100%</span></label>
+                <input id="globalClipVolume" type="range" min="0" max="150" step="2" value="100" />
+                <span class="hint" style="margin:2px 0 0 0;">올린 영상의 현장음·목소리 크기를 전체 조절합니다. (0% = 무음, 150% = 소리 증폭)</span>
+              </div>
+              <div class="field">
+                <label for="bgmVolume">BGM 볼륨: <span id="bgmVolumeVal">34%</span></label>
+                <input id="bgmVolume" type="range" min="0" max="100" value="34" />
+              </div>
+              <div class="field">
+                <label for="sfxVolume">효과음(SFX) 볼륨: <span id="sfxVolumeVal">55%</span></label>
                 <input id="sfxVolume" type="range" min="0" max="100" value="55" />
               </div>
               <div class="field" id="customBgmWrap" style="display:none;">
-                <label>커스텀 BGM (MP3 / WAV)</label>
+                <label for="inputCustomBgm">커스텀 BGM (MP3 / WAV)</label>
                 <input type="file" id="inputCustomBgm" accept="audio/*" />
                 <span class="hint" id="customBgmName">선택된 파일 없음</span>
                 <div class="field" style="margin-top:6px;">
-                  <label for="bgmStartOffset">🎵 BGM 시작 지점 (하이라이트 초): <span id="bgmStartOffsetVal">0.0초</span></label>
+                  <label for="bgmStartOffset">BGM 시작 지점 (하이라이트 초): <span id="bgmStartOffsetVal">0.0초</span></label>
                   <input id="bgmStartOffset" type="number" min="0" max="600" step="0.5" value="0" />
                 </div>
               </div>
-              <div class="field">
-                <label for="bgmVolume">BGM 볼륨: <span id="bgmVolumeVal">45%</span></label>
-                <input id="bgmVolume" type="range" min="0" max="100" value="45" />
-              </div>
               <div class="field-row">
                 <div class="field">
-                  <label for="bgmFadeIn">🎚️ BGM 페이드 인: <span id="bgmFadeInVal">0.8초</span></label>
+                  <label for="bgmFadeIn">BGM 페이드 인: <span id="bgmFadeInVal">0.8초</span></label>
                   <input id="bgmFadeIn" type="range" min="0" max="5" step="0.2" value="0.8" />
                 </div>
                 <div class="field">
-                  <label for="bgmFadeOut">🎚️ BGM 페이드 아웃: <span id="bgmFadeOutVal">1.5초</span></label>
+                  <label for="bgmFadeOut">BGM 페이드 아웃: <span id="bgmFadeOutVal">1.5초</span></label>
                   <input id="bgmFadeOut" type="range" min="0" max="5" step="0.2" value="1.5" />
                 </div>
               </div>
@@ -1160,28 +1179,13 @@
               📄 SRT 자막 파일 (.srt) 다운로드
             </button>
           </div>
-
-          <div class="card">
-            <div class="card-header">
-              <h2>⌨️ 프로 편집 단축키</h2>
-              <span class="pill">빠른 작업</span>
-            </div>
-            <div class="shortcut-grid">
-              <div><kbd>Space</kbd> / <kbd>K</kbd><span>재생 / 일시정지</span></div>
-              <div><kbd>,</kbd> <kbd>.</kbd><span>1프레임 이동 (Shift: 0.5초)</span></div>
-              <div><kbd>J</kbd> / <kbd>L</kbd><span>셔틀 속도 (0.5x ~ 2.0x)</span></div>
-              <div><kbd>←</kbd> <kbd>→</kbd><span>이전 / 다음 씬 이동</span></div>
-              <div><kbd>S</kbd><span>플레이헤드 위치 정밀 분할</span></div>
-              <div><kbd>B</kbd><span>비트 마커 찍기 (재생 중 가능)</span></div>
-              <div><kbd>M</kbd><span>선택된 씬 원본 음소거</span></div>
-              <div><kbd>Del</kbd><span>선택된 씬 삭제</span></div>
-              <div><kbd>Ctrl+Z</kbd> / <kbd>Y</kbd><span>실행 취소 / 다시 실행</span></div>
-            </div>
-          </div>
         </section>
       </aside>
 
-      <!-- CENTER PANEL: 9:16 Live Preview Canvas & Timeline -->
+      <!-- Draggable Left Panel Resize Splitter -->
+      <div id="splitterLeft" class="panel-splitter" role="separator" aria-orientation="vertical" title="드래그하여 좌측 패널 너비 조절 (더블클릭: 기본 크기)"></div>
+
+      <!-- CENTER PANEL: Dynamic Cinema Preview Canvas & Multi-Track Timeline -->
       <section class="panel panel-center">
         <div class="preview-header">
           <div class="preview-meta">
@@ -1189,11 +1193,18 @@
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
             </button>
             <span id="aspectBadge" class="badge-live">9:16 REELS</span>
-            <select id="aspectRatio" class="aspect-select" aria-label="화면 비율 선택" title="플랫폼별 화면 비율 즉시 전환 (미리보기 + 내보내기 동시 적용)">
+            <select id="aspectRatio" class="aspect-select" aria-label="화면 비율 선택" title="플랫폼별 화면 비율 즉시 전환 (숏폼 9:16 · 롱폼 16:9 등)">
               <option value="9:16" selected>9:16 릴스·쇼츠</option>
+              <option value="16:9">16:9 유튜브·롱폼</option>
               <option value="4:5">4:5 인스타 피드</option>
-              <option value="1:1">1:1 스마트스토어</option>
-              <option value="16:9">16:9 유튜브·가로</option>
+              <option value="1:1">1:1 정사각형</option>
+            </select>
+            <select id="stageZoomSelect" class="aspect-select" aria-label="미리보기 화면 배율" title="중앙 미리보기 화면 확대/자동 맞춤">
+              <option value="fit" selected>화면 자동 맞춤</option>
+              <option value="0.85">85%</option>
+              <option value="1">100%</option>
+              <option value="1.25">125% 확대</option>
+              <option value="1.5">150% 크게</option>
             </select>
             <span id="previewResolution">1080 × 1920 · 30 FPS</span>
             <span id="totalDurationLabel">총 0.0초</span>
@@ -1205,23 +1216,41 @@
               <input type="checkbox" id="chkDirectEdit" checked />
               <span>직접편집</span>
             </label>
+            <select id="gridGuideMode" class="aspect-select safezone-select" aria-label="중앙 기준선 및 격자 가이드" title="자막·스티커 위치 맞출 때 중앙 십자선 / 3분할 격자 표시 (내보내기 미포함)">
+              <option value="off" selected>기준선 끔</option>
+              <option value="center">십자 중앙선</option>
+              <option value="thirds">3분할 격자</option>
+              <option value="both">중앙 + 3분할</option>
+            </select>
             <select id="safeZoneMode" class="aspect-select safezone-select" aria-label="안전영역 가이드 선택" title="인스타 릴스 / 유튜브 쇼츠 UI 안전영역 가이드">
               <option value="off" selected>안전영역 끔</option>
               <option value="reels">릴스 가이드</option>
               <option value="shorts">쇼츠 가이드</option>
             </select>
-            <button id="btnOpenThumbStudio" type="button" class="btn btn-accent btn-sm" title="테마·장르별 유튜브/릴스/쇼핑몰 자동 썸네일 제작 스튜디오">썸네일 스튜디오</button>
-            <button id="btnExportThumb" class="btn btn-ghost btn-sm" title="현재 화면 그대로 PNG 스크린샷 저장">프레임 캡처</button>
+            <button id="btnOpenThumbStudio" type="button" class="btn btn-accent btn-sm" title="테마·장르별 유튜브/릴스/쇼핑몰 자동 썸네일 제작 스튜디오">썸네일</button>
+            <button id="btnExportThumb" class="btn btn-ghost btn-sm" title="현재 화면 그대로 PNG 스크린샷 저장">캡처</button>
             <button id="btnToggleRightPanel" type="button" class="btn btn-ghost btn-xs btn-panel-toggle" title="오른쪽 패널 접기/펼치기 (넓은 작업 화면)" aria-label="오른쪽 패널 접기 또는 펼치기">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
             </button>
           </div>
         </div>
 
-        <div class="phone-stage">
-          <div class="phone-frame">
+        <div class="phone-stage" id="phoneStage">
+          <div class="phone-frame" id="phoneFrame">
             <canvas id="previewCanvas" width="1080" height="1920"></canvas>
-            <div id="canvasInteractLayer" class="canvas-interact-layer" title="드래그: 자막·화면·레이어 이동 / 휠: 화면 확대·축소"></div>
+            <!-- Alignment Grid & Center Crosshair Overlay (not exported) -->
+            <div id="gridGuideOverlay" class="grid-guide-overlay hidden" aria-hidden="true">
+              <div class="grid-center-v"></div>
+              <div class="grid-center-h"></div>
+              <div class="grid-third-v1"></div>
+              <div class="grid-third-v2"></div>
+              <div class="grid-third-h1"></div>
+              <div class="grid-third-h2"></div>
+            </div>
+            <!-- Smart Magnetic Snap Lines (appear automatically when dragging near exact center!) -->
+            <div id="snapGuideV" class="snap-guide snap-guide-v hidden" aria-hidden="true"></div>
+            <div id="snapGuideH" class="snap-guide snap-guide-h hidden" aria-hidden="true"></div>
+            <div id="canvasInteractLayer" class="canvas-interact-layer" title="드래그: 자막·화면·레이어 이동 (중앙 자동 자석 정렬) / 휠: 확대·축소"></div>
             <div id="canvasDragBadge" class="canvas-drag-badge hidden"></div>
             <video id="omniVideoPlayer" class="omni-video-player hidden" controls loop playsinline></video>
             <!-- Optional Instagram Safe Zone Overlay (not exported) -->
@@ -1250,8 +1279,11 @@
           </div>
         </div>
 
+        <!-- Draggable Horizontal Timeline Height Splitter -->
+        <div id="splitterTimeline" class="timeline-splitter" role="separator" aria-orientation="horizontal" title="위아래로 드래그하여 화면/타임라인 크기 조절 (더블클릭: 기본 크기)"></div>
+
         <!-- Playback & Multi-Track Timeline Dock -->
-        <div class="timeline-bar">
+        <div class="timeline-bar" id="timelineBar">
           <div class="scrubber-strip">
             <input type="range" id="timelineScrubber" min="0" max="1000" value="0" class="scrubber" aria-label="타임라인 탐색" />
           </div>
@@ -1283,7 +1315,13 @@
           </div>
 
           <div class="timeline-head-hint">
-            <span class="timeline-hint-text">멀티트랙 타임라인 (양끝=트림 · 본체=순서 · 눈금=이동)</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button id="btnSplitSceneBottom" type="button" class="btn btn-secondary btn-xs btn-split-bottom" title="현재 재생 막대(플레이헤드) 위치에서 영상을 둘로 자릅니다 (단축키 S)">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>
+                컷 분할 (S)
+              </button>
+              <span class="timeline-hint-text">양끝=트림 · 본체=순서 · 눈금=이동</span>
+            </div>
             <div class="timeline-zoom-controls">
               <button id="btnAutoJumpCut" type="button" class="btn btn-accent btn-xs pro-only" title="말 없는 구간·앞뒤 지루한 공백을 자동으로 감지해 깔끔하게 컷편집">무음 자동컷</button>
               <button id="btnAddBeatMarker" type="button" class="btn btn-ghost btn-xs pro-only" title="현재 플레이헤드 위치에 비트 마커 찍기 (단축키 B)">비트 (B)</button>
@@ -1310,7 +1348,10 @@
         </div>
       </section>
 
-      <!-- RIGHT PANEL: Scene Inspector & Instagram Copy -->
+      <!-- Draggable Right Panel Resize Splitter -->
+      <div id="splitterRight" class="panel-splitter" role="separator" aria-orientation="vertical" title="드래그하여 우측 편집창 너비 조절 (더블클릭: 기본 크기)"></div>
+
+      <!-- RIGHT PANEL: Scene Inspector -->
       <aside class="panel panel-right">
         <div class="card scene-inspector">
           <div class="card-header">
@@ -1330,10 +1371,36 @@
           </div>
 
           <div id="sceneEditorForm" class="form-grid hidden">
-            <!-- Priority 1: Always-visible beginner essentials (only 3 friendly inputs!) -->
+            <!-- Priority 1: Always-visible beginner essentials (Subtitle + Font + Duration + Video Volume!) -->
             <div class="field">
               <label for="sceneHeadline">메인 자막 (줄바꿈 가능 · [대괄호] 강조)</label>
               <textarea id="sceneHeadline" rows="2" placeholder="예: 꿈만 같았던 [발리 신혼여행]"></textarea>
+            </div>
+
+            <div class="field">
+              <label for="quickFontPreset">자막 폰트 (상업적 무료 20종)</label>
+              <select id="quickFontPreset" aria-label="자막 폰트 빠른 선택">
+                <option value="modern-trend">프리텐다드 (모던 표준 · 추천)</option>
+                <option value="noto-sans">노토산스 KR (깔끔 정보/유튜브)</option>
+                <option value="ibm-plex">IBM 플렉스 (세련된 에디토리얼)</option>
+                <option value="gowun-dodum">고운돋움 (감성 브이로그 · 담백)</option>
+                <option value="gowun-batang">고운바탕 (신혼여행 · 감성 영화)</option>
+                <option value="noto-serif">본명조 (매거진 · 고급 화보)</option>
+                <option value="nanum-myeongjo">나눔명조 (따뜻한 에세이 · 추억)</option>
+                <option value="song-myung">송명 (시네마 포스터 타이틀)</option>
+                <option value="sport-impact">배민 도현체 (예능 · 스포츠 임팩트)</option>
+                <option value="bold-poster">검은고딕 (시선강탈 굵은 제목)</option>
+                <option value="soft-friendly">배민 주아체 (귀여운 육아 · 펫)</option>
+                <option value="bagel-fat">베이글팻원 (통통 팝 · 디저트)</option>
+                <option value="sunflower">해바라기 (산뜻 깔끔 · 카페/일상)</option>
+                <option value="nanum-gothic">나눔고딕 (친숙 가독성 · 설명)</option>
+                <option value="gamja-flower">감자꽃 (아기자기 손글씨 · 아기)</option>
+                <option value="gaegu">개구 (장난꾸러기 손글씨 · 펫)</option>
+                <option value="hi-melody">하이멜로디 (포근 손글씨 · 일기)</option>
+                <option value="nanum-pen">나눔펜스크립트 (감성 캘리 손글씨)</option>
+                <option value="single-day">싱글데이 (귀염 뽀짝 · 일상/먹방)</option>
+                <option value="poor-story">서툰이야기 (소박 담백 · 브이로그)</option>
+              </select>
             </div>
 
             <div class="field-row">
@@ -1343,8 +1410,17 @@
               </div>
               <div class="field" style="flex:0.8;">
                 <label for="sceneDuration">길이 (초)</label>
-                <input id="sceneDuration" type="number" min="0.2" max="600" step="0.1" value="2.5" />
+                <input id="sceneDuration" type="number" min="0.2" max="3600" step="0.1" value="2.5" />
               </div>
+            </div>
+
+            <!-- Always-visible Video Volume Control for Video Clips (even in Easy Mode!) -->
+            <div id="easySceneVideoVolBox" class="easy-video-vol-box hidden">
+              <div class="field-label-row" style="margin-bottom:4px;">
+                <label for="easySceneClipVolume">이 영상 소리 크기: <span id="easySceneClipVolumeVal">100%</span></label>
+                <button id="btnEasyMuteScene" type="button" class="micro-toggle" title="이 영상 소리 0% 음소거">음소거</button>
+              </div>
+              <input id="easySceneClipVolume" type="range" min="0" max="150" step="2" value="100" />
             </div>
 
             <!-- Package C: Multi-Cue Timed Subtitles inside 1 Scene -->
@@ -1914,6 +1990,32 @@
           <button id="btnWizardResumeAutoSave" type="button" class="btn btn-accent btn-sm hidden">이전 작업 이어하기</button>
           <button id="btnWizardSkip" type="button" class="btn btn-ghost btn-sm">바로 편집 화면으로</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Keyboard Shortcuts Guide Modal (Opened from bottom of Left Icon Rail or '?' key) -->
+  <div id="shortcutsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="shortcutsModalTitle">
+    <div class="modal-backdrop" data-close-modal="shortcutsModal"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="shortcutsModalTitle">편집 단축키 가이드</h2>
+        <button id="btnCloseShortcutsModal" type="button" class="btn btn-ghost btn-sm" aria-label="단축키 가이드 닫기">✕</button>
+      </div>
+      <div class="shortcut-grid">
+        <div><span class="kbd-group"><kbd>Space</kbd> / <kbd>K</kbd></span><span>재생 / 일시정지</span></div>
+        <div><span class="kbd-group"><kbd>S</kbd></span><span>현재 재생 위치에서 컷 분할</span></div>
+        <div><span class="kbd-group"><kbd>,</kbd> <kbd>.</kbd></span><span>1프레임 이동 (Shift: 0.5초)</span></div>
+        <div><span class="kbd-group"><kbd>J</kbd> / <kbd>L</kbd></span><span>재생 속도 조절 (0.5x ~ 2.0x)</span></div>
+        <div><span class="kbd-group"><kbd>←</kbd> <kbd>→</kbd></span><span>이전 / 다음 컷으로 이동</span></div>
+        <div><span class="kbd-group"><kbd>M</kbd></span><span>선택된 영상 원본 음소거</span></div>
+        <div><span class="kbd-group"><kbd>B</kbd></span><span>비트 마커 찍기 (전문가 모드)</span></div>
+        <div><span class="kbd-group"><kbd>Del</kbd></span><span>선택된 컷 삭제</span></div>
+        <div><span class="kbd-group"><kbd>Ctrl+Z</kbd> / <kbd>Y</kbd></span><span>실행 취소 / 다시 실행</span></div>
+        <div><span class="kbd-group"><kbd>Esc</kbd></span><span>열린 창 닫기</span></div>
+      </div>
+      <div class="modal-footer">
+        <button id="btnCloseShortcutsFooter" type="button" class="btn btn-primary btn-sm">확인</button>
       </div>
     </div>
   </div>

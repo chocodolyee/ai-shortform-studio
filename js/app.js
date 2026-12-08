@@ -145,12 +145,13 @@ const state = {
   audio: {
     bgmPreset: 'vlog-lofi',
     bgmVolume: 34,
+    globalClipVolume: 100,
     bgmStartOffset: 0,
     bgmFadeIn: 0.8,
     bgmFadeOut: 1.5,
     sfxVolume: 55,
     enableBgm: true,
-    autoDuck: true,
+    autoDuck: false,
     enableSfx: true,
     enableTtsVoice: true,
     keepClipAudio: true,
@@ -562,6 +563,7 @@ function syncAllControlsFromState() {
   if ($('colorGrade')) $('colorGrade').value = state.design.colorGrade || 'original';
   if ($('fontScale')) $('fontScale').value = String(state.design.fontScale || '1');
   if ($('fontPreset')) $('fontPreset').value = state.design.fontPreset || 'modern-trend';
+  if ($('quickFontPreset')) $('quickFontPreset').value = state.design.fontPreset || 'modern-trend';
   if ($('cornerCoverMode')) {
     $('cornerCoverMode').value = state.design.cornerCoverMode || 'donghwa-pill';
     if ($('customLogoUploadWrap')) {
@@ -583,6 +585,9 @@ function syncAllControlsFromState() {
   }
   if ($('bgmVolume')) $('bgmVolume').value = state.audio.bgmVolume;
   if ($('bgmVolumeVal')) $('bgmVolumeVal').textContent = `${state.audio.bgmVolume}%`;
+  const gClipVol = state.audio.globalClipVolume != null ? Number(state.audio.globalClipVolume) : 100;
+  if ($('globalClipVolume')) $('globalClipVolume').value = gClipVol;
+  if ($('globalClipVolumeVal')) $('globalClipVolumeVal').textContent = `${gClipVol}%`;
   if ($('bgmStartOffset')) $('bgmStartOffset').value = Number(state.audio.bgmStartOffset) || 0;
   if ($('bgmStartOffsetVal')) $('bgmStartOffsetVal').textContent = `${(Number(state.audio.bgmStartOffset) || 0).toFixed(1)}초`;
   if ($('bgmFadeIn')) $('bgmFadeIn').value = Number(state.audio.bgmFadeIn ?? 0.8);
@@ -617,7 +622,8 @@ function applyAspectRatio(ratioKey, redraw = true) {
   if ($('aspectBadge')) $('aspectBadge').textContent = preset.badge;
   if ($('aspectRatio')) $('aspectRatio').value = key;
   if ($('previewResolution')) $('previewResolution').textContent = `${preset.width} × ${preset.height} · 30 FPS`;
-  if ($('btnExportVideo')) $('btnExportVideo').textContent = `🎬 내보내기 (${key})`;
+  if ($('btnExportVideo')) $('btnExportVideo').textContent = `내보내기 (${key})`;
+  if (typeof resizeStageFrame === 'function') resizeStageFrame();
   if (redraw) drawCurrent();
 }
 
@@ -676,7 +682,20 @@ function renderTimelineRuler(totalWidthPx, totalDur) {
   ruler.style.width = `${Math.max(200, Math.ceil(totalWidthPx))}px`;
   if (totalDur <= 0) return;
 
-  const stepSec = timelinePxPerSec >= 110 ? 0.5 : timelinePxPerSec >= 60 ? 1 : timelinePxPerSec >= 32 ? 2 : 5;
+  const stepSec =
+    timelinePxPerSec >= 110
+      ? 0.5
+      : timelinePxPerSec >= 60
+      ? 1
+      : timelinePxPerSec >= 32
+      ? 2
+      : timelinePxPerSec >= 16
+      ? 5
+      : timelinePxPerSec >= 8
+      ? 15
+      : timelinePxPerSec >= 4
+      ? 30
+      : 60;
   const majorEvery = stepSec < 1 ? 2 : stepSec === 1 ? 2 : 1;
   let tickIdx = 0;
   for (let t = 0; t <= totalDur + 0.001; t = Number((t + stepSec).toFixed(2))) {
@@ -1457,8 +1476,16 @@ function renderSceneInspector() {
     imgSelect.appendChild(opt);
   });
 
-  // Sync Per-Scene Audio Volume, Mute Range & Waveform UI
+  // Sync Per-Scene Audio Volume, Mute Range & Waveform UI (including Easy Mode Video Volume slider!)
   const vol = scene.clipVolume != null ? Number(scene.clipVolume) : 100;
+  if ($('quickFontPreset')) $('quickFontPreset').value = state.design.fontPreset || 'modern-trend';
+  if ($('easySceneVideoVolBox')) $('easySceneVideoVolBox').classList.toggle('hidden', !isVideoScene);
+  if ($('easySceneClipVolume')) $('easySceneClipVolume').value = vol;
+  if ($('easySceneClipVolumeVal')) $('easySceneClipVolumeVal').textContent = `${vol}%`;
+  if ($('btnEasyMuteScene')) {
+    $('btnEasyMuteScene').textContent = vol === 0 ? '소리 켜기' : '음소거';
+    $('btnEasyMuteScene').classList.toggle('open', vol === 0);
+  }
   if ($('sceneClipVolume')) $('sceneClipVolume').value = vol;
   if ($('sceneClipVolumeVal')) $('sceneClipVolumeVal').textContent = `${vol}%`;
   if ($('btnMuteThisScene')) {
@@ -1870,7 +1897,8 @@ function startPlayback() {
       const clipGain = audioEngine.computeSceneClipGain(
         info.scene,
         clipTime,
-        state.audio.keepClipAudio !== false
+        state.audio.keepClipAudio !== false,
+        (state.audio.globalClipVolume ?? 100) / 100
       );
       audioEngine.setClipAudioGain(clipGain);
       audioEngine.updateAutoDucking({
@@ -1879,7 +1907,7 @@ function startPlayback() {
         clipGain,
         baseBgmVol01: state.audio.bgmVolume / 100,
         enableBgm: isNormalRate && state.audio.enableBgm !== false,
-        autoDuck: state.audio.autoDuck !== false,
+        autoDuck: false,
         enableTts: isNormalRate && state.audio.enableTtsVoice !== false,
         bgmFadeIn: Number(state.audio.bgmFadeIn) || 0,
         bgmFadeOut: Number(state.audio.bgmFadeOut) || 0,
@@ -2605,23 +2633,29 @@ function loadVideoAssetFromFile(file) {
   });
 }
 
-// Image & MP4 Video Uploads + Drag-and-Drop
+// Image & MP4 Video Uploads + Drag-and-Drop (Preserves ALL existing subtitles/edits & supports full-length longform videos!)
 async function handleFiles(files, forceSlice = false) {
   const mediaFiles = Array.from(files).filter(
     (f) => f.type.startsWith('image/') || f.type.startsWith('video/')
   );
   if (!mediaFiles.length) return;
 
+  const wasDemo = state.isDemoMode;
   clearDemoIfActive();
+  if (!wasDemo && state.scenes.length) {
+    pushHistory('미디어 추가');
+  }
 
   let addedCount = 0;
   let slicedCount = 0;
   let videoCount = 0;
+  const newlyAddedAssets = [];
 
   for (const f of mediaFiles) {
     if (f.type.startsWith('video/')) {
       const vidAsset = await loadVideoAssetFromFile(f);
       state.assets.push(vidAsset);
+      newlyAddedAssets.push(vidAsset);
       addedCount += 1;
       videoCount += 1;
     } else {
@@ -2630,10 +2664,12 @@ async function handleFiles(files, forceSlice = false) {
       if (forceSlice || isTallDetail) {
         const slices = await sliceLongDetailImage(f, 6);
         state.assets.push(...slices);
+        newlyAddedAssets.push(...slices);
         addedCount += slices.length;
         slicedCount += slices.length;
       } else {
         state.assets.push(asset);
+        newlyAddedAssets.push(asset);
         addedCount += 1;
       }
     }
@@ -2641,43 +2677,70 @@ async function handleFiles(files, forceSlice = false) {
 
   renderAssetList();
 
-  // If MP4 video clips were uploaded, build clean 15s (or clip-length) scenes automatically!
-  if (videoCount > 0 && state.assets.every((a) => a.type === 'video')) {
-    state.scenes = state.assets.map((a, idx) => ({
-      id: `sc_${Date.now()}_${idx}`,
-      role: idx === state.assets.length - 1 ? 'cta' : idx === 0 ? 'hook' : 'feature',
-      duration: Math.min(8, Math.max(2, Math.round((a.duration || 5) * 10) / 10)),
+  const makeSceneForAsset = (a, idx, totalCount) => {
+    const isVid = a.type === 'video';
+    // Longform-ready: preserve true full video duration (up to 3600s) instead of chopping at 8s!
+    const fullDur = isVid
+      ? Math.min(3600, Math.max(0.5, Math.round((Number(a.duration) || 5) * 10) / 10))
+      : Number(state.design.multiAnglePace) || 2.5;
+    return {
+      id: `sc_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+      role: idx === 0 && !state.scenes.length ? 'hook' : idx === totalCount - 1 ? 'cta' : 'feature',
+      duration: fullDur,
+      clipStart: isVid ? 0 : undefined,
+      clipEnd: isVid ? fullDur : undefined,
+      speedMode: 'normal',
+      clipVolume: 100,
       badge: '',
       headline: '',
       subtext: '',
       narration: '',
-      motion: 'zoom-in',
+      motion: isVid ? 'static' : 'slow-dolly-in',
+      sfx: 'none',
+      transition: 'inherit',
+      impactEffect: 'none',
       assetId: a.id,
-    }));
+    };
+  };
+
+  if (state.scenes.length > 0) {
+    // CRITICAL FIX: NEVER wipe or overwrite existing scenes & their subtitles! Simply APPEND new clips to the end!
+    const appended = newlyAddedAssets.map((a, idx) =>
+      makeSceneForAsset(a, state.scenes.length + idx, state.scenes.length + newlyAddedAssets.length)
+    );
+    state.scenes.push(...appended);
+    if (!state.selectedSceneId && state.scenes.length) {
+      state.selectedSceneId = state.scenes[0].id;
+    }
+  } else if (videoCount > 0) {
+    // Fresh upload starting with videos (shorts OR longform): create 1 full-length scene per clip
+    state.scenes = newlyAddedAssets.map((a, idx) => makeSceneForAsset(a, idx, newlyAddedAssets.length));
     state.selectedSceneId = state.scenes[0]?.id || null;
-  } else if (!state.scenes.length) {
-    const plan = generateBuiltinReelsPlan(state.product, state.assets, state.settings);
-    state.scenes = plan.scenes;
-    state.caption = plan.caption;
-    state.hashtags = plan.hashtags;
-    state.selectedSceneId = state.scenes[0]?.id || null;
-    syncProductInputsFromState();
+    state.playback.currentTime = 0.2;
   } else {
-    state.scenes.forEach((s, idx) => {
-      s.assetId = state.assets[idx % state.assets.length].id;
-    });
+    // Fresh photo-only upload: create clean 1-to-1 photo scenes ready for editing or 1-click magic
+    state.scenes = newlyAddedAssets.map((a, idx) => makeSceneForAsset(a, idx, newlyAddedAssets.length));
+    state.selectedSceneId = state.scenes[0]?.id || null;
+    state.playback.currentTime = 0.2;
   }
 
-  state.playback.currentTime = 0.2;
+  // Auto-fit timeline zoom nicely when total duration becomes long (e.g., longform 1-30 min videos!)
+  const totalSec = getTotalDuration(state.scenes);
+  const vp = $('timelineViewport');
+  if (vp && totalSec > 30) {
+    const avail = Math.max(240, vp.clientWidth - 24);
+    timelinePxPerSec = Math.max(2, Math.min(52, Math.floor(avail / totalSec)));
+  }
+
   renderSceneTimeline();
   renderSceneInspector();
   drawCurrent();
 
   const msg = videoCount
-    ? `🎬 MP4 영상 클립 ${videoCount}개 등록 완료! ▶ 재생 또는 [🎬 릴스 영상 내보내기]로 15초 완성본을 만드세요.`
+    ? `동영상 ${videoCount}개를 타임라인에 추가했습니다! (기존 컷 자막 유지 · 총 ${totalSec.toFixed(1)}초)`
     : slicedCount
-    ? `📸 이미지 등록 완료 (긴 상세페이지 ${slicedCount}컷 자동 분할)!`
-    : `📸 제품 사진 ${addedCount}장 등록 완료!`;
+    ? `이미지 등록 완료 (긴 이미지 ${slicedCount}컷 자동 분할)`
+    : `사진 ${addedCount}장을 타임라인에 추가했습니다! (기존 자막 유지)`;
   showToast(msg, 3800);
 }
 
@@ -3137,7 +3200,7 @@ if ($('btnOneClickMagic')) {
           const tplSc = plan.scenes[Math.min(i, plan.scenes.length - 1)];
           const asset = assets.length ? assets[i % assets.length] : null;
           const isVid = asset?.type === 'video';
-          const clipDur = isVid ? Math.min(Math.max(1.8, Number(asset.duration) || 3), 6) : tplSc.duration || 2.5;
+          const clipDur = isVid ? Math.min(3600, Math.max(0.5, Number(asset.duration) || 5)) : tplSc.duration || 2.5;
           newScenes.push({
             id: `sc_${Date.now()}_${i}`,
             assetId: asset?.id || '',
@@ -3324,16 +3387,32 @@ if ($('canvasInteractLayer')) {
       const dxNorm = dxPx / rect.width;
       const dyNorm = dyPx / rect.height;
 
+      const setSnapLines = (snapV, snapH) => {
+        if ($('snapGuideV')) $('snapGuideV').classList.toggle('hidden', !snapV);
+        if ($('snapGuideH')) $('snapGuideH').classList.toggle('hidden', !snapH);
+      };
+
       if (mode === 'avatar-move' && state.avatarPip && origAv) {
-        state.avatarPip.x = Number(Math.max(0, Math.min(1 - state.avatarPip.w, origAv.x + dxNorm)).toFixed(4));
-        state.avatarPip.y = Number(Math.max(0, Math.min(0.92, origAv.y + dyNorm)).toFixed(4));
+        let nx = Math.max(0, Math.min(1 - state.avatarPip.w, origAv.x + dxNorm));
+        let ny = Math.max(0, Math.min(0.92, origAv.y + dyNorm));
+        const cw = canvas.width || 1080;
+        const ch = canvas.height || 1920;
+        const approxH = state.avatarPip.w * (cw / ch);
+        const snapV = Math.abs(nx + state.avatarPip.w / 2 - 0.5) < 0.022;
+        const snapH = Math.abs(ny + approxH / 2 - 0.5) < 0.022;
+        if (snapV) nx = 0.5 - state.avatarPip.w / 2;
+        if (snapH) ny = 0.5 - approxH / 2;
+        setSnapLines(snapV, snapH);
+        state.avatarPip.x = Number(nx.toFixed(4));
+        state.avatarPip.y = Number(ny.toFixed(4));
         if (domTarget) {
           domTarget.style.left = `${(state.avatarPip.x * 100).toFixed(2)}%`;
           domTarget.style.top = `${(state.avatarPip.y * 100).toFixed(2)}%`;
         }
         drawCurrent();
-        showCanvasDragBadge(`아바타 위치 ${Math.round(state.avatarPip.x * 100)}%, ${Math.round(state.avatarPip.y * 100)}%`);
+        showCanvasDragBadge(`아바타 위치 ${Math.round(state.avatarPip.x * 100)}%, ${Math.round(state.avatarPip.y * 100)}%${snapV || snapH ? ' · 중앙 정렬' : ''}`);
       } else if (mode === 'avatar-resize' && state.avatarPip && origAv) {
+        setSnapLines(false, false);
         const nw = Math.max(0.12, Math.min(0.65, origAv.w + dxNorm));
         state.avatarPip.w = Number(nw.toFixed(4));
         state.avatarPip.h = state.avatarPip.w;
@@ -3346,27 +3425,38 @@ if ($('canvasInteractLayer')) {
         showCanvasDragBadge(`아바타 크기 ${Math.round(state.avatarPip.w * 100)}%`);
       } else if (mode === 'subtitle') {
         let nx = Math.max(-42, Math.min(42, origSubX + dxNorm * 100));
-        if (Math.abs(nx) < 1.8) nx = 0; // gentle center snap!
+        const snapV = Math.abs(nx) < 2.2;
+        if (snapV) nx = 0; // magnetic horizontal center snap!
         const ny = Math.max(-60, Math.min(40, origSubY + dyNorm * 100));
         scene.subtitleOffsetX = Number(nx.toFixed(1));
         scene.subtitleOffsetY = Number(ny.toFixed(1));
         drawCurrent();
         const sb = getLastSubtitleBox();
+        const snapH = sb ? Math.abs(sb.y + sb.h / 2 - 0.5) < 0.025 : false;
+        setSnapLines(snapV, snapH);
         if (sb && domTarget) {
           domTarget.style.left = `${(sb.x * 100).toFixed(2)}%`;
           domTarget.style.top = `${(sb.y * 100).toFixed(2)}%`;
         }
-        showCanvasDragBadge(`📝 자막 위치 X:${scene.subtitleOffsetX >= 0 ? '+' : ''}${scene.subtitleOffsetX}% · Y:${scene.subtitleOffsetY >= 0 ? '+' : ''}${scene.subtitleOffsetY}%`);
+        showCanvasDragBadge(`자막 위치 X:${scene.subtitleOffsetX >= 0 ? '+' : ''}${scene.subtitleOffsetX}% · Y:${scene.subtitleOffsetY >= 0 ? '+' : ''}${scene.subtitleOffsetY}%${snapV ? ' · 중앙' : ''}`);
       } else if (mode === 'ov-move' && targetOv && origOv) {
-        targetOv.x = Number(Math.max(0, Math.min(1 - targetOv.w, origOv.x + dxNorm)).toFixed(4));
-        targetOv.y = Number(Math.max(0, Math.min(1 - targetOv.h, origOv.y + dyNorm)).toFixed(4));
+        let nx = Math.max(0, Math.min(1 - targetOv.w, origOv.x + dxNorm));
+        let ny = Math.max(0, Math.min(1 - targetOv.h, origOv.y + dyNorm));
+        const snapV = Math.abs(nx + targetOv.w / 2 - 0.5) < 0.022;
+        const snapH = Math.abs(ny + targetOv.h / 2 - 0.5) < 0.022;
+        if (snapV) nx = 0.5 - targetOv.w / 2;
+        if (snapH) ny = 0.5 - targetOv.h / 2;
+        setSnapLines(snapV, snapH);
+        targetOv.x = Number(nx.toFixed(4));
+        targetOv.y = Number(ny.toFixed(4));
         if (domTarget) {
           domTarget.style.left = `${(targetOv.x * 100).toFixed(2)}%`;
           domTarget.style.top = `${(targetOv.y * 100).toFixed(2)}%`;
         }
         drawCurrent();
-        showCanvasDragBadge(`위치 ${Math.round(targetOv.x * 100)}%, ${Math.round(targetOv.y * 100)}%`);
+        showCanvasDragBadge(`위치 ${Math.round(targetOv.x * 100)}%, ${Math.round(targetOv.y * 100)}%${snapV || snapH ? ' · 중앙 정렬' : ''}`);
       } else if (mode === 'ov-resize' && targetOv && origOv) {
+        setSnapLines(false, false);
         let nw = Math.max(0.06, Math.min(1 - targetOv.x, origOv.w + dxNorm));
         let nh = Math.max(0.04, Math.min(1 - targetOv.y, origOv.h + dyNorm));
         if (ev.shiftKey && origOv.h > 0.01) {
@@ -3406,6 +3496,8 @@ if ($('canvasInteractLayer')) {
       layer.classList.remove('dragging');
       if (domTarget && mode === 'subtitle') domTarget.classList.remove('active');
       activeCanvasDrag = null;
+      if ($('snapGuideV')) $('snapGuideV').classList.add('hidden');
+      if ($('snapGuideH')) $('snapGuideH').classList.add('hidden');
       hideCanvasDragBadge();
       renderCanvasInteractLayer();
     };
@@ -4060,7 +4152,7 @@ if ($('btnTimelineZoomIn')) {
 }
 if ($('btnTimelineZoomOut')) {
   $('btnTimelineZoomOut').addEventListener('click', () => {
-    timelinePxPerSec = Math.max(20, Math.round(timelinePxPerSec / 1.35));
+    timelinePxPerSec = Math.max(2, Math.round(timelinePxPerSec / 1.4));
     renderSceneTimeline();
   });
 }
@@ -4070,7 +4162,7 @@ if ($('btnTimelineZoomFit')) {
     const total = getTotalDuration(state.scenes);
     if (vp && total > 0) {
       const avail = Math.max(240, vp.clientWidth - 20);
-      timelinePxPerSec = Math.max(20, Math.min(180, Math.floor(avail / total)));
+      timelinePxPerSec = Math.max(2, Math.min(180, Math.floor(avail / total)));
       renderSceneTimeline();
       vp.scrollLeft = 0;
     }
@@ -6122,7 +6214,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   closeAllTopbarMenus();
-  ['settingsModal', 'exportModal', 'thumbnailModal', 'licenseModal', 'topicWizardModal'].forEach((id) => {
+  ['settingsModal', 'exportModal', 'thumbnailModal', 'licenseModal', 'topicWizardModal', 'shortcutsModal'].forEach((id) => {
     const m = $(id);
     if (m && !m.classList.contains('hidden')) m.classList.add('hidden');
   });
@@ -6236,9 +6328,10 @@ function renderMultiTrackLanes() {
       none: 'BGM 없음',
     };
     const isOff = state.audio.enableBgm === false || state.audio.bgmPreset === 'none';
+    const gVol = state.audio.globalClipVolume != null ? Number(state.audio.globalClipVolume) : 100;
     const bgmLabel = isOff
-      ? 'BGM 꺼짐'
-      : `BGM · ${presetNames[state.audio.bgmPreset] || state.audio.bgmPreset} (${state.audio.autoDuck !== false ? '자동 덕킹 ON' : '덕킹 OFF'})`;
+      ? `BGM 꺼짐 · 원본 영상 볼륨 ${gVol}%`
+      : `BGM · ${presetNames[state.audio.bgmPreset] || state.audio.bgmPreset} (${state.audio.bgmVolume}%) · 영상 원본음 ${gVol}%`;
     bgmLane.innerHTML = `<span class="mt-chip">${bgmLabel}</span>`;
   }
 }
@@ -6866,6 +6959,11 @@ async function selectCreatorTopic(topicId, { loadSample = false, closeWizard = t
 
   // Apply genre-matched design & audio presets (zero logos / zero luxury CF BGM on personal vlogs!)
   const p = topic.preset;
+  if (p.aspectRatio) {
+    applyAspectRatio(p.aspectRatio, false);
+  } else {
+    applyAspectRatio('9:16', false);
+  }
   state.design = {
     ...state.design,
     template: p.template,
@@ -6997,6 +7095,246 @@ function initTopicWizard() {
   });
 }
 
+// ============================================================================
+// STUDIO ERGONOMICS: 20-FONT SYNC, GRID GUIDES, RESIZABLE SPLITTERS,
+// DYNAMIC STAGE EXPANSION, VIDEO VOLUME, BOTTOM SPLIT & SHORTCUTS MODAL
+// ============================================================================
+function syncFontSelection(fontKey) {
+  state.design.fontPreset = fontKey || 'modern-trend';
+  if ($('fontPreset')) $('fontPreset').value = state.design.fontPreset;
+  if ($('quickFontPreset')) $('quickFontPreset').value = state.design.fontPreset;
+  drawCurrent();
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => drawCurrent());
+  }
+}
+
+if ($('quickFontPreset')) {
+  $('quickFontPreset').addEventListener('change', (e) => {
+    pushHistory('자막 폰트 변경');
+    syncFontSelection(e.target.value);
+  });
+}
+if ($('fontPreset')) {
+  $('fontPreset').addEventListener('change', (e) => {
+    syncFontSelection(e.target.value);
+  });
+}
+
+// Grid / Center Crosshair Alignment Guide Toggle
+if ($('gridGuideMode')) {
+  $('gridGuideMode').addEventListener('change', (e) => {
+    const mode = e.target.value;
+    const ov = $('gridGuideOverlay');
+    if (!ov) return;
+    ov.classList.remove('hidden', 'mode-center', 'mode-thirds', 'mode-both');
+    if (mode === 'off') {
+      ov.classList.add('hidden');
+    } else {
+      ov.classList.add(`mode-${mode}`);
+    }
+  });
+}
+
+// Dynamic Stage Fit & Zoom (Expanding side panels / hiding drawers immediately enlarges preview canvas!)
+function resizeStageFrame() {
+  const stage = $('phoneStage');
+  const frame = $('phoneFrame') || document.querySelector('.phone-frame');
+  if (!stage || !frame) return;
+  const preset = ASPECT_PRESETS[state.design.aspectRatio] || ASPECT_PRESETS['9:16'];
+  const ratio = preset.width / preset.height;
+  const padX = 28;
+  const padY = 24;
+  const availW = Math.max(160, stage.clientWidth - padX);
+  const availH = Math.max(160, stage.clientHeight - padY);
+
+  let fitW = availW;
+  let fitH = fitW / ratio;
+  if (fitH > availH) {
+    fitH = availH;
+    fitW = fitH * ratio;
+  }
+
+  const zoomVal = $('stageZoomSelect')?.value || 'fit';
+  const zoomMult = zoomVal === 'fit' ? 1 : Number(zoomVal) || 1;
+  const finalW = Math.max(140, Math.round(fitW * zoomMult));
+  const finalH = Math.max(140, Math.round(fitH * zoomMult));
+
+  frame.style.width = `${finalW}px`;
+  frame.style.height = `${finalH}px`;
+  stage.style.alignItems = finalH > availH ? 'flex-start' : 'center';
+  stage.style.justifyContent = finalW > availW ? 'flex-start' : 'center';
+}
+
+if ($('stageZoomSelect')) {
+  $('stageZoomSelect').addEventListener('change', () => resizeStageFrame());
+}
+if ($('phoneStage') && typeof ResizeObserver !== 'undefined') {
+  const stageRo = new ResizeObserver(() => resizeStageFrame());
+  stageRo.observe($('phoneStage'));
+}
+window.addEventListener('resize', () => resizeStageFrame());
+
+// Resizable Side Panels & Timeline Splitters
+function setupWorkspaceSplitters() {
+  const root = document.documentElement;
+  const ws = document.querySelector('.workspace');
+  const splitL = $('splitterLeft');
+  const splitR = $('splitterRight');
+  const splitT = $('splitterTimeline');
+  const tlViewport = $('timelineViewport');
+
+  const clampPx = (v, min, max) => Math.max(min, Math.min(max, Math.round(v)));
+
+  if (splitL && ws) {
+    splitL.addEventListener('pointerdown', (e) => {
+      if (ws.classList.contains('hide-left')) return;
+      e.preventDefault();
+      splitL.setPointerCapture(e.pointerId);
+      splitL.classList.add('dragging');
+      const startX = e.clientX;
+      const startW = parseFloat(getComputedStyle(root).getPropertyValue('--left-drawer-w')) || 304;
+      const onMove = (ev) => {
+        const nextW = clampPx(startW + (ev.clientX - startX), 190, 520);
+        root.style.setProperty('--left-drawer-w', `${nextW}px`);
+        resizeStageFrame();
+      };
+      const onUp = (ev) => {
+        splitL.classList.remove('dragging');
+        try { splitL.releasePointerCapture(ev.pointerId); } catch {}
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        resizeStageFrame();
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+    splitL.addEventListener('dblclick', () => {
+      root.style.setProperty('--left-drawer-w', '304px');
+      resizeStageFrame();
+    });
+  }
+
+  if (splitR && ws) {
+    splitR.addEventListener('pointerdown', (e) => {
+      if (ws.classList.contains('hide-right')) return;
+      e.preventDefault();
+      splitR.setPointerCapture(e.pointerId);
+      splitR.classList.add('dragging');
+      const startX = e.clientX;
+      const startW = parseFloat(getComputedStyle(root).getPropertyValue('--right-insp-w')) || 316;
+      const onMove = (ev) => {
+        const nextW = clampPx(startW - (ev.clientX - startX), 210, 520);
+        root.style.setProperty('--right-insp-w', `${nextW}px`);
+        resizeStageFrame();
+      };
+      const onUp = (ev) => {
+        splitR.classList.remove('dragging');
+        try { splitR.releasePointerCapture(ev.pointerId); } catch {}
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        resizeStageFrame();
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+    splitR.addEventListener('dblclick', () => {
+      root.style.setProperty('--right-insp-w', '316px');
+      resizeStageFrame();
+    });
+  }
+
+  if (splitT && tlViewport) {
+    splitT.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      splitT.setPointerCapture(e.pointerId);
+      splitT.classList.add('dragging');
+      const startY = e.clientY;
+      const startH = tlViewport.getBoundingClientRect().height || 126;
+      const onMove = (ev) => {
+        const nextH = clampPx(startH - (ev.clientY - startY), 84, 340);
+        tlViewport.style.height = `${nextH}px`;
+        resizeStageFrame();
+      };
+      const onUp = (ev) => {
+        splitT.classList.remove('dragging');
+        try { splitT.releasePointerCapture(ev.pointerId); } catch {}
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        resizeStageFrame();
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+    splitT.addEventListener('dblclick', () => {
+      tlViewport.style.height = '';
+      resizeStageFrame();
+    });
+  }
+}
+
+// Global Video Original Volume + Easy-Mode Per-Clip Volume
+if ($('globalClipVolume')) {
+  $('globalClipVolume').addEventListener('input', (e) => {
+    const val = Number(e.target.value);
+    state.audio.globalClipVolume = val;
+    if ($('globalClipVolumeVal')) $('globalClipVolumeVal').textContent = `${val}%`;
+    renderMultiTrackLanes();
+  });
+}
+
+if ($('easySceneClipVolume')) {
+  $('easySceneClipVolume').addEventListener('input', (e) => {
+    const scene = state.scenes.find((s) => s.id === state.selectedSceneId);
+    if (!scene) return;
+    const val = Number(e.target.value);
+    scene.clipVolume = val;
+    if ($('easySceneClipVolumeVal')) $('easySceneClipVolumeVal').textContent = `${val}%`;
+    if ($('sceneClipVolume')) $('sceneClipVolume').value = Math.min(100, val);
+    if ($('sceneClipVolumeVal')) $('sceneClipVolumeVal').textContent = `${val}%`;
+    if ($('btnEasyMuteScene')) {
+      $('btnEasyMuteScene').textContent = val === 0 ? '소리 켜기' : '음소거';
+      $('btnEasyMuteScene').classList.toggle('open', val === 0);
+    }
+    renderSceneTimeline();
+  });
+}
+
+if ($('btnEasyMuteScene')) {
+  $('btnEasyMuteScene').addEventListener('click', () => {
+    const scene = state.scenes.find((s) => s.id === state.selectedSceneId);
+    if (!scene) return;
+    pushHistory('이 영상 음소거 토글');
+    scene.clipVolume = Number(scene.clipVolume ?? 100) === 0 ? 100 : 0;
+    renderSceneInspector();
+    renderSceneTimeline();
+    showToast(scene.clipVolume === 0 ? '이 영상 클립 소리를 껐습니다 (0%)' : '이 영상 클립 소리를 켰습니다 (100%)');
+  });
+}
+
+// Bottom Timeline Prominent Cut Split Button
+if ($('btnSplitSceneBottom')) {
+  $('btnSplitSceneBottom').addEventListener('click', () => {
+    if ($('btnSplitScene')) $('btnSplitScene').click();
+  });
+}
+
+// Bottom-Left Icon Rail Shortcuts Guide Modal
+if ($('btnOpenShortcutsModal')) {
+  $('btnOpenShortcutsModal').addEventListener('click', () => {
+    $('shortcutsModal')?.classList.remove('hidden');
+  });
+}
+[$('btnCloseShortcutsModal'), $('btnCloseShortcutsFooter')].forEach((btn) => {
+  if (btn) btn.addEventListener('click', () => $('shortcutsModal')?.classList.add('hidden'));
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === '?' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName || '')) {
+    e.preventDefault();
+    $('shortcutsModal')?.classList.toggle('hidden');
+  }
+});
+
 // Settings Modal
 $('btnSettings').addEventListener('click', () => {
   if ($('setStudioTheme')) $('setStudioTheme').value = state.settings.studioTheme || 'atelier-daylight';
@@ -7041,8 +7379,10 @@ refreshLicenseUi();
 initStickerStudio();
 initAvatarPipStudio();
 initTopicWizard();
+setupWorkspaceSplitters();
 syncAllControlsFromState();
 applyAudioAndFxState();
+resizeStageFrame();
 const savedTopicId = (() => {
   try {
     return localStorage.getItem(LAST_TOPIC_STORAGE_KEY) || 'travel-vlog';
