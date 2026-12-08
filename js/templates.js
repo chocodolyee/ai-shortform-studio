@@ -649,15 +649,21 @@ function drawImageWithMotion(ctx, imgObjOrAssets, sceneOrAssetId, progress, loca
 
   if (isVideo) {
     const vidDur = Math.max(0.2, mediaEl.duration || 3);
-    const clipStart = clamp(Number(sceneObj?.clipStart) || 0, 0, Math.max(0, vidDur - 0.15));
+    const clipStart = clamp(Number(sceneObj?.clipStart) || 0, 0, Math.max(0, vidDur - 0.1));
     const rawEnd = sceneObj?.clipEnd != null && Number(sceneObj.clipEnd) > 0 ? Number(sceneObj.clipEnd) : vidDur;
-    const clipEnd = clamp(rawEnd, Math.min(vidDur, clipStart + 0.15), vidDur);
-    const span = Math.max(0.15, clipEnd - clipStart);
+    const clipEnd = clamp(rawEnd, Math.min(vidDur, clipStart + 0.1), vidDur);
+    const span = Math.max(0.1, clipEnd - clipStart);
     const sceneDur = Math.max(0.2, Number(sceneObj?.duration) || span);
 
     const speedMode = sceneObj?.speedMode || 'normal';
+    const isNormalSpeed = speedMode === 'normal';
     const { mappedP, rate } = computeSpeedRamp(speedMode, progress);
-    const targetT = clamp(clipStart + mappedP * span, clipStart, Math.max(clipStart, clipEnd - 0.03));
+
+    // CRITICAL FIX: In 'normal' (1.0x) mode, ALWAYS play at true 1.0x speed relative to localTime!
+    // Never stretch/compress playbackRate via (span / sceneDur) — prevents split cuts from randomly speeding up or slowing down!
+    const targetT = isNormalSpeed
+      ? clamp(clipStart + localTime, clipStart, Math.max(clipStart, Math.min(vidDur - 0.03, clipEnd - 0.02)))
+      : clamp(clipStart + mappedP * span, clipStart, Math.max(clipStart, clipEnd - 0.03));
 
     if (!isPlaying) {
       if (Math.abs(mediaEl.currentTime - targetT) > 0.03) {
@@ -665,16 +671,18 @@ function drawImageWithMotion(ctx, imgObjOrAssets, sceneOrAssetId, progress, loca
       }
       if (!mediaEl.paused) mediaEl.pause();
     } else {
-      const baseSpanRate = span / sceneDur;
-      const targetRate = clamp(rate * baseSpanRate * clamp(Number(previewRate) || 1.0, 0.25, 2.5), 0.25, 3.5);
+      const safePreviewRate = clamp(Number(previewRate) || 1.0, 0.25, 2.5);
+      const targetRate = isNormalSpeed
+        ? safePreviewRate
+        : clamp(rate * (span / sceneDur) * safePreviewRate, 0.25, 3.5);
       try {
-        if (Math.abs((mediaEl.playbackRate || 1) - targetRate) > 0.06) {
+        if (Math.abs((mediaEl.playbackRate || 1) - targetRate) > 0.04) {
           mediaEl.playbackRate = targetRate;
         }
       } catch {}
 
-      const outOfBounds = mediaEl.currentTime < clipStart - 0.1 || mediaEl.currentTime > clipEnd + 0.1;
-      const hugeDrift = Math.abs(mediaEl.currentTime - targetT) > 0.55;
+      const outOfBounds = mediaEl.currentTime < clipStart - 0.12 || mediaEl.currentTime > clipEnd + 0.12;
+      const hugeDrift = Math.abs(mediaEl.currentTime - targetT) > 0.45;
       if ((outOfBounds || hugeDrift) && !mediaEl.seeking) {
         try { mediaEl.currentTime = targetT; } catch {}
       }

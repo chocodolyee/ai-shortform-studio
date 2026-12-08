@@ -124,7 +124,7 @@ const state = {
     transitionDuration: 0.42,
     colorGrade: 'gold-warm',
     colorGradeStrength: 65,
-    fontScale: '1.0',
+    fontScale: '1',
     fontPreset: 'modern-trend',
     multiAngle: true,
     multiAnglePace: '2.4',
@@ -561,7 +561,7 @@ function syncAllControlsFromState() {
   if ($('subtitleLineHeightVal')) $('subtitleLineHeightVal').textContent = `${Number(state.design.subtitleLineHeight || 1.3).toFixed(2)}x`;
   if ($('transitionStyle')) $('transitionStyle').value = state.design.transitionStyle || 'fade';
   if ($('colorGrade')) $('colorGrade').value = state.design.colorGrade || 'original';
-  if ($('fontScale')) $('fontScale').value = String(state.design.fontScale || '1');
+  if ($('fontScale')) $('fontScale').value = String(Number(state.design.fontScale) || 1);
   if ($('fontPreset')) $('fontPreset').value = state.design.fontPreset || 'modern-trend';
   if ($('quickFontPreset')) $('quickFontPreset').value = state.design.fontPreset || 'modern-trend';
   if ($('cornerCoverMode')) {
@@ -2757,13 +2757,71 @@ if ($('btnFetchProductUrl')) {
     btn.disabled = true;
     btn.textContent = '⏳ 분석 중...';
     try {
-      const resp = await fetch('/api/fetch-product', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: urlVal }),
-      });
-      const data = await resp.json();
-      if (!resp.ok || data.error) throw new Error(data.error || `HTTP ${resp.status}`);
+      let data = null;
+      let usedStaticFallback = false;
+
+      const isErrorOrBlockedText = (t = '', d = '') => {
+        const combined = `${t} ${d}`.trim();
+        if (!combined) return true;
+        return /too many requests|access denied|보안\s*확인|에러\s*페이지|시스템\s*오류|접속이\s*불가|서비스\s*오류|잘못된\s*접근|페이지를\s*찾을\s*수|일시적인\s*오류|로그인|login|sign\s?in|본인\s*인증|성인\s*인증|접근\s*제한|차단|429|403|404|captcha|robot|error\s*page/i.test(combined);
+      };
+      const isValidProductPayload = (p) => {
+        if (!p || p.ok === false || p.error) return false;
+        const t = String(p.title || '').trim();
+        const d = String(p.description || '').trim();
+        if (isErrorOrBlockedText(t, d)) return false;
+        const hasImgs = Array.isArray(p.images) && p.images.length > 0;
+        const hasPriceOrDesc = Boolean(d || p.salePrice || p.originalPrice);
+        return hasImgs || hasPriceOrDesc;
+      };
+
+      // 1. Try local server proxy first (when running locally on server.ps1)
+      try {
+        const resp = await fetch('/api/fetch-product', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: urlVal }),
+        });
+        if (resp.ok) {
+          const parsed = await resp.json();
+          if (isValidProductPayload(parsed)) {
+            data = parsed;
+          }
+        }
+      } catch {
+        // Static hosting or local server blocked -> fall through to Microlink OG fallback
+      }
+
+      // 2. Smart Browser Fallback via Microlink OpenGraph API (works on GitHub Pages AND bypasses 429 on many malls!)
+      if (!data) {
+        usedStaticFallback = true;
+        try {
+          const mlResp = await fetch(`https://api.microlink.io/?url=${encodeURIComponent(urlVal)}`);
+          if (mlResp.ok) {
+            const ml = await mlResp.json();
+            const upstreamStatus = Number(ml?.statusCode || 200);
+            if (ml?.status === 'success' && upstreamStatus < 400 && ml?.data) {
+              const candidate = {
+                url: urlVal,
+                title: String(ml.data.title || '').trim(),
+                description: String(ml.data.description || '').trim(),
+                salePrice: '',
+                originalPrice: '',
+                images: ml.data.image?.url ? [ml.data.image.url] : [],
+              };
+              if (isValidProductPayload(candidate)) {
+                data = candidate;
+              }
+            }
+          }
+        } catch {}
+      }
+
+      if (!data) {
+        throw new Error(
+          '이 쇼핑몰(스마트스토어·쿠팡 등)은 자동 URL 수집을 차단(429/로그인 벽)하고 있습니다. 상품 사진을 저장해 왼쪽에 끌어다 놓거나 상품명만 입력해 주세요!'
+        );
+      }
 
       clearDemoIfActive();
       if (data.title) state.product.name = data.title;
@@ -2771,24 +2829,29 @@ if ($('btnFetchProductUrl')) {
       if (data.salePrice) state.product.salePrice = data.salePrice;
       if (data.description) state.product.features = data.description;
 
-      // Load product images via same-origin CORS-safe proxy so Canvas & Video/PNG export work cleanly!
+      // Load product images (via local CORS proxy when available, or direct image load on static web)
       const loadedImgs = [];
       const imgUrls = Array.isArray(data.images) ? data.images.slice(0, 5) : [];
       for (let i = 0; i < imgUrls.length; i++) {
-        const proxyUrl = `/api/proxy-image?url=${encodeURIComponent(imgUrls[i])}`;
-        try {
-          const img = await loadImageFromDataUrl(proxyUrl);
-          if (img.naturalWidth >= 120 && img.naturalHeight >= 120) {
-            loadedImgs.push({
-              id: `url_img_${Date.now()}_${i}`,
-              type: 'image',
-              name: `상품이미지_${i + 1}.jpg`,
-              angle: ANGLE_DEFS[i % ANGLE_DEFS.length].key,
-              dataUrl: proxyUrl,
-              img,
-            });
-          }
-        } catch {}
+        const candidates = usedStaticFallback
+          ? [imgUrls[i]]
+          : [`/api/proxy-image?url=${encodeURIComponent(imgUrls[i])}`, imgUrls[i]];
+        for (const srcUrl of candidates) {
+          try {
+            const img = await loadImageFromDataUrl(srcUrl);
+            if (img.naturalWidth >= 100 && img.naturalHeight >= 100) {
+              loadedImgs.push({
+                id: `url_img_${Date.now()}_${i}`,
+                type: 'image',
+                name: `상품이미지_${i + 1}.jpg`,
+                angle: ANGLE_DEFS[i % ANGLE_DEFS.length].key,
+                dataUrl: srcUrl,
+                img,
+              });
+              break;
+            }
+          } catch {}
+        }
       }
 
       if (loadedImgs.length > 0) {
@@ -2973,7 +3036,20 @@ function updateSelectedScene(key, val) {
 }
 
 $('sceneRole').addEventListener('change', (e) => updateSelectedScene('role', e.target.value));
-$('sceneDuration').addEventListener('input', (e) => updateSelectedScene('duration', Math.max(0.2, Math.min(600, Number(e.target.value) || 2.5))));
+$('sceneDuration').addEventListener('input', (e) => {
+  const newDur = Math.max(0.2, Math.min(3600, Number(e.target.value) || 2.5));
+  const scene = state.scenes.find((s) => s.id === state.selectedSceneId);
+  if (scene) {
+    const asset = state.assets.find((a) => a.id === scene.assetId);
+    if (asset?.type === 'video' && (!scene.speedMode || scene.speedMode === 'normal')) {
+      const cStart = Number(scene.clipStart) || 0;
+      const maxDur = Number(asset.duration) || 3600;
+      scene.clipEnd = Number(Math.min(maxDur, cStart + newDur).toFixed(2));
+      if ($('sceneClipEnd')) $('sceneClipEnd').value = scene.clipEnd.toFixed(1);
+    }
+  }
+  updateSelectedScene('duration', newDur);
+});
 if ($('sceneClipStart')) {
   $('sceneClipStart').addEventListener('input', (e) => {
     const val = Math.max(0, Number(e.target.value) || 0);
@@ -3971,10 +4047,22 @@ if ($('btnSplitScene')) {
     const start = Number(sc.clipStart || 0);
     const clipAsset = state.assets.find((a) => a.id === sc.assetId);
     const isVideo = clipAsset?.type === 'video';
-    const end = sc.clipEnd != null ? Number(sc.clipEnd) : Number(clipAsset?.duration || totalDur || 3);
+    const vidMaxDur = isVideo ? Math.max(0.2, Number(clipAsset.duration) || totalDur || 3) : totalDur;
+    const isNormalSpeed = !sc.speedMode || sc.speedMode === 'normal';
+    const end =
+      sc.clipEnd != null
+        ? Math.min(vidMaxDur, Number(sc.clipEnd))
+        : isNormalSpeed
+        ? Math.min(vidMaxDur, start + totalDur)
+        : vidMaxDur;
     const ratio = Math.max(0.05, Math.min(0.95, firstDur / totalDur));
     const { mappedP } = computeSpeedRamp(sc.speedMode || 'normal', ratio);
-    const splitClipTime = Number((start + mappedP * Math.max(0.1, end - start)).toFixed(2));
+    const splitClipTime = isNormalSpeed
+      ? Number(Math.min(end, start + firstDur).toFixed(2))
+      : Number((start + mappedP * Math.max(0.1, end - start)).toFixed(2));
+    const secondEnd = isNormalSpeed
+      ? Number(Math.min(vidMaxDur, splitClipTime + secondDur).toFixed(2))
+      : end;
 
     // Preserve per-scene mute range accurately across the split boundary
     const hasMute = sc.audioMuteStart != null && sc.audioMuteEnd != null && Number(sc.audioMuteEnd) > Number(sc.audioMuteStart);
@@ -4003,7 +4091,7 @@ if ($('btnSplitScene')) {
       id: `sc_${Date.now()}_split`,
       duration: secondDur,
       clipStart: splitClipTime,
-      clipEnd: end,
+      clipEnd: secondEnd,
       headline: sc.headline ? '' : sc.headline,
       transition: isVideo ? 'none' : sc.transition || 'inherit',
       ...secondMute,

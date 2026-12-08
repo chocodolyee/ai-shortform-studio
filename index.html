@@ -543,93 +543,21 @@
 
           <div class="card">
             <div class="card-header">
-              <h2>디자인 커스텀</h2>
+              <h2>영상 전체 룩 · 전환 · 색보정</h2>
             </div>
+            <p class="hint" style="margin:0 0 10px 0;">자막 글꼴·크기·색상·위치는 오른쪽 <strong>[씬 편집 → 자막 디자인]</strong> 한 곳에서 모두 설정합니다.</p>
             <div class="form-grid">
               <div class="field-row">
                 <div class="field">
-                  <label for="accentColor">포인트 컬러</label>
-                  <input id="accentColor" type="color" value="#C8FF00" />
-                </div>
-                <div class="field">
                   <div class="field-label-row">
-                    <label for="subtitlePos">자막 위치</label>
-                    <button type="button" class="micro-toggle" data-detail="subtitlePos" title="세로 미세 위치 슬라이더 열기/닫기">⚙ 미세</button>
-                  </div>
-                  <select id="subtitlePos" data-detail-trigger="subtitlePos">
-                    <option value="bottom">하단 (릴스 안전영역)</option>
-                    <option value="center">중앙 임팩트</option>
-                    <option value="top">상단 후킹형</option>
-                  </select>
-                </div>
-              </div>
-              <!-- Contextual Detail Drawer: Subtitle Vertical Fine Offset -->
-              <div id="detail-subtitlePos" class="context-detail hidden">
-                <div class="field">
-                  <label for="subtitleOffsetY">↕ 자막 세로 미세 위치: <span id="subtitleOffsetYVal">0%</span> (위 ↔ 아래)</label>
-                  <input id="subtitleOffsetY" type="range" min="-20" max="20" step="1" value="0" />
-                </div>
-              </div>
-
-              <div class="field-row">
-                <div class="field">
-                  <div class="field-label-row">
-                    <label for="subtitleStyle">✨ 자막 스타일</label>
-                    <button type="button" class="micro-toggle" data-detail="subtitleStyle" title="자막 두께·배경 진하기 슬라이더 열기/닫기">⚙ 두께</button>
-                  </div>
-                  <select id="subtitleStyle" data-detail-trigger="subtitleStyle">
-                    <option value="auto" selected>템플릿 기본 (자동)</option>
-                    <option value="editorial">🖤 럭셔리 에디토리얼 (미니멀 CF)</option>
-                    <option value="glass-pill">💎 반투명 글래스 카드</option>
-                    <option value="bold-stroke">🔥 숏폼 굵은 외곽선 임팩트</option>
-                    <option value="neon-bar">⚡ 좌측 네온 바 강조형</option>
-                    <option value="cinema-box">🎬 다크 시네마 자막 바</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <div class="field-label-row">
-                    <label for="subtitleAnim">🎞️ 등장 모션</label>
-                    <button type="button" class="micro-toggle" data-detail="subtitleAnim" title="모션 속도 슬라이더 열기/닫기">⚙ 속도</button>
-                  </div>
-                  <select id="subtitleAnim" data-detail-trigger="subtitleAnim">
-                    <option value="fade-up" selected>✨ 부드럽게 위로 페이드인</option>
-                    <option value="pop">💥 숏폼 탄력 팝업 (Pop)</option>
-                    <option value="slide-left">💨 좌측 슬라이드 인</option>
-                    <option value="type-reveal">⌨️ 타자기 라인 리빌</option>
-                    <option value="none">모션 없음 (즉시 표시)</option>
-                  </select>
-                </div>
-              </div>
-              <!-- Contextual Detail Drawer: Subtitle Weight & Background/Stroke Opacity -->
-              <div id="detail-subtitleStyle" class="context-detail hidden">
-                <div class="field">
-                  <label for="subtitleWeight">🔤 자막 글자 두께(굵기): <span id="subtitleWeightVal">자동</span></label>
-                  <input id="subtitleWeight" type="range" min="300" max="900" step="100" value="600" />
-                </div>
-                <div class="field" style="margin-top:6px;">
-                  <label for="subtitleBgOpacity">🎨 외곽선 · 배경 진하기: <span id="subtitleBgOpacityVal">78%</span></label>
-                  <input id="subtitleBgOpacity" type="range" min="0" max="100" step="2" value="78" />
-                </div>
-              </div>
-              <!-- Contextual Detail Drawer: Subtitle Animation Speed -->
-              <div id="detail-subtitleAnim" class="context-detail hidden">
-                <div class="field">
-                  <label for="subtitleAnimSpeed">⚡ 등장 모션 속도: <span id="subtitleAnimSpeedVal">1.0x (표준)</span></label>
-                  <input id="subtitleAnimSpeed" type="range" min="0.4" max="2.0" step="0.1" value="1.0" />
-                </div>
-              </div>
-
-              <div class="field-row">
-                <div class="field">
-                  <div class="field-label-row">
-                    <label for="transitionStyle">화면 전환 효과</label>
-                    <button type="button" class="micro-toggle" data-detail="transitionStyle" title="전환 시간(속도) 슬라이더 열기/닫기">⚙ 속도</button>
+                    <label for="transitionStyle">기본 화면 전환</label>
+                    <button type="button" class="micro-toggle" data-detail="transitionStyle" title="전환 시간(속도) 슬라이더 열기/닫기">속도</button>
                   </div>
                   <select id="transitionStyle" data-detail-trigger="transitionStyle">
-                    <option value="fade">✨ 부드러운 크로스페이드 (추천)</option>
-                    <option value="whip-blur">💨 고속 휩 팬 (인스타 릴스 핫)</option>
-                    <option value="dip-black">🖤 시네마 딥 투 블랙</option>
-                    <option value="flash">⚡ 화이트 플래시 컷</option>
+                    <option value="fade">부드러운 크로스페이드 (추천)</option>
+                    <option value="whip-blur">고속 휩 팬 (숏폼 인기)</option>
+                    <option value="dip-black">시네마 딥 투 블랙</option>
+                    <option value="flash">화이트 플래시 컷</option>
                     <option value="zoom">스피드 줌 크로스</option>
                     <option value="slide">슬라이드 푸시</option>
                     <option value="none">전환 효과 없음 (하드 컷)</option>
@@ -637,78 +565,33 @@
                 </div>
                 <div class="field">
                   <div class="field-label-row">
-                    <label for="colorGrade">🎨 필름 색보정</label>
-                    <button type="button" class="micro-toggle" data-detail="colorGrade" title="색보정 강도 슬라이더 열기/닫기">⚙ 강도</button>
+                    <label for="colorGrade">전체 필름 색보정</label>
+                    <button type="button" class="micro-toggle" data-detail="colorGrade" title="색보정 강도 슬라이더 열기/닫기">강도</button>
                   </div>
                   <select id="colorGrade" data-detail-trigger="colorGrade">
                     <option value="original">원본 (자동 보정)</option>
-                    <option value="cinema-dark">🖤 시네마 옵시디언 다크</option>
-                    <option value="gold-warm">✨ 샴페인 골드 웜</option>
-                    <option value="cool-metal">💎 애플 쿨 메탈릭</option>
-                    <option value="high-contrast">⚡ 나이키 하이콘트라스트</option>
+                    <option value="cinema-dark">시네마 옵시디언 다크</option>
+                    <option value="gold-warm">샴페인 골드 웜</option>
+                    <option value="cool-metal">애플 쿨 메탈릭</option>
+                    <option value="high-contrast">하이콘트라스트</option>
                   </select>
                 </div>
               </div>
               <!-- Contextual Detail Drawer: Transition Duration -->
               <div id="detail-transitionStyle" class="context-detail hidden">
                 <div class="field">
-                  <label for="transitionDuration">⏱️ 전환 길이(부드러움): <span id="transitionDurationVal">0.42초</span></label>
+                  <label for="transitionDuration">전환 길이(부드러움): <span id="transitionDurationVal">0.42초</span></label>
                   <input id="transitionDuration" type="range" min="0.15" max="0.80" step="0.05" value="0.42" />
                 </div>
               </div>
               <!-- Contextual Detail Drawer: Color Grade Intensity -->
               <div id="detail-colorGrade" class="context-detail hidden">
                 <div class="field">
-                  <label for="colorGradeStrength">🎞️ 필름 색보정 강도: <span id="colorGradeStrengthVal">100%</span></label>
+                  <label for="colorGradeStrength">필름 색보정 강도: <span id="colorGradeStrengthVal">100%</span></label>
                   <input id="colorGradeStrength" type="range" min="0" max="100" step="5" value="100" />
                 </div>
               </div>
 
-              <div class="field-row">
-                <div class="field">
-                  <div class="field-label-row">
-                    <label for="fontScale">자막 크기</label>
-                    <button type="button" class="micro-toggle" data-detail="fontScale" title="자막 줄간격 슬라이더 열기/닫기">⚙ 행간</button>
-                  </div>
-                  <select id="fontScale" data-detail-trigger="fontScale">
-                    <option value="1">표준</option>
-                    <option value="1.15">크게 (추천)</option>
-                    <option value="0.9">작게</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label for="fontPreset">상업적 무료 인기 폰트 (20종)</label>
-                  <select id="fontPreset">
-                    <option value="modern-trend">프리텐다드 (모던 표준 · 추천)</option>
-                    <option value="noto-sans">노토산스 KR (깔끔 정보/유튜브)</option>
-                    <option value="ibm-plex">IBM 플렉스 (세련된 에디토리얼)</option>
-                    <option value="gowun-dodum">고운돋움 (감성 브이로그 · 담백)</option>
-                    <option value="gowun-batang">고운바탕 (신혼여행 · 감성 영화)</option>
-                    <option value="noto-serif">본명조 (매거진 · 고급 화보)</option>
-                    <option value="nanum-myeongjo">나눔명조 (따뜻한 에세이 · 추억)</option>
-                    <option value="song-myung">송명 (시네마 포스터 타이틀)</option>
-                    <option value="sport-impact">배민 도현체 (예능 · 스포츠 임팩트)</option>
-                    <option value="bold-poster">검은고딕 (시선강탈 굵은 제목)</option>
-                    <option value="soft-friendly">배민 주아체 (귀여운 육아 · 펫)</option>
-                    <option value="bagel-fat">베이글팻원 (통통 팝 · 디저트)</option>
-                    <option value="sunflower">해바라기 (산뜻 깔끔 · 카페/일상)</option>
-                    <option value="nanum-gothic">나눔고딕 (친숙 가독성 · 설명)</option>
-                    <option value="gamja-flower">감자꽃 (아기자기 손글씨 · 아기)</option>
-                    <option value="gaegu">개구 (장난꾸러기 손글씨 · 펫)</option>
-                    <option value="hi-melody">하이멜로디 (포근 손글씨 · 일기)</option>
-                    <option value="nanum-pen">나눔펜스크립트 (감성 캘리 손글씨)</option>
-                    <option value="single-day">싱글데이 (귀염 뽀짝 · 일상/먹방)</option>
-                    <option value="poor-story">서툰이야기 (소박 담백 · 브이로그)</option>
-                  </select>
-                </div>
-              </div>
-              <!-- Contextual Detail Drawer: Subtitle Line Height -->
-              <div id="detail-fontScale" class="context-detail hidden">
-                <div class="field">
-                  <label for="subtitleLineHeight">📏 자막 줄간격(행간): <span id="subtitleLineHeightVal">1.30x</span></label>
-                  <input id="subtitleLineHeight" type="range" min="1.0" max="1.8" step="0.05" value="1.3" />
-                </div>
-              </div>
               <div class="field-row">
                 <div class="field">
                   <label for="cornerCoverMode">우측 하단 브랜드 로고 / 워터마크 커버</label>
@@ -735,10 +618,6 @@
                 </div>
               </div>
               <div class="field-row compact">
-                <label class="checkbox-label">
-                  <input type="checkbox" id="chkShowSubtitles" checked />
-                  <span>화면 자막 표시</span>
-                </label>
                 <label class="checkbox-label">
                   <input type="checkbox" id="chkCropWatermark" />
                   <span>우측 하단 가장자리 자동 크롭 (1.07x)</span>
@@ -1371,36 +1250,16 @@
           </div>
 
           <div id="sceneEditorForm" class="form-grid hidden">
-            <!-- Priority 1: Always-visible beginner essentials (Subtitle + Font + Duration + Video Volume!) -->
+            <!-- Priority 1: Unified Subtitle Hub (Text + Font + Size + Color + Position + Style + Motion ALL in ONE place!) -->
             <div class="field">
-              <label for="sceneHeadline">메인 자막 (줄바꿈 가능 · [대괄호] 강조)</label>
+              <div class="field-label-row">
+                <label for="sceneHeadline">메인 자막 (줄바꿈 가능 · [대괄호] 강조)</label>
+                <label class="checkbox-label" style="font-size:11px;gap:4px;">
+                  <input type="checkbox" id="chkShowSubtitles" checked />
+                  <span>자막 표시</span>
+                </label>
+              </div>
               <textarea id="sceneHeadline" rows="2" placeholder="예: 꿈만 같았던 [발리 신혼여행]"></textarea>
-            </div>
-
-            <div class="field">
-              <label for="quickFontPreset">자막 폰트 (상업적 무료 20종)</label>
-              <select id="quickFontPreset" aria-label="자막 폰트 빠른 선택">
-                <option value="modern-trend">프리텐다드 (모던 표준 · 추천)</option>
-                <option value="noto-sans">노토산스 KR (깔끔 정보/유튜브)</option>
-                <option value="ibm-plex">IBM 플렉스 (세련된 에디토리얼)</option>
-                <option value="gowun-dodum">고운돋움 (감성 브이로그 · 담백)</option>
-                <option value="gowun-batang">고운바탕 (신혼여행 · 감성 영화)</option>
-                <option value="noto-serif">본명조 (매거진 · 고급 화보)</option>
-                <option value="nanum-myeongjo">나눔명조 (따뜻한 에세이 · 추억)</option>
-                <option value="song-myung">송명 (시네마 포스터 타이틀)</option>
-                <option value="sport-impact">배민 도현체 (예능 · 스포츠 임팩트)</option>
-                <option value="bold-poster">검은고딕 (시선강탈 굵은 제목)</option>
-                <option value="soft-friendly">배민 주아체 (귀여운 육아 · 펫)</option>
-                <option value="bagel-fat">베이글팻원 (통통 팝 · 디저트)</option>
-                <option value="sunflower">해바라기 (산뜻 깔끔 · 카페/일상)</option>
-                <option value="nanum-gothic">나눔고딕 (친숙 가독성 · 설명)</option>
-                <option value="gamja-flower">감자꽃 (아기자기 손글씨 · 아기)</option>
-                <option value="gaegu">개구 (장난꾸러기 손글씨 · 펫)</option>
-                <option value="hi-melody">하이멜로디 (포근 손글씨 · 일기)</option>
-                <option value="nanum-pen">나눔펜스크립트 (감성 캘리 손글씨)</option>
-                <option value="single-day">싱글데이 (귀염 뽀짝 · 일상/먹방)</option>
-                <option value="poor-story">서툰이야기 (소박 담백 · 브이로그)</option>
-              </select>
             </div>
 
             <div class="field-row">
@@ -1413,6 +1272,129 @@
                 <input id="sceneDuration" type="number" min="0.2" max="3600" step="0.1" value="2.5" />
               </div>
             </div>
+
+            <!-- Single Unified Subtitle Design Group (Zero duplication with left panel!) -->
+            <details class="pro-fold-box" id="foldSubtitleDesign" open>
+              <summary class="pro-fold-summary">
+                <span>자막 디자인 (폰트 20종 · 크기 · 색상 · 스타일)</span>
+                <span class="pro-fold-badge">통합</span>
+              </summary>
+              <div class="pro-fold-body form-grid">
+                <div class="field">
+                  <label for="fontPreset">자막 폰트 (상업적 무료 20종)</label>
+                  <select id="fontPreset">
+                    <option value="modern-trend">프리텐다드 (모던 표준 · 추천)</option>
+                    <option value="noto-sans">노토산스 KR (깔끔 정보/유튜브)</option>
+                    <option value="ibm-plex">IBM 플렉스 (세련된 에디토리얼)</option>
+                    <option value="gowun-dodum">고운돋움 (감성 브이로그 · 담백)</option>
+                    <option value="gowun-batang">고운바탕 (신혼여행 · 감성 영화)</option>
+                    <option value="noto-serif">본명조 (매거진 · 고급 화보)</option>
+                    <option value="nanum-myeongjo">나눔명조 (따뜻한 에세이 · 추억)</option>
+                    <option value="song-myung">송명 (시네마 포스터 타이틀)</option>
+                    <option value="sport-impact">배민 도현체 (예능 · 스포츠 임팩트)</option>
+                    <option value="bold-poster">검은고딕 (시선강탈 굵은 제목)</option>
+                    <option value="soft-friendly">배민 주아체 (귀여운 육아 · 펫)</option>
+                    <option value="bagel-fat">베이글팻원 (통통 팝 · 디저트)</option>
+                    <option value="sunflower">해바라기 (산뜻 깔끔 · 카페/일상)</option>
+                    <option value="nanum-gothic">나눔고딕 (친숙 가독성 · 설명)</option>
+                    <option value="gamja-flower">감자꽃 (아기자기 손글씨 · 아기)</option>
+                    <option value="gaegu">개구 (장난꾸러기 손글씨 · 펫)</option>
+                    <option value="hi-melody">하이멜로디 (포근 손글씨 · 일기)</option>
+                    <option value="nanum-pen">나눔펜스크립트 (감성 캘리 손글씨)</option>
+                    <option value="single-day">싱글데이 (귀염 뽀짝 · 일상/먹방)</option>
+                    <option value="poor-story">서툰이야기 (소박 담백 · 브이로그)</option>
+                  </select>
+                </div>
+
+                <div class="field-row">
+                  <div class="field">
+                    <div class="field-label-row">
+                      <label for="fontScale">자막 크기</label>
+                      <button type="button" class="micro-toggle" data-detail="fontScale" title="자막 줄간격 슬라이더 열기/닫기">행간</button>
+                    </div>
+                    <select id="fontScale" data-detail-trigger="fontScale">
+                      <option value="1">표준</option>
+                      <option value="1.15">크게 (추천)</option>
+                      <option value="0.9">작게</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="accentColor">강조 컬러</label>
+                    <input id="accentColor" type="color" value="#f5d08a" />
+                  </div>
+                </div>
+                <div id="detail-fontScale" class="context-detail hidden">
+                  <div class="field">
+                    <label for="subtitleLineHeight">자막 줄간격(행간): <span id="subtitleLineHeightVal">1.30x</span></label>
+                    <input id="subtitleLineHeight" type="range" min="1.0" max="1.8" step="0.05" value="1.3" />
+                  </div>
+                </div>
+
+                <div class="field-row">
+                  <div class="field">
+                    <div class="field-label-row">
+                      <label for="subtitlePos">자막 위치</label>
+                      <button type="button" class="micro-toggle" data-detail="subtitlePos" title="세로 미세 위치 슬라이더 열기/닫기">미세</button>
+                    </div>
+                    <select id="subtitlePos" data-detail-trigger="subtitlePos">
+                      <option value="bottom">하단 (안전영역)</option>
+                      <option value="center">중앙 임팩트</option>
+                      <option value="top">상단 후킹형</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <div class="field-label-row">
+                      <label for="subtitleStyle">자막 스타일</label>
+                      <button type="button" class="micro-toggle" data-detail="subtitleStyle" title="글자 두께·배경 진하기 슬라이더">두께</button>
+                    </div>
+                    <select id="subtitleStyle" data-detail-trigger="subtitleStyle">
+                      <option value="auto" selected>템플릿 기본</option>
+                      <option value="editorial">미니멀 에디토리얼</option>
+                      <option value="glass-pill">반투명 글래스 카드</option>
+                      <option value="bold-stroke">굵은 외곽선 임팩트</option>
+                      <option value="neon-bar">좌측 포인트 바</option>
+                      <option value="cinema-box">시네마 자막 바</option>
+                    </select>
+                  </div>
+                </div>
+                <div id="detail-subtitlePos" class="context-detail hidden">
+                  <div class="field">
+                    <label for="subtitleOffsetY">자막 세로 미세 위치: <span id="subtitleOffsetYVal">0%</span></label>
+                    <input id="subtitleOffsetY" type="range" min="-20" max="20" step="1" value="0" />
+                  </div>
+                </div>
+                <div id="detail-subtitleStyle" class="context-detail hidden">
+                  <div class="field">
+                    <label for="subtitleWeight">글자 굵기: <span id="subtitleWeightVal">자동</span></label>
+                    <input id="subtitleWeight" type="range" min="300" max="900" step="100" value="600" />
+                  </div>
+                  <div class="field" style="margin-top:6px;">
+                    <label for="subtitleBgOpacity">외곽선 · 배경 진하기: <span id="subtitleBgOpacityVal">78%</span></label>
+                    <input id="subtitleBgOpacity" type="range" min="0" max="100" step="2" value="78" />
+                  </div>
+                </div>
+
+                <div class="field">
+                  <div class="field-label-row">
+                    <label for="subtitleAnim">자막 등장 모션</label>
+                    <button type="button" class="micro-toggle" data-detail="subtitleAnim" title="모션 속도 슬라이더">속도</button>
+                  </div>
+                  <select id="subtitleAnim" data-detail-trigger="subtitleAnim">
+                    <option value="fade-up" selected>부드럽게 위로 페이드인</option>
+                    <option value="pop">숏폼 탄력 팝업 (Pop)</option>
+                    <option value="slide-left">좌측 슬라이드 인</option>
+                    <option value="type-reveal">타자기 라인 리빌</option>
+                    <option value="none">모션 없음 (즉시 표시)</option>
+                  </select>
+                </div>
+                <div id="detail-subtitleAnim" class="context-detail hidden">
+                  <div class="field">
+                    <label for="subtitleAnimSpeed">등장 모션 속도: <span id="subtitleAnimSpeedVal">1.0x</span></label>
+                    <input id="subtitleAnimSpeed" type="range" min="0.4" max="2.0" step="0.1" value="1.0" />
+                  </div>
+                </div>
+              </div>
+            </details>
 
             <!-- Always-visible Video Volume Control for Video Clips (even in Easy Mode!) -->
             <div id="easySceneVideoVolBox" class="easy-video-vol-box hidden">
