@@ -1,0 +1,655 @@
+// Reels Ad Script, Detail-Page Auto-Extractor & Latest Gemini 4 / Gemini 3.8 TTS Engine
+
+const CATEGORY_META = {
+  running: {
+    label: '러닝화',
+    hook: '러닝 기록이 달라지는\n결정적 한 끗!',
+    tags: '#러닝화추천 #마라톤 #러닝스타그램 #운동화추천 #조깅',
+  },
+  soccer: {
+    label: '축구·풋살',
+    hook: '그라운드를 지배하는\n폭발적인 스피드!',
+    tags: '#축구화 #풋살화 #조기축구 #풋살 #축구용품',
+  },
+  fitness: {
+    label: '헬스·트레이닝',
+    hook: '득근 효율 200% 올리는\n필수 트레이닝 기어!',
+    tags: '#헬스타그램 #오운완 #운동용품 #홈트 #웨이트트레이닝',
+  },
+  apparel: {
+    label: '스포츠 의류',
+    hook: '입는 순간 핏이 다른\n기능성 스포츠웨어!',
+    tags: '#스포츠웨어 #운동복추천 #애슬레저룩 #오운완 #데일리운동복',
+  },
+  racket: {
+    label: '배드민턴·테니스',
+    hook: '스매싱 파워가 달라지는\n프로급 밸런스!',
+    tags: '#배드민턴 #테니스 #민턴스타그램 #테니스용품 #라켓스포츠',
+  },
+  outdoor: {
+    label: '아웃도어',
+    hook: '어디서나 가볍고 완벽한\n아웃도어 필수템!',
+    tags: '#아웃도어 #등산용품 #캠핑용품 #액티비티 #주말운동',
+  },
+};
+
+/**
+ * Downscales an image element to maxDim (e.g. 1024px) JPEG base64
+ * so large product photos & detail pages never exceed Gemini API payload limits.
+ */
+function resizeAssetToBase64(asset, maxDim = 1024) {
+  if (asset.img && asset.img.naturalWidth > 0) {
+    const iw = asset.img.naturalWidth;
+    const ih = asset.img.naturalHeight;
+    const scale = Math.min(1, maxDim / Math.max(iw, ih));
+    const w = Math.max(1, Math.round(iw * scale));
+    const h = Math.max(1, Math.round(ih * scale));
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(asset.img, 0, 0, w, h);
+    const dataUrl = c.toDataURL('image/jpeg', 0.8);
+    return { mimeType: 'image/jpeg', data: dataUrl.split(',')[1] };
+  }
+  if (asset.dataUrl && asset.dataUrl.includes(',')) {
+    const [meta, b64] = asset.dataUrl.split(',');
+    const m = meta.match(/data:(.*?);/);
+    return { mimeType: m ? m[1] : 'image/jpeg', data: b64 };
+  }
+  return null;
+}
+
+function extractJsonObject(rawText) {
+  const cleaned = String(rawText || '')
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/```$/i, '')
+    .trim();
+  const firstBrace = cleaned.indexOf('{');
+  const lastBrace = cleaned.lastIndexOf('}');
+  if (firstBrace === -1 || lastBrace === -1) {
+    throw new Error('AI 응답에서 JSON을 찾지 못했습니다.');
+  }
+  return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+}
+
+export function generateBuiltinReelsPlan(product, assets, settings) {
+  const brand = (settings.brandName || '').trim() || '내 채널';
+  const name = product.name?.trim() || '베스트 스포츠 아이템';
+  const cat = CATEGORY_META[product.category] || CATEGORY_META.running;
+  const featureLines = (product.features || '')
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const f1 = featureLines[0] || '제품 핵심 특징 1 (입력 필요)';
+  const f2 = featureLines[1] || '제품 핵심 특징 2 (입력 필요)';
+  const f3 = featureLines[2] || '배송·구매 혜택 (입력 필요)';
+
+  const orig = product.originalPrice?.trim();
+  const sale = product.salePrice?.trim();
+  const priceLine = sale
+    ? orig
+      ? `정가 ${orig}원 → 특가 ${sale}원`
+      : `지금 ${sale}원 특가 진행중`
+    : '지금 한정 특가 혜택 진행중';
+
+  const pickAsset = (idx) => (assets.length ? assets[idx % assets.length].id : null);
+
+  const toneHook =
+    product.tone === 'promo'
+      ? `지금 안 사면 품절!\n${name} 한정특가`
+      : product.tone === 'premium'
+      ? `완벽한 퍼포먼스의 시작\n${name}`
+      : product.tone === 'friendly'
+      ? `요즘 운동인들이 다 찾는\n${name} 핵심만 정리!`
+      : cat.hook;
+
+  const scenes = [
+    {
+      id: `sc_${Date.now()}_1`,
+      role: 'hook',
+      duration: 2.4,
+      badge: 'HOT PICK',
+      headline: toneHook,
+      subtext: name,
+      narration: `요즘 운동인들 사이에서 주목받는 ${name}, 핵심만 빠르게 확인해보세요!`,
+      motion: 'multi-angle',
+      assetId: pickAsset(0),
+    },
+    {
+      id: `sc_${Date.now()}_2`,
+      role: 'feature',
+      duration: 2.6,
+      badge: 'POINT 01',
+      headline: f1.length > 16 ? `${f1.slice(0, 12)}\n${f1.slice(12)}` : f1,
+      subtext: '직접 써보면 바로 체감되는 차이',
+      narration: `첫 번째! ${f1}.`,
+      motion: 'multi-angle',
+      assetId: pickAsset(1),
+    },
+    {
+      id: `sc_${Date.now()}_3`,
+      role: 'detail',
+      duration: 2.6,
+      badge: 'POINT 02',
+      headline: f2.length > 16 ? `${f2.slice(0, 12)}\n${f2.slice(12)}` : f2,
+      subtext: f3,
+      narration: `두 번째! ${f2}. 거기에 ${f3}.`,
+      motion: 'multi-angle',
+      assetId: pickAsset(2),
+    },
+    {
+      id: `sc_${Date.now()}_4`,
+      role: 'offer',
+      duration: 2.5,
+      badge: 'SPECIAL PRICE',
+      headline: '지금 놓치면 아까운\n한정 특가 혜택',
+      subtext: priceLine,
+      narration: `지금 단독 특가로 만나보실 수 있습니다.`,
+      motion: 'multi-angle',
+      assetId: pickAsset(3),
+    },
+    {
+      id: `sc_${Date.now()}_5`,
+      role: 'cta',
+      duration: 2.5,
+      badge: 'LIMITED OFFER',
+      headline: `지금 바로 확인하고\n득템하세요!`,
+      subtext: '재고 소진 시 조기 마감될 수 있습니다',
+      narration: `${brand} 프로필 링크에서 지금 바로 확인해보세요!`,
+      motion: 'zoom-in',
+      assetId: pickAsset(0),
+    },
+  ];
+
+  const caption = [
+    `🔥 [${brand}] ${name}`,
+    ``,
+    `✅ ${f1}`,
+    `✅ ${f2}`,
+    `✅ ${f3}`,
+    ``,
+    `🏷️ ${priceLine}`,
+    `👉 ${product.cta || settings.defaultCta || '프로필 링크에서 지금 바로 확인!'}`,
+  ].join('\n');
+
+  const hashtags = `#${brand.replace(/\s+/g, '')} #${name.replace(/\s+/g, '')} ${cat.tags} #스포츠용품 #운동필수템 #릴스추천`;
+
+  return { scenes, missingAngles: [], extractedProduct: null, caption, hashtags };
+}
+
+/**
+ * Latest Gemini 4 Multimodal Reels Planner
+ * Automatically reads uploaded product photos + detail page slices to extract product info
+ * AND generate high-converting Reels scenes without hallucinating product specs.
+ */
+export async function generateGeminiReelsPlan(product, assets, settings) {
+  const apiKey = settings.geminiKey?.trim();
+  if (!apiKey) {
+    return generateBuiltinReelsPlan(product, assets, settings);
+  }
+
+  let model = settings.geminiModel || 'gemini-4-hydrogen';
+  if (model.startsWith('gemini-2.') || model.startsWith('gemini-1.')) {
+    model = 'gemini-4-hydrogen';
+  }
+
+  const prompt = `당신은 인스타그램 릴스 · 유튜브 쇼츠 · 틱톡 전문 크리에이터 디렉터입니다.
+브랜드/채널명: "${(settings.brandName || '').trim() || '내 채널'}"
+첨부된 실제 제품 사진 및 상세페이지 이미지를 꼼꼼히 읽고, 시청자가 2~3초 안에 이탈하지 않고 끝까지 보게 만드는 12~14초 분량의 5개 씬(hook, feature, detail, offer, cta) 릴스 광고 기획안을 JSON으로 작성하세요.
+
+[사용자 추가 입력 (비어 있으면 반드시 첨부된 상세페이지/사진에서 직접 읽어 채우세요)]
+- 상품명: ${product.name || '(사진/상세페이지에서 자동 추출)'}
+- 카테고리: ${product.category}
+- 톤앤매너: ${product.tone}
+- 정가: ${product.originalPrice || '(상세페이지에 있으면 추출, 없으면 빈문자열)'}
+- 판매가: ${product.salePrice || '(상세페이지에 있으면 추출, 없으면 빈문자열)'}
+- 특징: ${product.features || '(사진/상세페이지에서 확인되는 실제 특징만 추출)'}
+- CTA: ${product.cta || '프로필 링크에서 지금 바로 확인 👉'}
+
+[절대 준수 — 광고 진실성 및 제품 원형 보존 규칙]
+1. 첨부된 실제 사진·상세페이지와 사용자 입력에 없는 스펙·소재·무게·형태·수치·구성품을 절대 추측하거나 지어내지 마세요 (허위·과장 광고 금지, 12각을 6각으로 바꾸는 등 제품 변형/오류 절대 금지).
+2. 첨부된 사진 중 광고 설득력과 멀티앵글 이탈 방지를 위해 추가로 필요한 실제 제품 각도(예: 측면 컷, 손잡이/밑창 디테일 컷, 실제 착용/사용 컷)가 빠져 있다면 "missingAngles" 배열에 구체적으로 요청할 사진 각도를 적어주세요.
+3. 초반 1~4번 씬에는 광고 거부감이 없도록 브랜드명을 넣지 말고, 마지막 5번 엔딩 씬에만 자연스럽게 마무리 문구를 넣으세요.
+4. headline은 화면에 크게 들어갈 2줄 이내 짧은 한국어 카피 (줄바꿈 \\n 포함, 각 줄 12자 이내 권장)
+5. subtext는 20자 이내 핵심 보조 문구
+6. narration은 AI 성우가 자연스럽게 읽을 1~2문장의 한국어 구어체 대본
+7. 반드시 아래 순수 JSON 객체만 출력하세요 (설명 문장이나 마크다운 금지):
+{
+  "extractedProduct": {
+    "name": "사진/상세페이지에서 확인된 정확한 상품명",
+    "category": "running|soccer|fitness|apparel|racket|outdoor",
+    "originalPrice": "확인된 정가 숫자만(예: 129,000) 또는 빈문자열",
+    "salePrice": "확인된 판매가 숫자만(예: 79,000) 또는 빈문자열",
+    "features": ["확인된 실제 특징 1", "확인된 실제 특징 2", "확인된 실제 특징 3"]
+  },
+  "scenes": [
+    { "role": "hook", "duration": 2.4, "badge": "HOT PICK", "headline": "메인자막", "subtext": "보조자막", "narration": "성우대본" }
+  ],
+  "missingAngles": ["추가로 필요한 실제 사진 각도"],
+  "caption": "인스타그램 릴스 본문 텍스트 (확인된 사실만 기재)",
+  "hashtags": "#해시태그1 #해시태그2 ..."
+}`;
+
+  // Prepare resized images: detail pages (for text/spec extraction) + product photos (for angle check)
+  const detailAssets = (settings._detailAssets || []);
+  const combinedForAi = [...detailAssets.slice(0, 3), ...assets.slice(0, 4)];
+  const resizedImages = combinedForAi
+    .map((a) => resizeAssetToBase64(a, 1024))
+    .filter(Boolean);
+
+  let rawText = '';
+  const errors = [];
+
+  // Attempt 1 & 2: Modern Gemini Interactions API (v1 then v1beta)
+  for (const ver of ['v1', 'v1beta']) {
+    if (rawText) break;
+    try {
+      const interactionsUrl = `https://generativelanguage.googleapis.com/${ver}/interactions?key=${encodeURIComponent(apiKey)}`;
+      const contentParts = [{ type: 'text', text: prompt }];
+      for (const img of resizedImages) {
+        contentParts.push({
+          type: 'image',
+          mime_type: img.mimeType,
+          data: img.data,
+        });
+      }
+
+      const res = await fetch(interactionsUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model,
+          input: [{ type: 'user_input', content: contentParts }],
+          generation_config: { temperature: 0.5 },
+        }),
+      });
+
+      if (!res.ok) {
+        const errBody = await res.text();
+        errors.push(`${ver}/interactions(${res.status}): ${errBody.slice(0, 120)}`);
+        continue;
+      }
+
+      const data = await res.json();
+      const modelOutputs = (data.steps || []).filter((s) => s.type === 'model_output');
+      rawText = modelOutputs
+        .flatMap((s) => s.content || [])
+        .filter((c) => c.type === 'text')
+        .map((c) => c.text)
+        .join('\n')
+        .trim();
+    } catch (e) {
+      errors.push(`${ver}/interactions: ${e.message}`);
+    }
+  }
+
+  // Attempt 3: v1beta generateContent fallback
+  if (!rawText) {
+    const fallbackUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const gcParts = [{ text: prompt }];
+    for (const img of resizedImages) {
+      gcParts.push({
+        inlineData: {
+          mimeType: img.mimeType,
+          data: img.data,
+        },
+      });
+    }
+
+    const res2 = await fetch(fallbackUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: gcParts }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          temperature: 0.5,
+        },
+      }),
+    });
+
+    if (!res2.ok) {
+      const errText2 = await res2.text();
+      errors.push(`generateContent(${res2.status}): ${errText2.slice(0, 140)}`);
+      throw new Error(`Gemini API 호출 실패 — API 키 또는 모델(${model}) 접근 권한을 확인해 주세요.\n상세: ${errors[errors.length - 1]}`);
+    }
+
+    const data2 = await res2.json();
+    rawText = data2?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  }
+
+  if (!rawText) throw new Error('Gemini 응답이 비어 있습니다.');
+
+  const parsed = extractJsonObject(rawText);
+  const pickAsset = (idx) => (assets.length ? assets[idx % assets.length].id : null);
+
+  const scenes = (parsed.scenes || []).map((s, idx) => ({
+    id: `sc_${Date.now()}_${idx}`,
+    role: s.role || (idx === 0 ? 'hook' : idx === 4 ? 'cta' : 'feature'),
+    duration: Number(s.duration) || 2.5,
+    badge: s.badge || `POINT 0${idx + 1}`,
+    headline: s.headline || '',
+    subtext: s.subtext || '',
+    narration: s.narration || '',
+    motion: idx === 4 ? 'zoom-in' : 'multi-angle',
+    assetId: pickAsset(idx),
+  }));
+
+  return {
+    scenes,
+    extractedProduct: parsed.extractedProduct || null,
+    missingAngles: Array.isArray(parsed.missingAngles) ? parsed.missingAngles : [],
+    caption: parsed.caption || '',
+    hashtags: parsed.hashtags || '',
+  };
+}
+
+export const VOICE_PROFILES = {
+  Algenib: {
+    voice: 'Algenib',
+    label: '🎙️ 저음·두꺼운 남자 (Algenib — 묵직한 중저음 CF 추천)',
+    style: 'deep, thick, rich baritone male voice, calm and authoritative luxury commercial narrator, clear Korean diction',
+  },
+  Charon: {
+    voice: 'Charon',
+    label: '🎙️ 묵직한 저음 아나운서 남자 (Charon — 신뢰감)',
+    style: 'low-pitched, resonant, trustworthy male narrator, composed commercial pacing, crisp Korean',
+  },
+  Leda: {
+    voice: 'Leda',
+    label: '✨ 20대 발랄한 여자 (Leda — 상큼·생기발랄 릴스 추천)',
+    style: 'bright, youthful, lively 20s Korean female voice, cheerful and natural Instagram Reels energy',
+  },
+  Zephyr: {
+    voice: 'Zephyr',
+    label: '✨ 20대 맑고 화사한 여자 (Zephyr — 트렌디·세련)',
+    style: 'bright, fresh, polished 20s Korean female voice, upbeat lifestyle commercial tone',
+  },
+  Kore: {
+    voice: 'Kore',
+    label: '🖤 차분·고급 여자 (Kore — 명품 화장품 CF)',
+    style: 'calm, refined, luxurious Korean female cosmetics commercial narrator, poised and crisp',
+  },
+  Aoede: {
+    voice: 'Aoede',
+    label: '💎 부드럽고 세련된 여자 (Aoede — 감성 룩북)',
+    style: 'soft, smooth, elegant Korean female voice, warm premium brand narration',
+  },
+  Puck: {
+    voice: 'Puck',
+    label: '⚡ 경쾌한 젊은 남자 (Puck — 스포츠 에너지)',
+    style: 'upbeat, energetic, friendly young Korean male sports commercial tone',
+  },
+  Fenrir: {
+    voice: 'Fenrir',
+    label: '🔥 강렬·박력 있는 남자 (Fenrir — 퍼포먼스)',
+    style: 'bold, powerful, deep energetic Korean male fitness commercial voice',
+  },
+};
+
+/**
+ * Synthesizes verbatim text via Gemini TTS in ONLY 1 SINGLE API CALL (preserves Free Tier daily quota!).
+ * Automatically falls back across 3 separate model quotas:
+ *  1) gemini-3.8-flash-tts  2) gemini-3.8-flash-lite-tts  3) gemini-3.1-flash-tts-preview
+ */
+export async function generateSingleLineTts(text, voiceName, settings) {
+  const apiKey = settings.geminiKey?.trim();
+  if (!apiKey) {
+    throw new Error('AI 성우 생성을 위해 우측 상단 [⚙️ 브랜드·AI 설정]에서 Gemini API 키를 입력해 주세요.');
+  }
+  const cleanText = String(text || '').replace(/[\[\]]/g, '').replace(/\n/g, ' ').trim();
+  if (!cleanText) return null;
+
+  const profile = VOICE_PROFILES[voiceName] || VOICE_PROFILES.Kore;
+  const models = [
+    { id: 'gemini-3.8-flash-tts', useAnnotations: true },
+    { id: 'gemini-3.8-flash-lite-tts', useAnnotations: true },
+    { id: 'gemini-3.1-flash-tts-preview', useAnnotations: false },
+  ];
+  const errors = [];
+
+  for (const m of models) {
+    try {
+      const endpoint = 'https://generativelanguage.googleapis.com/v1beta/interactions';
+      // For 3.1 fallback, strip `<long pause>` into clean ellipses pause so it's never read literally
+      const payload = m.useAnnotations
+        ? {
+            model: m.id,
+            input: [
+              {
+                type: 'user_input',
+                content: [
+                  {
+                    type: 'text',
+                    text: cleanText,
+                    annotations: [
+                      {
+                        type: 'speech_metadata',
+                        style: profile.style,
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+            response_format: { type: 'audio' },
+            generation_config: {
+              speech_config: [{ voice: profile.voice }],
+            },
+          }
+        : {
+            model: m.id,
+            input: cleanText.replace(/<long pause>/g, ' ... ... '),
+            response_format: { type: 'audio' },
+            generation_config: {
+              speech_config: [{ voice: profile.voice }],
+            },
+          };
+
+      const res = await fetch('/api/gemini', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ endpoint, apiKey, payload }),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        errors.push(`${m.id}(${res.status}): ${errText.slice(0, 100)}`);
+        continue;
+      }
+
+      const data = await res.json();
+      const parts = [
+        ...(data.steps || []).filter((s) => s.type === 'model_output').flatMap((s) => s.content || []),
+        ...(data.outputs || []),
+      ];
+      const audioPart = parts.filter((c) => c.type === 'audio' && c.data).pop();
+      if (!audioPart?.data) {
+        errors.push(`${m.id}: 음성 데이터 없음`);
+        continue;
+      }
+
+      const binStr = atob(audioPart.data);
+      const bytes = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+      return { arrayBuffer: bytes.buffer, modelUsed: m.id };
+    } catch (e) {
+      errors.push(`${m.id}: ${e.message}`);
+    }
+  }
+
+  throw new Error(
+    `오늘 Gemini 무료 TTS 한도를 모두 사용했습니다.\n(내일 초기화되며, 지금 바로 쓰려면 Google AI Studio 무료 웹에서 WAV를 뽑아 아래 [음성 파일 업로드]로 넣으실 수 있습니다.)\n상세: ${errors[errors.length - 1] || ''}`
+  );
+}
+
+/**
+ * Generates ALL scenes in 1 SINGLE API CALL (uses double `<long pause>` boundaries for exact scene splitting + WSOLA sync!)
+ * Never burns 11 API requests per video!
+ */
+export async function generateGeminiTts(scenesOrScript, voiceName, settings) {
+  if (!Array.isArray(scenesOrScript)) {
+    const res = await generateSingleLineTts(scenesOrScript, voiceName, settings);
+    return { arrayBuffer: res?.arrayBuffer || null, modelUsed: res?.modelUsed || '', sceneIndices: null };
+  }
+
+  const spokenLines = [];
+  const sceneIndices = [];
+
+  for (let i = 0; i < scenesOrScript.length; i++) {
+    const sc = scenesOrScript[i];
+    const raw = (sc.narration || '').trim() || (sc.headline || '').replace(/[\[\]]/g, '').replace(/\n/g, ' ').trim();
+    if (!raw) continue;
+    // Remove internal commas so the ONLY long silent pauses are the exact scene boundaries!
+    const cleanLine = raw.replace(/[,·]/g, ' ').replace(/\s+/g, ' ').trim();
+    spokenLines.push(cleanLine);
+    sceneIndices.push(i);
+  }
+
+  if (!spokenLines.length) {
+    throw new Error('나레이션 대본이나 자막이 비어 있습니다.');
+  }
+
+  const joined = spokenLines.join(' <long pause> <long pause> ');
+  const res = await generateSingleLineTts(joined, voiceName, settings);
+  return {
+    arrayBuffer: res?.arrayBuffer || null,
+    modelUsed: res?.modelUsed || '',
+    sceneIndices,
+  };
+}
+
+/**
+ * Package C: Gemini Multimodal Audio -> Timestamped Korean Auto-Subtitles (STT)
+ */
+export async function generateAutoSubtitlesFromWav(wavBase64, clipDurationSec, settings) {
+  const apiKey = settings?.geminiKey?.trim();
+  if (!apiKey) {
+    throw new Error('Gemini API 키가 필요합니다. 상단 [⚙️ 설정]에서 무료 Gemini API 키를 입력해 주세요.');
+  }
+  const dur = Math.max(0.5, Number(clipDurationSec) || 3);
+  const prompt = `첨부된 오디오(길이 약 ${dur.toFixed(1)}초)의 한국어 발화를 정확히 받아쓰기하여, 숏폼/유튜브 영상 자막에 알맞게 1~2.5초 단위 짧은 타임코드 자막 배열 JSON으로 출력하세요.
+규칙:
+1. 핵심 강조 단어 1개 정도만 [대괄호]로 감싸도 좋습니다.
+2. 각 자막은 한 화면에 읽기 좋게 14자 이내(줄바꿈 \\n 가능)로 끊어주세요.
+3. start와 end는 0.0 이상 ${dur.toFixed(2)} 이하의 초 단위 숫자입니다.
+4. 말이 전혀 없거나 배경음만 있으면 {"cues": []}를 반환하세요.
+5. 오직 순수 JSON만 출력하세요:
+{"cues":[{"start":0.0,"end":1.4,"text":"첫 번째 [자막]"},{"start":1.4,"end":2.8,"text":"두 번째 자막"}]}`;
+
+  const models = [settings?.geminiModel || 'gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+  const errors = [];
+  for (const model of models) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                { text: prompt },
+                { inlineData: { mimeType: 'audio/wav', data: wavBase64 } },
+              ],
+            },
+          ],
+          generationConfig: { temperature: 0.2 },
+        }),
+      });
+      if (!resp.ok) {
+        errors.push(`${model}: HTTP ${resp.status}`);
+        continue;
+      }
+      const data = await resp.json();
+      const raw = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+      const parsed = extractJsonObject(raw);
+      if (parsed && Array.isArray(parsed.cues)) {
+        const clean = parsed.cues
+          .map((c) => ({
+            start: Math.max(0, Math.min(dur - 0.1, Number(c.start) || 0)),
+            end: Math.max(0.2, Math.min(dur, Number(c.end) || dur)),
+            text: String(c.text || '').trim(),
+          }))
+          .filter((c) => c.text && c.end > c.start + 0.08);
+        return { cues: clean, modelUsed: model };
+      }
+    } catch (e) {
+      errors.push(`${model}: ${e.message}`);
+    }
+  }
+  throw new Error(`AI 자동 자막 생성 실패 (${errors[errors.length - 1] || '네트워크/모델 오류'})`);
+}
+
+/**
+ * Package E: Gemini High-CTR Thumbnail Copy Generator (3 variations tailored to chosen genre/theme)
+ */
+export async function generateAiThumbnailCopies({ product, scenes, themeLabel, genreHint, imageDataUrl, settings }) {
+  const apiKey = settings?.geminiKey?.trim();
+  if (!apiKey) {
+    throw new Error('Gemini API 키가 없으면 아래 내장 자동 기획 엔진을 무료로 사용할 수 있습니다.');
+  }
+  const sceneLines = (scenes || [])
+    .slice(0, 6)
+    .map((s) => `${s.headline || ''} ${s.subtext || ''}`.trim())
+    .filter(Boolean)
+    .join(' / ');
+
+  const prompt = `당신은 클릭률(CTR) 10% 이상을 만드는 한국 최정상 유튜브·인스타 릴스·커머스 썸네일 디자이너입니다.
+아래 프로젝트 정보와 선택한 썸네일 테마에 딱 맞는 고클릭률 썸네일 카피 3가지 안을 JSON으로 제안하세요.
+
+- 선택한 테마/장르: ${themeLabel} (${genreHint || ''})
+- 상품/주제명: ${product?.name || '(영상 내용 기반)'}
+- 카테고리: ${product?.category || 'general'}
+- 가격: 정가 ${product?.originalPrice || '없음'} / 판매가 ${product?.salePrice || '없음'}
+- 주요 특징/씬 자막: ${product?.features || ''} / ${sceneLines}
+
+규칙:
+1. headline은 강렬한 2줄(줄바꿈 \\n 포함, 줄당 5~10자)이며 가장 눈에 띄어야 할 핵심 키워드 1개를 [대괄호]로 감싸세요.
+2. badge는 상단 2~6자 시선 강탈 배지 (예: "충격 비교", "단독 특가", "실사용 30일", "PRO 리뷰").
+3. subtext는 하단 12자 이내 짧은 보조 문구.
+4. tag는 우측 하단/가격 포인트 짧은 태그 (예: "최대 40% OFF", "210g 초경량", "초보 필독").
+5. 오직 순수 JSON만 출력하세요:
+{"variants":[{"name":"안 1 (호기심 자극)","badge":"...","headline":"첫줄\\n[강조] 둘째줄","subtext":"...","tag":"..."}]}`;
+
+  const parts = [{ text: prompt }];
+  if (imageDataUrl && String(imageDataUrl).startsWith('data:image/')) {
+    const [meta, b64] = imageDataUrl.split(',');
+    const mimeMatch = meta.match(/data:(image\/[\w+.-]+);base64/);
+    if (b64 && mimeMatch) {
+      parts.push({ inlineData: { mimeType: mimeMatch[1], data: b64 } });
+    }
+  }
+
+  const models = [settings?.geminiModel || 'gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+  const errors = [];
+  for (const model of models) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts }],
+          generationConfig: { temperature: 0.7 },
+        }),
+      });
+      if (!resp.ok) {
+        errors.push(`${model}: HTTP ${resp.status}`);
+        continue;
+      }
+      const data = await resp.json();
+      const raw = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+      const parsed = extractJsonObject(raw);
+      if (parsed && Array.isArray(parsed.variants) && parsed.variants.length) {
+        return { variants: parsed.variants.slice(0, 3), modelUsed: model };
+      }
+    } catch (e) {
+      errors.push(`${model}: ${e.message}`);
+    }
+  }
+  throw new Error(`AI 썸네일 카피 생성 실패 (${errors[errors.length - 1] || '오류'})`);
+}

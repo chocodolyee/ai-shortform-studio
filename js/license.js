@@ -1,0 +1,114 @@
+// Commercial License Engine — Free ↔ PRO / TEAM / BIZ / MON Verification (Serverless 0-Cost Edition)
+
+const LICENSE_STORAGE_KEY = 'ai_shortform_studio_pro_license_v1';
+const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const SIG_SALT = 'AISP_2026_ATELIER_PRO_V1_9F4C';
+
+export const FREE_TEMPLATES = new Set(['youtube-vlog', 'clean-lookbook', 'luxury-dark', 'dynamic-sport', 'flash-promo']);
+export const FREE_THUMB_THEMES = new Set(['youtube-impact', 'commerce-sale']);
+
+function computeChecksum4(payload) {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  const str = `${SIG_SALT}::${payload.toUpperCase()}`;
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (c + i * 31), 0x85ebca6b) >>> 0;
+    h2 ^= h2 >>> 13;
+  }
+  const combined = ((h1 ^ (h2 >>> 3)) >>> 0);
+  let out = '';
+  let n = combined;
+  for (let i = 0; i < 4; i++) {
+    out += ALPHABET[n % ALPHABET.length];
+    n = Math.floor(n / ALPHABET.length) ^ ((h2 >>> (i * 5)) & 31);
+    n = Math.abs(n);
+  }
+  return out;
+}
+
+export function validateLicenseKey(rawKey) {
+  const cleaned = String(rawKey || '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, '');
+  const parts = cleaned.split('-');
+  if (parts.length !== 4) {
+    return { valid: false, reason: '형식이 올바르지 않습니다. (예: PRO-XXXX-XXXX-XXXX)' };
+  }
+  const [prefix, seg1, seg2, sig] = parts;
+  const planMap = {
+    PRO: { plan: 'PRO', label: '👑 평생 소장 PRO' },
+    TEAM: { plan: 'TEAM', label: '🏢 사내·팀 PRO' },
+    BIZ: { plan: 'BIZ', label: '💼 비즈니스 PRO' },
+    MON: { plan: 'MON', label: '📅 월간 구독 PRO' },
+  };
+  if (!planMap[prefix]) {
+    return { valid: false, reason: '지원하지 않는 라이선스 접두어입니다.' };
+  }
+  if (!/^[0-9A-Z]{4}$/.test(seg1) || !/^[0-9A-Z]{4}$/.test(seg2) || !/^[0-9A-Z]{4}$/.test(sig)) {
+    return { valid: false, reason: '라이선스 키는 영문 대문자·숫자 4자리씩 입력해 주세요.' };
+  }
+  const expected = computeChecksum4(`${prefix}-${seg1}-${seg2}`);
+  if (sig !== expected) {
+    return { valid: false, reason: '유효하지 않은 라이선스 키입니다. 오타가 없는지 확인해 주세요.' };
+  }
+
+  let expiresLabel = '평생 이용';
+  if (prefix === 'MON') {
+    // seg1 encodes YYMM using digits (e.g. 2612 -> 2026-12)
+    const yy = Number(seg1.slice(0, 2));
+    const mm = Number(seg1.slice(2, 4));
+    if (!Number.isFinite(yy) || !Number.isFinite(mm) || mm < 1 || mm > 12) {
+      return { valid: false, reason: '월간 키 만료 정보 오류' };
+    }
+    const now = new Date();
+    const expYear = 2000 + yy;
+    const expEnd = new Date(expYear, mm, 0, 23, 59, 59);
+    if (now > expEnd) {
+      return { valid: false, expired: true, reason: `월간 구독이 만료되었습니다 (${expYear}년 ${mm}월 만료).` };
+    }
+    expiresLabel = `${expYear}.${String(mm).padStart(2, '0')} 까지`;
+  }
+
+  return {
+    valid: true,
+    key: cleaned,
+    plan: planMap[prefix].plan,
+    label: planMap[prefix].label,
+    expiresLabel,
+  };
+}
+
+export function loadActiveLicense() {
+  try {
+    const raw = localStorage.getItem(LICENSE_STORAGE_KEY);
+    if (!raw) return { isPro: false, plan: 'FREE', label: '🆓 무료 체험판', key: '', expiresLabel: '' };
+    const saved = JSON.parse(raw);
+    const check = validateLicenseKey(saved?.key);
+    if (check.valid) {
+      return { isPro: true, ...check };
+    }
+    return { isPro: false, plan: 'FREE', label: '🆓 무료 체험판', key: '', expiresLabel: '', expiredReason: check.reason };
+  } catch {
+    return { isPro: false, plan: 'FREE', label: '🆓 무료 체험판', key: '', expiresLabel: '' };
+  }
+}
+
+export function activateLicenseKey(rawKey) {
+  const res = validateLicenseKey(rawKey);
+  if (!res.valid) return res;
+  try {
+    localStorage.setItem(LICENSE_STORAGE_KEY, JSON.stringify({ key: res.key, activatedAt: Date.now() }));
+  } catch {}
+  return { ...res, isPro: true };
+}
+
+export function deactivateLicenseKey() {
+  try {
+    localStorage.removeItem(LICENSE_STORAGE_KEY);
+  } catch {}
+  return { isPro: false, plan: 'FREE', label: '🆓 무료 체험판', key: '', expiresLabel: '' };
+}
