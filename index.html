@@ -195,41 +195,92 @@
       <!-- 2. LEFT DRAWER PANEL: Product, Design, Stickers, Avatar, Audio, SNS, AI Kit -->
       <aside class="panel panel-left">
 
-        <!-- TAB 1: Media & Story Input (Adapts automatically to chosen Topic!) -->
+        <!-- TAB 1: Media & Story Input (Natural 1 -> 2 -> 3 Step Flow!) -->
         <section class="tab-content active" id="tab-product">
           <div class="card">
             <div class="card-header">
-              <h2 id="step1CardTitle">1단계. 내 사진 · 영상 올리기</h2>
+              <h2 id="step1CardTitle">1단계. 영상 소재 준비</h2>
               <span class="pill" id="assetCountBadge">0장</span>
             </div>
 
-            <!-- Commerce-Only: 1-Click Shopping Mall Product URL Auto-Importer -->
-            <div class="url-import-box commerce-only" id="urlImportBox">
-              <label for="prodUrlInput">쇼핑몰 상품 URL로 1클릭 가져오기</label>
-              <div class="url-import-row">
-                <input id="prodUrlInput" type="text" placeholder="상품 상세페이지 주소 붙여넣기 (https://…)" />
-                <button id="btnFetchProductUrl" type="button" class="btn btn-secondary btn-sm" style="white-space:nowrap;">불러오기</button>
+            <!-- 2-Way Source Switcher: Upload My Files vs AI Create Images from Concept -->
+            <div class="source-mode-tabs" role="tablist" aria-label="소재 준비 방식 선택">
+              <button type="button" id="btnSourceTabUpload" class="source-mode-btn active" data-source-mode="upload" role="tab" aria-selected="true">내 사진·영상 올리기</button>
+              <button type="button" id="btnSourceTabAi" class="source-mode-btn" data-source-mode="ai" role="tab" aria-selected="false">AI 이미지 만들기</button>
+            </div>
+
+            <!-- MODE A: Upload Own Photos / Videos -->
+            <div id="sourcePaneUpload">
+              <!-- Commerce-Only: 1-Click Shopping Mall Product URL Auto-Importer -->
+              <div class="url-import-box commerce-only" id="urlImportBox">
+                <label for="prodUrlInput">쇼핑몰 상품 URL로 1클릭 가져오기</label>
+                <div class="url-import-row">
+                  <input id="prodUrlInput" type="text" placeholder="상품 상세페이지 주소 붙여넣기 (https://…)" />
+                  <button id="btnFetchProductUrl" type="button" class="btn btn-secondary btn-sm" style="white-space:nowrap;">불러오기</button>
+                </div>
+              </div>
+
+              <div id="dropZone" class="drop-zone">
+                <div class="drop-icon" aria-hidden="true">📸</div>
+                <p><strong>내 사진 · MP4 영상</strong>을 여기에 끌어다 놓으세요</p>
+                <span class="drop-sub">올리면 체험용 샘플이 내 사진으로 자동 교체됩니다 · JPG·PNG·MP4 지원</span>
+                <div class="drop-actions">
+                  <label class="btn btn-primary btn-sm file-btn">
+                    사진 / 영상 선택하기
+                    <input type="file" id="inputImages" accept="image/*,video/*,.heic,.heif,.mov,.m4v" multiple hidden />
+                  </label>
+                  <label class="btn btn-ghost btn-sm file-btn commerce-only" title="상세페이지의 글·가격·특징을 AI가 읽어 자동으로 대본과 자막을 작성합니다">
+                    상세페이지 (AI)
+                    <input type="file" id="inputLongImage" accept="image/*" multiple hidden />
+                  </label>
+                  <button id="btnClearAssets" type="button" class="btn btn-ghost btn-sm" title="올린 이미지 모두 비우기">
+                    비우기
+                  </button>
+                </div>
+                <p id="detailPageStatus" class="hint" style="margin-top:8px;"></p>
               </div>
             </div>
 
-            <div id="dropZone" class="drop-zone">
-              <div class="drop-icon" aria-hidden="true">📸</div>
-              <p><strong>내 사진 · MP4 영상</strong>을 여기에 끌어다 놓으세요</p>
-              <span class="drop-sub">올리면 체험용 샘플이 내 사진으로 자동 교체됩니다 · JPG·PNG·MP4 지원</span>
-              <div class="drop-actions">
-                <label class="btn btn-primary btn-sm file-btn">
-                  사진 / 영상 선택하기
-                  <input type="file" id="inputImages" accept="image/*,video/*,.heic,.heif,.mov,.m4v" multiple hidden />
-                </label>
-                <label class="btn btn-ghost btn-sm file-btn commerce-only" title="상세페이지의 글·가격·특징을 AI가 읽어 자동으로 대본과 자막을 작성합니다">
-                  상세페이지 (AI)
-                  <input type="file" id="inputLongImage" accept="image/*" multiple hidden />
-                </label>
-                <button id="btnClearAssets" type="button" class="btn btn-ghost btn-sm" title="올린 이미지 모두 비우기">
-                  비우기
+            <!-- MODE B: Dedicated Nano Banana AI Image Concept Studio -->
+            <div id="sourcePaneAi" class="ai-concept-pane hidden">
+              <div class="form-grid" style="gap:8px;">
+                <div class="field-row">
+                  <div class="field" style="flex:1.4;">
+                    <label for="aiImageStyleSelect">원하는 그림체 · 스타일</label>
+                    <select id="aiImageStyleSelect">
+                      <option value="realistic" selected>실사 사진 (감성 브이로그·제품)</option>
+                      <option value="cute-cartoon">귀여운 카툰 · 웹툰 일러스트</option>
+                      <option value="3d-pixar">3D 애니메이션 (픽사·귀염 스타일)</option>
+                      <option value="watercolor">감성 수채화 · 동화 일러스트</option>
+                      <option value="cinematic">시네마틱 영화 · 고급 광고 톤</option>
+                      <option value="anime">일본 감성 애니 · 지브리풍</option>
+                    </select>
+                  </div>
+                  <div class="field" style="flex:0.75;">
+                    <label for="aiImageCountSelect">생성 장수</label>
+                    <select id="aiImageCountSelect">
+                      <option value="4" selected>4장 (추천)</option>
+                      <option value="6">6장 (긴 숏폼)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="aiImageConceptInput">어떤 그림·장면을 만들까요? (구체적으로 적을수록 정확!)</label>
+                  <textarea id="aiImageConceptInput" rows="3" placeholder="예: 귀여운 카툰 형식의 치즈 고양이가 햇살 드는 카페 창가에서 낮잠 자고 장난치는 하루"></textarea>
+                </div>
+                <div class="ai-concept-chips" id="aiConceptChips" aria-label="AI 이미지 컨셉 예시 1클릭 입력">
+                  <button type="button" class="micro-toggle" data-style="cute-cartoon" data-concept="귀여운 카툰 형식의 아기 치즈 고양이가 햇살 아래 낮잠 자고 장난치는 행복한 하루">카툰 고양이</button>
+                  <button type="button" class="micro-toggle" data-style="3d-pixar" data-concept="픽사 3D 애니메이션 스타일의 복슬복슬한 강아지가 공원에서 신나게 뛰어노는 산책 브이로그">3D 강아지</button>
+                  <button type="button" class="micro-toggle" data-style="realistic" data-concept="따뜻한 오후 햇살이 들어오는 제주 감성 카페, 라떼와 크루아상, 잔잔한 바다 풍경">제주 카페</button>
+                  <button type="button" class="micro-toggle" data-style="watercolor" data-concept="따뜻한 수채화 동화 스타일로 그린 할머니와 손주가 손잡고 봄꽃 길을 걷는 행복한 풍경">동화 가족</button>
+                </div>
+                <button id="btnAiGenAllScenes" type="button" class="btn btn-primary full-width" title="위에 적은 그림체와 컨셉 그대로 나노바나나 AI가 연속 컷 이미지를 자동 생성합니다">
+                  이 컨셉으로 AI 이미지 생성 (나노바나나)
                 </button>
+                <p class="hint" id="aiImageGenHint" style="margin:0;">
+                  생성된 이미지는 아래 컷 목록에 자동 배치됩니다. (Gemini API 키 1회 연결 필요)
+                </p>
               </div>
-              <p id="detailPageStatus" class="hint" style="margin-top:8px;"></p>
             </div>
 
             <div class="field-row compact pro-only" style="margin-top: 10px;">
@@ -242,26 +293,6 @@
                 <span>제품 원형 100% 보존</span>
               </label>
             </div>
-
-            <div class="field-row" style="margin-top: 12px;">
-              <button id="btnOneClickMagic" type="button" class="btn btn-primary full-width" title="선택한 주제에 맞춰 자막·음악·전환·효과음까지 클릭 한 번으로 자동 완성!">
-                원클릭 자동 완성
-              </button>
-              <button id="btnAutoGenerate" class="btn btn-secondary full-width pro-only">
-                대본·자막만 분석
-              </button>
-            </div>
-            <div class="field-row" style="margin-top: 7px;">
-              <button id="btnAiGenAllScenes" type="button" class="btn btn-outline btn-sm full-width" title="사진이 없어도 주제·제목·자막을 읽고 나노바나나 AI가 컷 이미지를 자동 생성해 넣습니다 (Gemini API 키 필요)">
-                사진 없을 때: AI 컷 이미지 생성 (나노바나나)
-              </button>
-            </div>
-            <p class="hint" id="aiImageGenHint" style="margin-top:5px;">
-              사진 없이 제목만 써도 나노바나나 AI가 컷별 실사 이미지를 자동 생성합니다.
-            </p>
-            <p class="hint pro-only" id="aiModeHint">
-              설정에서 Gemini API 키를 입력하면 사진·영상을 자동 분석해 자막까지 한 번에 완성합니다.
-            </p>
 
             <!-- Collapsible Product Angles Checklist (Commerce Only) -->
             <details id="angleChecklistBox" class="angle-box pro-fold-box commerce-only">
@@ -281,9 +312,10 @@
 
           <div class="card">
             <div class="card-header">
-              <h2 id="step2CardTitle">2단계. 영상 제목 · 내용 (선택 입력)</h2>
+              <h2 id="step2CardTitle">2단계. 화면에 넣을 제목 · 자막 내용</h2>
               <span class="pill" id="step2TopicPill">여행 브이로그</span>
             </div>
+            <p class="hint" style="margin:0 0 8px 0;">영상 화면 위에 들어갈 자막·대본용 정보입니다. 한 줄만 적으셔도 자동으로 구성됩니다.</p>
             <div class="form-grid">
               <div class="field">
                 <label id="labelProdName" for="prodName">여행지 · 영상 제목</label>
@@ -332,12 +364,25 @@
             </div>
           </div>
 
-          <!-- Easy Mode Quick Next-Step Shortcuts -->
-          <div class="card easy-quick-next">
+          <!-- STEP 3: Final 1-Click Auto-Complete at the Bottom (Natural 1 -> 2 -> 3 Finish!) -->
+          <div class="card step3-finish-card">
             <div class="card-header" style="margin-bottom:8px;">
-              <h2>3단계. 분위기 더하기 (선택)</h2>
+              <h2>3단계. 원클릭 자동 완성 &amp; 꾸미기</h2>
             </div>
-            <div class="quick-next-grid">
+            <div class="field-row">
+              <button id="btnOneClickMagic" type="button" class="btn btn-primary full-width" style="height:38px;font-weight:800;" title="1단계 소재와 2단계 제목·메모를 바탕으로 자막·음악·전환·효과음까지 한 번에 완성합니다!">
+                ✨ 1·2단계 내용으로 원클릭 자동 완성
+              </button>
+            </div>
+            <div class="field-row pro-only" style="margin-top:6px;">
+              <button id="btnAutoGenerate" class="btn btn-secondary btn-sm full-width">
+                대본·자막만 다시 분석
+              </button>
+            </div>
+            <p class="hint pro-only" id="aiModeHint" style="margin-top:5px;">
+              설정에서 Gemini API 키를 입력하면 사진·영상을 자동 분석해 자막까지 한 번에 완성합니다.
+            </p>
+            <div class="quick-next-grid" style="margin-top:10px;">
               <button type="button" class="btn btn-outline btn-sm" data-quick-tab="audio">음악 바꾸기</button>
               <button type="button" class="btn btn-outline btn-sm" data-quick-tab="sticker">스티커 붙이기</button>
               <button type="button" class="btn btn-outline btn-sm" data-quick-tab="avatar">아바타 넣기</button>

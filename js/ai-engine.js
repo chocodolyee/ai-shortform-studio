@@ -655,40 +655,76 @@ export async function generateAiThumbnailCopies({ product, scenes, themeLabel, g
 }
 
 /**
- * Builds a clean photography-grade Nano Banana prompt for a single video scene
- * (strictly no text/watermarks baked into the image because our studio renders crisp Korean subtitles on top).
+ * Builds a style-aware Nano Banana prompt for a single video scene
+ * supporting Realistic, Cute Cartoon, 3D Pixar, Watercolor, Cinematic, and Anime styles,
+ * while strictly keeping text/watermarks out of the image (our studio renders crisp Korean subtitles on top).
  */
-export function buildSceneImagePrompt({ topicName = '', title = '', scene = {}, index = 0, total = 4, aspectRatio = '9:16' }) {
+export function buildSceneImagePrompt({
+  topicName = '',
+  title = '',
+  conceptPrompt = '',
+  artStyle = 'realistic',
+  scene = {},
+  index = 0,
+  total = 4,
+  aspectRatio = '9:16',
+}) {
   const cleanText = (s) => String(s || '').replace(/\[|\]/g, '').replace(/\s+/g, ' ').trim();
+  const concept = cleanText(conceptPrompt);
   const headline = cleanText(scene.headline);
   const subtext = cleanText(scene.subtext);
   const narration = cleanText(scene.narration);
-  const roleMap = {
-    hook: 'eye-catching opening establishing hero shot with dramatic natural lighting',
-    feature: 'vivid mid-shot showcasing the main subject and atmosphere clearly',
-    detail: 'rich macro / close-up detail shot with shallow depth of field and tactile texture',
-    offer: 'clean lifestyle composition highlighting value and mood',
-    cta: 'warm memorable closing shot with clean breathing room in the lower third',
+
+  const styleMap = {
+    realistic:
+      'Photorealistic, high-aesthetic editorial photography, crisp natural lighting, realistic lens bokeh, refined filmic color grading.',
+    'cute-cartoon':
+      'Adorable Korean 2D cute cartoon / webtoon illustration style, clean soft outlines, charming expressive character design, warm pastel cozy palette, storybook cuteness.',
+    '3d-pixar':
+      'Charming 3D animated movie style inspired by Pixar / Disney, soft global illumination, tactile fluffy/smooth 3D textures, expressive lovable character, vibrant cinematic lighting.',
+    watercolor:
+      'Warm hand-painted Korean emotional watercolor and gouache illustration, delicate brush textures, dreamy soft sunlight, gentle fairy-tale atmosphere.',
+    cinematic:
+      'High-budget commercial cinema film still, dramatic anamorphic lighting, rich contrast, moody depth of field, luxury studio polish.',
+    anime:
+      'Lush Japanese hand-drawn anime film background and character art style, luminous skies, nostalgic warm sunlight, crisp expressive linework.',
   };
-  const roleDesc = roleMap[scene.role] || roleMap.feature;
+  const styleDesc = styleMap[artStyle] || styleMap.realistic;
+
+  const beatByIndex = [
+    'Scene 1 (Opening Hook): Eye-catching establishing hero shot introducing the main subject and mood.',
+    'Scene 2 (Main Action): Vivid mid-shot showing the character or subject in an engaging lively moment.',
+    'Scene 3 (Cute/Rich Detail): Expressive close-up detail shot highlighting emotion, texture, or charm.',
+    'Scene 4 (Warm Ending): Memorable heartwarming closing shot with clean breathing room in the lower third for ending subtitles.',
+    'Scene 5 (Bonus Moment): Dynamic lifestyle angle continuing the exact same character and visual world.',
+    'Scene 6 (Finale): Uplifting wide atmospheric finale shot keeping the exact same style and character.',
+  ];
+  const beatDesc = beatByIndex[index % beatByIndex.length];
+
   const ratioDesc =
     aspectRatio === '16:9'
-      ? 'horizontal 16:9 widescreen cinematic framing'
+      ? 'horizontal 16:9 widescreen framing'
       : aspectRatio === '1:1'
-      ? 'balanced 1:1 square editorial framing'
+      ? 'balanced 1:1 square framing'
       : aspectRatio === '4:5'
       ? 'vertical 4:5 Instagram portrait framing'
-      : 'vertical 9:16 mobile short-form cinematic framing';
+      : 'vertical 9:16 mobile short-form framing';
+
+  const sceneDetail = [headline, subtext, narration].filter(Boolean).join(' — ');
 
   return [
-    `Create a photorealistic, high-aesthetic editorial photograph for scene ${index + 1} of ${total} in a Korean short-form video.`,
-    `Topic / Genre: ${topicName || 'Lifestyle vlog'}.`,
-    `Project Title: ${title || 'Shortform Story'}.`,
-    `Scene Moment / Context: ${[headline, subtext, narration].filter(Boolean).join(' — ') || 'Warm cinematic lifestyle moment'}.`,
-    `Shot Composition: ${roleDesc}, ${ratioDesc}.`,
-    `Visual Quality: Natural realistic lighting, crisp filmic color grading, clean composition with clear focal subject, subtle bokeh.`,
-    `STRICT RULES: Do NOT draw any text, letters, Korean/English typography, logos, UI buttons, watermarks, or split collage borders anywhere in the image. Pure clean photograph only.`,
-  ].join('\n');
+    `Create artwork for Cut ${index + 1} of ${total} in a cohesive visual story series.`,
+    `MANDATORY ART STYLE: ${styleDesc}`,
+    concept
+      ? `USER VISUAL CONCEPT (PRIMARY — FOLLOW FAITHFULLY): ${concept}`
+      : `Topic / Genre: ${topicName || 'Lifestyle story'} | Title: ${title || 'Shortform Story'}`,
+    sceneDetail && !concept ? `Scene Context: ${sceneDetail}` : sceneDetail ? `Cut Subtitle Mood Hint: ${sceneDetail}` : '',
+    `Story Progression: ${beatDesc}`,
+    `Framing: ${ratioDesc}. Maintain consistent character appearance, color palette, and art style across every cut in the series.`,
+    `STRICT RULES: Do NOT draw any text, letters, Korean/English words, speech bubbles with words, logos, UI buttons, watermarks, or split comic panels. Pure single clean visual scene only.`,
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 /**

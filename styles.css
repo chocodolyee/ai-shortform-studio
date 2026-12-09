@@ -3704,6 +3704,51 @@ body.easy-mode .pro-only {
   display: block;
 }
 
+.source-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 3px;
+  margin-bottom: 10px;
+}
+.source-mode-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-sub);
+  border-radius: 6px;
+  padding: 7px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.source-mode-btn:hover {
+  color: var(--text-main);
+}
+.source-mode-btn.active {
+  background: var(--bg-card);
+  color: var(--text-main);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+.ai-concept-pane {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+}
+.ai-concept-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.step3-finish-card {
+  border-color: var(--border-light);
+}
+
 /* v2.4: Senior Large-Text Mode (가+), Quick Emoji Bar, Bulk Subtitles, FAQ, Toast Undo & Mobile Ergonomics */
 html.large-text-mode body {
   font-size: 15px;

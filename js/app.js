@@ -7715,6 +7715,35 @@ $('btnSaveSettings').addEventListener('click', () => {
   showToast('채널 · 테마 & AI 설정이 저장되었습니다.');
 });
 
+// --- Step 1 Source Switcher (My Files Upload vs Nano Banana AI Image Concept Studio) ---
+function setStep1SourceMode(mode) {
+  const isAi = mode === 'ai';
+  $('btnSourceTabUpload')?.classList.toggle('active', !isAi);
+  $('btnSourceTabUpload')?.setAttribute('aria-selected', !isAi ? 'true' : 'false');
+  $('btnSourceTabAi')?.classList.toggle('active', isAi);
+  $('btnSourceTabAi')?.setAttribute('aria-selected', isAi ? 'true' : 'false');
+  $('sourcePaneUpload')?.classList.toggle('hidden', isAi);
+  $('sourcePaneAi')?.classList.toggle('hidden', !isAi);
+}
+
+$('btnSourceTabUpload')?.addEventListener('click', () => setStep1SourceMode('upload'));
+$('btnSourceTabAi')?.addEventListener('click', () => setStep1SourceMode('ai'));
+
+if ($('aiConceptChips')) {
+  $('aiConceptChips').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-concept]');
+    if (!btn) return;
+    if ($('aiImageStyleSelect') && btn.dataset.style) {
+      $('aiImageStyleSelect').value = btn.dataset.style;
+    }
+    if ($('aiImageConceptInput')) {
+      $('aiImageConceptInput').value = btn.dataset.concept || '';
+      $('aiImageConceptInput').focus();
+    }
+    showToast(`🎨 [${btn.textContent}] 예시 컨셉이 입력되었습니다! 바로 생성 버튼을 눌러보세요.`);
+  });
+}
+
 // --- Nano Banana 3 / 2.1 1-Click AI Scene Image & Avatar Generation ---
 function ensureGeminiKeyOrOpenSettings(actionLabel = '나노바나나 AI 이미지 생성') {
   const key = (state.settings.geminiKey || '').trim();
@@ -7728,9 +7757,13 @@ async function generateAiImageForScene(scene, index, total) {
   const apiKey = ensureGeminiKeyOrOpenSettings('AI 컷 이미지 생성');
   if (!apiKey) return null;
   const topic = getTopicById(state.topicId);
+  const artStyle = $('aiImageStyleSelect')?.value || 'realistic';
+  const conceptPrompt = ($('aiImageConceptInput')?.value || '').trim();
   const prompt = buildSceneImagePrompt({
     topicName: topic?.name || '숏폼 영상',
     title: state.product.name || topic?.form?.defaultTitle || '숏폼 스토리',
+    conceptPrompt,
+    artStyle,
     scene,
     index,
     total,
@@ -7745,7 +7778,7 @@ async function generateAiImageForScene(scene, index, total) {
   const asset = {
     id: `ai_nb_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     type: 'image',
-    name: `AI_컷${index + 1}_${res.modelUsed}.jpg`,
+    name: `AI_${artStyle}_컷${index + 1}.jpg`,
     dataUrl: res.dataUrl,
     img,
     width: img.naturalWidth || 1080,
@@ -7757,21 +7790,49 @@ async function generateAiImageForScene(scene, index, total) {
 
 if ($('btnAiGenAllScenes')) {
   $('btnAiGenAllScenes').addEventListener('click', async () => {
-    const apiKey = ensureGeminiKeyOrOpenSettings('AI 컷 이미지 자동 생성');
-    if (!apiKey) return;
-    if (!state.scenes.length) {
-      if ($('btnOneClickMagic')) $('btnOneClickMagic').click();
-      await new Promise((r) => setTimeout(r, 250));
-    }
-    if (!state.scenes.length) {
-      showToast('먼저 주제를 선택하거나 제목을 한 줄 입력해 주세요!');
+    const conceptText = ($('aiImageConceptInput')?.value || '').trim();
+    const desiredCount = Math.max(1, Math.min(6, Number($('aiImageCountSelect')?.value || 4)));
+
+    if (!conceptText && !state.product.name?.trim()) {
+      showToast('먼저 [어떤 그림·장면을 만들까요?] 칸에 원하시는 이미지 컨셉을 한 줄 적어주세요! (예시 버튼 클릭 가능)', 4200);
+      $('aiImageConceptInput')?.focus();
       return;
     }
-    const targets = state.scenes.slice(0, 6);
+
+    const apiKey = ensureGeminiKeyOrOpenSettings('AI 컷 이미지 생성');
+    if (!apiKey) return;
+
+    // If user typed a brand-new concept in Step 1 AI tab, sync empty/default Step 2 title nicely
+    const topicDefaultTitle = getTopicById(state.topicId)?.form?.defaultTitle || '';
+    if (conceptText && (!state.product.name?.trim() || state.product.name.trim() === topicDefaultTitle)) {
+      state.product.name = conceptText.slice(0, 26);
+      if ($('prodName')) $('prodName').value = state.product.name;
+    }
+
+    // Ensure desiredCount scenes exist
+    while (state.scenes.length < desiredCount) {
+      const idx = state.scenes.length;
+      state.scenes.push({
+        id: `sc_ai_${Date.now()}_${idx}`,
+        role: idx === 0 ? 'hook' : idx === desiredCount - 1 ? 'cta' : 'feature',
+        duration: Number(state.design.multiAnglePace) || 2.5,
+        badge: '',
+        headline: idx === 0 ? `[${state.product.name || '나만의 AI 스토리'}]` : '',
+        subtext: '',
+        narration: '',
+        motion: idx % 2 === 0 ? 'slow-dolly-in' : 'pan-right',
+        sfx: 'none',
+        transition: 'inherit',
+        impactEffect: 'none',
+        assetId: null,
+      });
+    }
+
+    const targets = state.scenes.slice(0, desiredCount);
     const btn = $('btnAiGenAllScenes');
     const origText = btn.textContent;
     btn.disabled = true;
-    pushHistory('나노바나나 AI 컷 이미지 자동 생성');
+    pushHistory('나노바나나 AI 컨셉 이미지 생성');
     let okCount = 0;
     let lastModel = 'gemini-nano-banana-2.1';
     try {
@@ -7781,8 +7842,8 @@ if ($('btnAiGenAllScenes')) {
         state.isDemoMode = false;
       }
       for (let i = 0; i < targets.length; i++) {
-        btn.textContent = `AI 컷 이미지 생성 중 (${i + 1}/${targets.length})…`;
-        showToast(`🎨 나노바나나 AI가 ${i + 1}/${targets.length}번 컷 이미지를 생성하고 있습니다…`, 3200);
+        btn.textContent = `AI 이미지 생성 중 (${i + 1}/${targets.length})…`;
+        showToast(`🎨 나노바나나 AI가 ${i + 1}/${targets.length}번 컷 이미지를 그리고 있습니다…`, 3200);
         const generated = await generateAiImageForScene(targets[i], i, targets.length);
         if (!generated) break;
         state.assets.push(generated.asset);
@@ -7795,8 +7856,9 @@ if ($('btnAiGenAllScenes')) {
         drawCurrent();
       }
       if (okCount > 0) {
+        state._hasUserEdits = true;
         scheduleAutoSave();
-        showToast(`✨ 나노바나나(${lastModel})로 ${okCount}컷 이미지 자동 생성 완료! 바로 재생해 보세요.`, 4600);
+        showToast(`✨ ${okCount}장 AI 이미지 생성 완료! 이제 2단계 제목을 확인하고 맨 아래 [3단계 원클릭 자동 완성]을 눌러보세요.`, 5200);
       }
     } catch (err) {
       showToast(`AI 이미지 생성 중단: ${err.message}`, 5200);
