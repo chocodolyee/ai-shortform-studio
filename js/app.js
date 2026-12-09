@@ -16,6 +16,7 @@ import {
   generateAutoSubtitlesFromWav,
   generateAiThumbnailCopies,
   generateNanoBananaImage,
+  generateSmartAiImage,
   buildSceneImagePrompt,
   buildAvatarImagePrompt,
 } from './ai-engine.js';
@@ -7744,18 +7745,9 @@ if ($('aiConceptChips')) {
   });
 }
 
-// --- Nano Banana 3 / 2.1 1-Click AI Scene Image & Avatar Generation ---
-function ensureGeminiKeyOrOpenSettings(actionLabel = '나노바나나 AI 이미지 생성') {
-  const key = (state.settings.geminiKey || '').trim();
-  if (key) return key;
-  showToast(`🔑 ${actionLabel}을 위해 Gemini API 키를 1회 입력해 주세요!`, 4200);
-  openSettingsModal(true);
-  return '';
-}
-
+// --- Hybrid AI Image & Avatar Generator (Paid Nano Banana 2.1/3 -> Automatic Zero-Key Free AI Fallback!) ---
 async function generateAiImageForScene(scene, index, total) {
-  const apiKey = ensureGeminiKeyOrOpenSettings('AI 컷 이미지 생성');
-  if (!apiKey) return null;
+  const apiKey = (state.settings.geminiKey || '').trim();
   const topic = getTopicById(state.topicId);
   const artStyle = $('aiImageStyleSelect')?.value || 'realistic';
   const conceptPrompt = ($('aiImageConceptInput')?.value || '').trim();
@@ -7769,10 +7761,13 @@ async function generateAiImageForScene(scene, index, total) {
     total,
     aspectRatio: state.design.aspectRatio || '9:16',
   });
-  const res = await generateNanoBananaImage({
+  const res = await generateSmartAiImage({
     apiKey,
     prompt,
+    concept: conceptPrompt || [scene?.headline, state.product.name].filter(Boolean).join(' '),
+    artStyle,
     aspectRatio: state.design.aspectRatio || '9:16',
+    seed: Date.now() + index * 137,
   });
   const img = await loadImageFromDataUrl(res.dataUrl);
   const asset = {
@@ -7785,7 +7780,27 @@ async function generateAiImageForScene(scene, index, total) {
     height: img.naturalHeight || 1920,
     isAiGenerated: true,
   };
-  return { asset, modelUsed: res.modelUsed };
+  return { asset, modelUsed: res.modelUsed, usedFreeFallback: Boolean(res.usedFreeFallback) };
+}
+
+if ($('btnCopyPromptToGemini')) {
+  $('btnCopyPromptToGemini').addEventListener('click', async () => {
+    const styleLabel = $('aiImageStyleSelect')?.selectedOptions?.[0]?.textContent || '실사 사진';
+    const concept = ($('aiImageConceptInput')?.value || '').trim() || state.product.name || '감성 숏폼 스토리';
+    const ratio = state.design.aspectRatio || '9:16';
+    const promptPack = [
+      `아래 컨셉으로 ${ratio} 세로 영상용 고화질 이미지 4장을 한 장씩 만들어줘. (글자·워터마크 절대 넣지 말 것!)`,
+      `- 그림체: ${styleLabel}`,
+      `- 컨셉: ${concept}`,
+      `1장: 시선을 끄는 오프닝 전체 샷`,
+      `2장: 주인공/핵심 장면 미디엄 샷`,
+      `3장: 감정이 돋보이는 클로즈업 디테일 샷`,
+      `4장: 여운이 남는 따뜻한 엔딩 샷`,
+    ].join('\n');
+    await copyTextSafe(promptPack);
+    window.open('https://gemini.google.com/app', '_blank', 'noopener,noreferrer');
+    showToast('📋 4컷 프롬프트가 복사되고 Gemini 창이 열렸습니다! 붙여넣기(Ctrl+V) 후 이미지를 여기에 끌어다 놓으세요.', 5500);
+  });
 }
 
 if ($('btnAiGenAllScenes')) {
@@ -7794,22 +7809,18 @@ if ($('btnAiGenAllScenes')) {
     const desiredCount = Math.max(1, Math.min(6, Number($('aiImageCountSelect')?.value || 4)));
 
     if (!conceptText && !state.product.name?.trim()) {
-      showToast('먼저 [어떤 그림·장면을 만들까요?] 칸에 원하시는 이미지 컨셉을 한 줄 적어주세요! (예시 버튼 클릭 가능)', 4200);
+      showToast('먼저 [어떤 그림·장면을 만들까요?] 칸에 원하시는 컨셉을 적거나 아래 예시 버튼을 눌러주세요!', 4200);
       $('aiImageConceptInput')?.focus();
       return;
     }
 
-    const apiKey = ensureGeminiKeyOrOpenSettings('AI 컷 이미지 생성');
-    if (!apiKey) return;
-
-    // If user typed a brand-new concept in Step 1 AI tab, sync empty/default Step 2 title nicely
+    // Sync default Step 2 title nicely when user writes a fresh visual concept
     const topicDefaultTitle = getTopicById(state.topicId)?.form?.defaultTitle || '';
     if (conceptText && (!state.product.name?.trim() || state.product.name.trim() === topicDefaultTitle)) {
       state.product.name = conceptText.slice(0, 26);
       if ($('prodName')) $('prodName').value = state.product.name;
     }
 
-    // Ensure desiredCount scenes exist
     while (state.scenes.length < desiredCount) {
       const idx = state.scenes.length;
       state.scenes.push({
@@ -7832,24 +7843,50 @@ if ($('btnAiGenAllScenes')) {
     const btn = $('btnAiGenAllScenes');
     const origText = btn.textContent;
     btn.disabled = true;
-    pushHistory('나노바나나 AI 컨셉 이미지 생성');
+    pushHistory('AI 컨셉 이미지 생성');
     let okCount = 0;
-    let lastModel = 'gemini-nano-banana-2.1';
+    let lastModel = '';
+    let usedFreeMode = false;
     try {
       const replaceDemo = state.isDemoMode;
       if (replaceDemo) {
         state.assets = [];
         state.isDemoMode = false;
       }
+      const multiAngleMotions = ['slow-dolly-in', 'zoom-in', 'pan-right', 'zoom-out', 'pan-left', 'slow-dolly-in'];
+      const multiAngleScales = [1.0, 1.18, 1.24, 1.05, 1.15, 1.0];
+
       for (let i = 0; i < targets.length; i++) {
-        btn.textContent = `AI 이미지 생성 중 (${i + 1}/${targets.length})…`;
-        showToast(`🎨 나노바나나 AI가 ${i + 1}/${targets.length}번 컷 이미지를 그리고 있습니다…`, 3200);
+        btn.textContent = i === 0 ? '🎨 AI 이미지 그리는 중…' : `AI 이미지 생성 중 (${i + 1}/${targets.length})…`;
+        showToast(
+          i === 0
+            ? '🎨 AI가 컨셉 이미지를 그리고 있습니다… (약 5~10초)'
+            : `🎨 나노바나나 AI가 ${i + 1}/${targets.length}번 컷 이미지를 그리고 있습니다…`,
+          4000
+        );
         const generated = await generateAiImageForScene(targets[i], i, targets.length);
         if (!generated) break;
         state.assets.push(generated.asset);
         targets[i].assetId = generated.asset.id;
         lastModel = generated.modelUsed;
         okCount++;
+
+        // In zero-key Free AI mode (1 image/45s public limit), immediately apply the fresh AI image
+        // across all cuts with dynamic multi-angle camera motion so the user gets a complete playable video in 5 seconds!
+        if (generated.usedFreeFallback) {
+          usedFreeMode = true;
+          for (let j = 0; j < targets.length; j++) {
+            targets[j].assetId = generated.asset.id;
+            targets[j].motion = multiAngleMotions[j % multiAngleMotions.length];
+            targets[j].mediaScale = multiAngleScales[j % multiAngleScales.length];
+          }
+          renderAssetList();
+          renderSceneTimeline();
+          renderSceneInspector();
+          drawCurrent();
+          break;
+        }
+
         renderAssetList();
         renderSceneTimeline();
         renderSceneInspector();
@@ -7858,10 +7895,17 @@ if ($('btnAiGenAllScenes')) {
       if (okCount > 0) {
         state._hasUserEdits = true;
         scheduleAutoSave();
-        showToast(`✨ ${okCount}장 AI 이미지 생성 완료! 이제 2단계 제목을 확인하고 맨 아래 [3단계 원클릭 자동 완성]을 눌러보세요.`, 5200);
+        if (usedFreeMode) {
+          showToast(
+            '✨ API 키 없이 무료 AI 이미지 생성 완료! 4컷 멀티앵글로 자동 배치됐습니다. (45초 뒤 다른 장면 1장 추가 가능 · 또는 [프롬프트 복사 → Gemini])',
+            6500
+          );
+        } else {
+          showToast(`✨ 나노바나나(${lastModel})로 ${okCount}장 AI 이미지 생성 완료! 바로 재생해 보세요.`, 5000);
+        }
       }
     } catch (err) {
-      showToast(`AI 이미지 생성 중단: ${err.message}`, 5200);
+      showToast(`AI 이미지 생성 안내: ${err.message}`, 6000);
     } finally {
       btn.disabled = false;
       btn.textContent = origText;
@@ -7871,8 +7915,6 @@ if ($('btnAiGenAllScenes')) {
 
 if ($('btnAiGenCurrentScene')) {
   $('btnAiGenCurrentScene').addEventListener('click', async () => {
-    const apiKey = ensureGeminiKeyOrOpenSettings('현재 컷 AI 이미지 생성');
-    if (!apiKey) return;
     const idx = state.scenes.findIndex((s) => s.id === state.selectedSceneId);
     const scene = idx >= 0 ? state.scenes[idx] : state.scenes[0];
     if (!scene) {
@@ -7882,7 +7924,7 @@ if ($('btnAiGenCurrentScene')) {
     const btn = $('btnAiGenCurrentScene');
     const origText = btn.textContent;
     btn.disabled = true;
-    btn.textContent = '생성 중…';
+    btn.textContent = '그리는 중…';
     try {
       pushHistory('현재 컷 AI 이미지 생성');
       const generated = await generateAiImageForScene(scene, Math.max(0, idx), state.scenes.length);
@@ -7892,15 +7934,16 @@ if ($('btnAiGenCurrentScene')) {
         }
         state.assets.push(generated.asset);
         scene.assetId = generated.asset.id;
+        state._hasUserEdits = true;
         renderAssetList();
         renderSceneTimeline();
         renderSceneInspector();
         drawCurrent();
         scheduleAutoSave();
-        showToast(`✨ 현재 컷 AI 이미지 생성 완료! (${generated.modelUsed})`, 3800);
+        showToast(`✨ 현재 컷 AI 이미지 생성 완료! (${generated.modelUsed})`, 4200);
       }
     } catch (err) {
-      showToast(`AI 이미지 생성 실패: ${err.message}`, 4800);
+      showToast(`AI 이미지 생성 안내: ${err.message}`, 5500);
     } finally {
       btn.disabled = false;
       btn.textContent = origText;
@@ -7910,18 +7953,29 @@ if ($('btnAiGenCurrentScene')) {
 
 if ($('btnAiGenAvatar')) {
   $('btnAiGenAvatar').addEventListener('click', async () => {
-    const apiKey = ensureGeminiKeyOrOpenSettings('AI 아바타 생성');
-    if (!apiKey) return;
+    const apiKey = (state.settings.geminiKey || '').trim();
     const btn = $('btnAiGenAvatar');
     const origText = btn.textContent;
     btn.disabled = true;
-    btn.textContent = '생성 중…';
+    btn.textContent = '그리는 중…';
     try {
       const styleKey = $('avatarAiStyle')?.value || '3d-creator';
       const customPrompt = $('avatarAiPrompt')?.value || '';
       const prompt = buildAvatarImagePrompt({ styleKey, customPrompt });
-      showToast('🎨 나노바나나 AI가 원형 말하는 아바타를 만들고 있습니다…', 3500);
-      const res = await generateNanoBananaImage({ apiKey, prompt, aspectRatio: '1:1' });
+      const avatarStyleMap = {
+        '3d-creator': '3d-pixar',
+        'real-host': 'realistic',
+        'cute-mascot': 'cute-cartoon',
+        'luxury-brand': 'cinematic',
+      };
+      showToast('🎨 AI가 원형 말하는 아바타를 그리고 있습니다… (약 5~10초)', 3800);
+      const res = await generateSmartAiImage({
+        apiKey,
+        prompt,
+        concept: `${customPrompt || '친근한 스튜디오 호스트 캐릭터 얼굴 프로필'}`,
+        artStyle: avatarStyleMap[styleKey] || '3d-pixar',
+        aspectRatio: '1:1',
+      });
       const img = await loadImageFromDataUrl(res.dataUrl);
       pushHistory('나노바나나 AI 아바타 생성');
       state.avatarPip.enabled = true;

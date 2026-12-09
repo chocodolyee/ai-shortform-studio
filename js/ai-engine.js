@@ -901,11 +901,226 @@ export async function generateNanoBananaImage({ apiKey, prompt, aspectRatio = '9
 
   if (sawQuotaZero && !sawRateLimit) {
     throw new Error(
-      '구글 AI Studio 무료 API 키는 나노바나나 이미지 생성 한도가 0입니다(429). aistudio.google.com 에서 API 결제(장당 약 45원)를 연결하시면 즉시 생성됩니다!'
+      'QUOTA_ZERO: 구글 AI Studio 무료 API 키는 나노바나나 이미지 생성 한도가 0입니다(429/402).'
     );
   }
   if (sawRateLimit) {
-    throw new Error('요청이 잠시 몰렸습니다(429). 15초 뒤에 다시 눌러주세요.');
+    throw new Error('RATE_LIMIT: 요청이 잠시 몰렸습니다(429). 잠시 후 다시 시도해 주세요.');
   }
-  throw new Error(`나노바나나 AI 이미지 생성 실패 — 설정(⚙️)의 Gemini API 키와 결제를 확인해 주세요. (${errors.slice(-2).join(' / ')})`);
+  throw new Error(`PAID_REQUIRED: 나노바나나 API 결제 필요 (${errors.slice(-2).join(' / ')})`);
+}
+
+/**
+ * Lightweight Korean -> English visual prompt translator so free zero-key AI image models
+ * render vivid, accurate results from Korean descriptions (uses Free Gemini Text if key exists,
+ * otherwise a fast built-in Korean visual dictionary).
+ */
+async function translateConceptToEnglish({ concept = '', artStyle = 'realistic', apiKey = '' }) {
+  const stylePrefixMap = {
+    realistic: 'high quality editorial photography, natural warm lighting, cinematic bokeh',
+    'cute-cartoon': 'adorable 2D cute Korean cartoon illustration, clean soft outlines, warm pastel cozy colors, storybook character art',
+    '3d-pixar': 'adorable 3D Pixar Disney animated movie style, soft studio lighting, fluffy cute character, rich 3D textures',
+    watercolor: 'warm hand-painted watercolor fairy tale illustration, gentle brush strokes, dreamy pastel sunlight',
+    cinematic: 'high budget luxury commercial cinema film still, dramatic lighting, moody depth of field',
+    anime: 'lush Japanese Studio Ghibli anime art style, luminous warm sky, expressive cozy illustration',
+  };
+  const stylePrefix = stylePrefixMap[artStyle] || stylePrefixMap.realistic;
+  const raw = String(concept || '').trim();
+  if (!raw) return `${stylePrefix}, cozy aesthetic lifestyle scene, no text, no watermark`;
+
+  // If user already has a Free Gemini API key, use free Gemini Text to translate vividly in <1s
+  if (apiKey && String(apiKey).trim()) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: `Translate this Korean image description into one concise, vivid English image-generation prompt (under 35 words, no quotes, no explanation): ${raw}` }] }],
+          generationConfig: { temperature: 0.4, maxOutputTokens: 80 },
+        }),
+      });
+      if (res.ok) {
+        const d = await res.json();
+        const en = (d?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim().replace(/^["']|["']$/g, '');
+        if (en && /[a-zA-Z]{4,}/.test(en)) {
+          return `${stylePrefix}, ${en}, no text, no letters, no watermark`;
+        }
+      }
+    } catch {}
+  }
+
+  // Built-in zero-key Korean visual keyword translator (works 100% offline / no API key!)
+  const dict = [
+    ['치즈 고양이', 'cute orange ginger tabby cat'],
+    ['아기 고양이', 'adorable baby kitten'],
+    ['고양이', 'cute cat'],
+    ['강아지', 'adorable fluffy puppy'],
+    ['반려동물', 'cute pet'],
+    ['신혼여행', 'romantic honeymoon'],
+    ['가족여행', 'happy Korean family travel'],
+    ['효도여행', 'warm Korean family trip'],
+    ['할머니', 'kind smiling Korean grandmother'],
+    ['할아버지', 'kind smiling Korean grandfather'],
+    ['손주', 'adorable happy grandchild'],
+    ['아기', 'cute smiling baby'],
+    ['카페', 'cozy aesthetic sunlit cafe'],
+    ['커피', 'iced latte coffee cup'],
+    ['라떼', 'creamy cafe latte'],
+    ['크루아상', 'golden flaky croissant'],
+    ['디저트', 'delicious cafe dessert'],
+    ['맛집', 'mouthwatering gourmet Korean restaurant dish'],
+    ['제주', 'scenic Jeju island ocean and nature'],
+    ['발리', 'tropical Bali beach resort sunset'],
+    ['바다', 'sparkling turquoise ocean view'],
+    ['노을', 'golden sunset sky'],
+    ['햇살', 'warm golden sunlight'],
+    ['창가', 'by a sunny window'],
+    ['낮잠', 'peacefully napping'],
+    ['장난치는', 'playfully having fun'],
+    ['산책', 'walking happily in a sunlit park'],
+    ['공원', 'green sunny park'],
+    ['봄꽃', 'pink spring cherry blossom path'],
+    ['운동', 'modern athletic fitness workout'],
+    ['헬스', 'sleek modern gym studio'],
+    ['러닝', 'energetic outdoor running'],
+    ['뷰티', 'clean luxury beauty editorial'],
+    ['패션', 'stylish modern fashion lookbook'],
+    ['화장품', 'minimalist luxury skincare bottle'],
+    ['귀여운', 'adorable cute'],
+    ['행복한', 'happy heartwarming'],
+    ['하루', 'cozy daily life moment'],
+    ['동화', 'warm fairy tale'],
+    ['카툰', 'cute cartoon'],
+    ['만화', 'cute comic illustration'],
+    ['로봇', 'cute friendly robot'],
+    ['호스트', 'friendly Korean studio host portrait'],
+    ['캐릭터', 'charming character'],
+    ['안경', 'wearing stylish glasses'],
+    ['미소', 'warm bright smile'],
+  ];
+  let translated = raw;
+  const matched = [];
+  for (const [kr, en] of dict) {
+    if (translated.includes(kr)) {
+      matched.push(en);
+      translated = translated.split(kr).join(' ');
+    }
+  }
+  const leftovers = translated.replace(/[가-힣ㄱ-ㅎㅏ-ㅣ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const body = [...matched, leftovers].filter(Boolean).join(', ') || 'warm aesthetic Korean lifestyle moment';
+  return `${stylePrefix}, ${body}, clean composition, no text, no letters, no watermark`;
+}
+
+/**
+ * Generates a real AI image with ZERO API key and ZERO billing via public zero-key endpoint,
+ * cleanly cropping the tiny bottom corner badge into a crisp local dataUrl for canvas export.
+ */
+export async function generateFreeZeroKeyAiImage({
+  concept = '',
+  artStyle = 'realistic',
+  aspectRatio = '9:16',
+  apiKey = '',
+  seed = null,
+}) {
+  const dimMap = {
+    '9:16': { w: 720, h: 1280 },
+    '16:9': { w: 1280, h: 720 },
+    '4:5': { w: 800, h: 1000 },
+    '1:1': { w: 768, h: 768 },
+  };
+  const { w, h } = dimMap[aspectRatio] || dimMap['9:16'];
+  const enPrompt = await translateConceptToEnglish({ concept, artStyle, apiKey });
+  const finalSeed = seed ?? Math.floor(Math.random() * 900000 + 1000);
+  const rawUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(enPrompt)}?width=${w}&height=${h}&nologo=true&seed=${finalSeed}`;
+  const isLocalHost =
+    typeof window !== 'undefined' &&
+    /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname);
+  const fetchUrl = isLocalHost
+    ? `/api/proxy-image?url=${encodeURIComponent(rawUrl)}`
+    : rawUrl;
+
+  let res = await fetch(fetchUrl, isLocalHost ? {} : { mode: 'cors', referrerPolicy: 'no-referrer' });
+  if (!res.ok) {
+    let errText = '';
+    try { errText = await res.text(); } catch {}
+    const retryMatch = errText.match(/Retry after (\d+)s/i);
+    const waitSec = retryMatch ? Number(retryMatch[1]) : 0;
+    // Automatically retry once when public free queue asks for a short <=12s wait!
+    if ((res.status === 503 || res.status === 429 || res.status === 402) && waitSec > 0 && waitSec <= 12) {
+      await new Promise((r) => setTimeout(r, (waitSec + 1) * 1000));
+      res = await fetch(fetchUrl, isLocalHost ? {} : { mode: 'cors', referrerPolicy: 'no-referrer' });
+      if (!res.ok) {
+        try { errText = await res.text(); } catch {}
+      }
+    }
+    if (!res.ok) {
+      const retry2 = errText.match(/Retry after (\d+)s/i);
+      if (retry2) {
+        throw new Error(`무료 AI 서버 대기 중(${retry2[1]}초 후 다시 가능) — 지금 바로 원하시면 아래 [4컷 프롬프트 복사 → Gemini 무료 열기]를 눌러주세요!`);
+      }
+      throw new Error('무료 AI 이미지 서버가 잠시 혼잡합니다. 아래 [4컷 프롬프트 복사 → Gemini 무료 열기] 버튼으로 바로 무료 생성해 끌어다 놓으실 수 있습니다!');
+    }
+  }
+
+  const blob = await res.blob();
+  const objUrl = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = () => reject(new Error('생성된 이미지 디코딩 실패'));
+      im.src = objUrl;
+    });
+    // Trim bottom 7% cleanly so no tiny corner watermark appears on the user's video!
+    const trimBottom = Math.round(img.naturalHeight * 0.075);
+    const cropH = Math.max(64, img.naturalHeight - trimBottom);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const cctx = c.getContext('2d');
+    const srcRatio = img.naturalWidth / cropH;
+    const dstRatio = w / h;
+    let sx = 0, sy = 0, sw = img.naturalWidth, sh = cropH;
+    if (srcRatio > dstRatio) {
+      sw = Math.round(cropH * dstRatio);
+      sx = Math.round((img.naturalWidth - sw) / 2);
+    } else {
+      sh = Math.round(img.naturalWidth / dstRatio);
+      sy = Math.round((cropH - sh) / 2);
+    }
+    cctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+    const dataUrl = c.toDataURL('image/jpeg', 0.92);
+    return { dataUrl, mimeType: 'image/jpeg', modelUsed: '무료 AI (키 불필요)', enPrompt };
+  } finally {
+    URL.revokeObjectURL(objUrl);
+  }
+}
+
+/**
+ * Smart Hybrid AI Image Generator:
+ * 1. If user has a paid Gemini API key -> uses Nano Banana 2.1/3 (highest fidelity, fast batch)
+ * 2. If NO API key OR Free Gemini key (402/429 quota 0) -> AUTOMATICALLY falls back to Free Zero-Key AI Engine!
+ */
+export async function generateSmartAiImage({
+  apiKey = '',
+  prompt = '',
+  concept = '',
+  artStyle = 'realistic',
+  aspectRatio = '9:16',
+  seed = null,
+}) {
+  const key = String(apiKey || '').trim();
+  if (key) {
+    try {
+      const nb = await generateNanoBananaImage({ apiKey: key, prompt, aspectRatio });
+      return { ...nb, usedFreeFallback: false };
+    } catch (err) {
+      // Seamless automatic fallback to Free Zero-Key AI Engine whenever key is Free-Tier (402/429)!
+      const freeRes = await generateFreeZeroKeyAiImage({ concept: concept || prompt, artStyle, aspectRatio, apiKey: key, seed });
+      return { ...freeRes, usedFreeFallback: true, fallbackReason: err.message };
+    }
+  }
+  const freeRes = await generateFreeZeroKeyAiImage({ concept: concept || prompt, artStyle, aspectRatio, apiKey: '', seed });
+  return { ...freeRes, usedFreeFallback: true, fallbackReason: 'NO_KEY' };
 }
