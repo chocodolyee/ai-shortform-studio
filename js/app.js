@@ -7658,15 +7658,35 @@ document.addEventListener('keydown', (e) => {
 });
 
 // Settings Modal
-$('btnSettings').addEventListener('click', () => {
+function openSettingsModal(aiKeyOnlyMode = false) {
   if ($('setStudioTheme')) $('setStudioTheme').value = state.settings.studioTheme || 'atelier-daylight';
   $('setBrandName').value = state.settings.brandName || '';
   $('setIgHandle').value = state.settings.igHandle || '@my_channel';
   $('setDefaultCta').value = state.settings.defaultCta;
   $('setGeminiKey').value = state.settings.geminiKey;
   $('setGeminiModel').value = state.settings.geminiModel;
+  if ($('settingsGeneralFields')) $('settingsGeneralFields').classList.toggle('hidden', aiKeyOnlyMode);
+  if ($('settingsAiKeyBanner')) $('settingsAiKeyBanner').classList.toggle('hidden', !aiKeyOnlyMode);
+  if ($('settingsModalTitle')) {
+    $('settingsModalTitle').textContent = aiKeyOnlyMode
+      ? '🔑 나노바나나 AI 키 연결 (1회만 입력)'
+      : '⚙️ 브랜드 · 스튜디오 테마 & AI 설정';
+  }
   $('settingsModal').classList.remove('hidden');
-});
+  if (aiKeyOnlyMode) {
+    setTimeout(() => $('setGeminiKey')?.focus(), 80);
+  }
+}
+
+$('btnSettings').addEventListener('click', () => openSettingsModal(false));
+
+if ($('btnUseFreeTopicBgInstead')) {
+  $('btnUseFreeTopicBgInstead').addEventListener('click', async () => {
+    $('settingsModal')?.classList.add('hidden');
+    await selectCreatorTopic(state.topicId || 'travel-vlog', { loadSample: true, closeWizard: true, announce: false });
+    showToast('✨ API 키 없이 무료 감성 배경 4장이 바로 적용되었습니다! 자막만 수정해 보세요.');
+  });
+}
 
 if ($('setStudioTheme')) {
   $('setStudioTheme').addEventListener('change', (e) => {
@@ -7699,9 +7719,8 @@ $('btnSaveSettings').addEventListener('click', () => {
 function ensureGeminiKeyOrOpenSettings(actionLabel = '나노바나나 AI 이미지 생성') {
   const key = (state.settings.geminiKey || '').trim();
   if (key) return key;
-  showToast(`🔑 ${actionLabel}을 위해 설정(⚙️)에 Gemini API 키를 한 번만 입력해 주세요!`, 4500);
-  if ($('btnSettings')) $('btnSettings').click();
-  setTimeout(() => $('setGeminiKey')?.focus(), 120);
+  showToast(`🔑 ${actionLabel}을 위해 Gemini API 키를 1회 입력해 주세요!`, 4200);
+  openSettingsModal(true);
   return '';
 }
 

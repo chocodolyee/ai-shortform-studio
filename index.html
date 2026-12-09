@@ -1850,35 +1850,46 @@
     <div class="modal-backdrop"></div>
     <div class="modal-card">
       <div class="modal-header">
-        <h2>⚙️ 브랜드 · 스튜디오 테마 & AI 설정</h2>
+        <h2 id="settingsModalTitle">⚙️ 브랜드 · 스튜디오 테마 & AI 설정</h2>
         <button id="btnCloseSettings" class="btn btn-ghost btn-sm">✕</button>
       </div>
       <div class="form-grid">
-        <div class="field">
-          <label for="setStudioTheme">스튜디오 인터페이스 테마</label>
-          <select id="setStudioTheme">
-            <option value="atelier-daylight" selected>시안 C · 데이라이트 아틀리에 (기본 라이트 + 다크 스테이지)</option>
-            <option value="obsidian-cinema">시안 A · 옵시디언 시네마 (다크 모드 · 샴페인 골드)</option>
-            <option value="midnight-cinema">시안 B · 스페이셜 스튜디오 (다크 슬레이트 · 사이언)</option>
-          </select>
-        </div>
-        <div class="field-row">
-          <div class="field">
-            <label for="setBrandName">내 채널 / 브랜드명 (선택 · 워터마크 사용 시)</label>
-            <input id="setBrandName" type="text" value="" placeholder="예: 내 채널명 또는 브랜드명 (비우면 숨김)" />
+        <div id="settingsAiKeyBanner" class="export-done-summary hidden">
+          <strong>🎨 나노바나나 AI 이미지·아바타 생성을 사용하려면 API 키가 1회 필요합니다</strong>
+          <div style="margin-top:4px;font-size:12px;">
+            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-weight:700;text-decoration:underline;">Google AI Studio에서 키 받기 ↗</a> 후 아래 칸에 붙여넣고 <strong>[저장]</strong>을 눌러주세요.
           </div>
-          <div class="field">
-            <label for="setIgHandle">SNS 계정 (@아이디)</label>
-            <input id="setIgHandle" type="text" value="@my_channel" placeholder="예: @my_channel" />
+          <div style="margin-top:8px;">
+            <button id="btnUseFreeTopicBgInstead" type="button" class="btn btn-outline btn-xs">API 키 없이 무료 감성 배경 4장 바로 넣기</button>
           </div>
         </div>
-        <div class="field">
-          <label for="setDefaultCta">기본 CTA 문구</label>
-          <input id="setDefaultCta" type="text" value="프로필 링크에서 지금 바로 확인 👉" />
+        <div id="settingsGeneralFields" class="form-grid">
+          <div class="field">
+            <label for="setStudioTheme">스튜디오 인터페이스 테마</label>
+            <select id="setStudioTheme">
+              <option value="atelier-daylight" selected>시안 C · 데이라이트 아틀리에 (기본 라이트 + 다크 스테이지)</option>
+              <option value="obsidian-cinema">시안 A · 옵시디언 시네마 (다크 모드 · 샴페인 골드)</option>
+              <option value="midnight-cinema">시안 B · 스페이셜 스튜디오 (다크 슬레이트 · 사이언)</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="setBrandName">내 채널 / 브랜드명 (선택 · 워터마크 사용 시)</label>
+              <input id="setBrandName" type="text" value="" placeholder="예: 내 채널명 또는 브랜드명 (비우면 숨김)" />
+            </div>
+            <div class="field">
+              <label for="setIgHandle">SNS 계정 (@아이디)</label>
+              <input id="setIgHandle" type="text" value="@my_channel" placeholder="예: @my_channel" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="setDefaultCta">기본 CTA 문구</label>
+            <input id="setDefaultCta" type="text" value="프로필 링크에서 지금 바로 확인 👉" />
+          </div>
+          <hr class="divider" />
         </div>
-        <hr class="divider" />
         <div class="field">
-          <label for="setGeminiKey">Gemini API Key (선택 — 이미지 AI 분석 및 고품질 AI 성우용)</label>
+          <label for="setGeminiKey">🔑 Gemini API Key (나노바나나 AI 이미지 · 아바타 · AI 성우용)</label>
           <input id="setGeminiKey" name="gemini_api_key" type="password" autocomplete="new-password" spellcheck="false" placeholder="AIza… (입력하지 않아도 기본 엔진으로 무료 사용 가능)" />
           <span class="hint">키는 브라우저 로컬(localStorage)에만 저장되며 외부 서버로 전송되지 않습니다.</span>
         </div>
