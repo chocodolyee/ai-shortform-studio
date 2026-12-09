@@ -270,21 +270,20 @@
                   <textarea id="aiImageConceptInput" rows="3" placeholder="예: 귀여운 카툰 형식의 치즈 고양이가 햇살 드는 카페 창가에서 낮잠 자고 장난치는 하루"></textarea>
                 </div>
                 <div class="ai-concept-chips" id="aiConceptChips" aria-label="AI 이미지 컨셉 예시 1클릭 입력">
-                  <button type="button" class="micro-toggle" data-style="cute-cartoon" data-concept="귀여운 카툰 형식의 아기 치즈 고양이가 햇살 아래 낮잠 자고 장난치는 행복한 하루">카툰 고양이</button>
-                  <button type="button" class="micro-toggle" data-style="3d-pixar" data-concept="픽사 3D 애니메이션 스타일의 복슬복슬한 강아지가 공원에서 신나게 뛰어노는 산책 브이로그">3D 강아지</button>
-                  <button type="button" class="micro-toggle" data-style="realistic" data-concept="따뜻한 오후 햇살이 들어오는 제주 감성 카페, 라떼와 크루아상, 잔잔한 바다 풍경">제주 카페</button>
-                  <button type="button" class="micro-toggle" data-style="watercolor" data-concept="따뜻한 수채화 동화 스타일로 그린 할머니와 손주가 손잡고 봄꽃 길을 걷는 행복한 풍경">동화 가족</button>
+                  <button type="button" class="micro-toggle" data-style="cute-cartoon" data-title="치즈 고양이의 행복한 하루" data-concept="귀여운 카툰 형식의 아기 치즈 고양이가 햇살 아래 낮잠 자고 장난치는 행복한 하루">카툰 고양이</button>
+                  <button type="button" class="micro-toggle" data-style="3d-pixar" data-title="복슬복슬 강아지 산책 일기" data-concept="픽사 3D 애니메이션 스타일의 복슬복슬한 강아지가 공원에서 신나게 뛰어노는 산책 브이로그">3D 강아지</button>
+                  <button type="button" class="micro-toggle" data-style="realistic" data-title="제주 감성 카페 브이로그" data-concept="따뜻한 오후 햇살이 들어오는 제주 감성 카페, 라떼와 크루아상, 잔잔한 바다 풍경">제주 카페</button>
+                  <button type="button" class="micro-toggle" data-style="watercolor" data-title="봄꽃 길 가족 산책 기록" data-concept="따뜻한 수채화 동화 스타일로 그린 할머니와 손주가 손잡고 봄꽃 길을 걷는 행복한 풍경">동화 가족</button>
                 </div>
-                <button id="btnAiGenAllScenes" type="button" class="btn btn-primary full-width" title="API 키 없이도 바로 무료 AI 이미지를 생성하고, 유료 나노바나나 키 연결 시 4~6장 초고화질 연속 생성!">
-                  ✨ 이 컨셉으로 AI 이미지 바로 만들기 (무료 체험)
+                <button id="btnCopyPromptToGemini" type="button" class="btn btn-primary full-width" title="4컷 완성 프롬프트를 복사하고 Google Gemini(나노바나나 3 · 무료/울트라) 창을 바로 엽니다">
+                  📋 4컷 프롬프트 복사 → Gemini에서 무료 생성 ↗
                 </button>
-                <div class="field-row" style="margin-top:2px;">
-                  <button id="btnCopyPromptToGemini" type="button" class="btn btn-outline btn-xs full-width" title="내 컨셉을 4컷 프롬프트로 복사하고 Gemini(울트라·무료) 앱을 바로 엽니다">
-                    📋 4컷 프롬프트 복사 → Gemini 무료 열기 ↗
-                  </button>
-                </div>
+                <button id="btnAiGenAllScenes" type="button" class="btn btn-outline btn-sm full-width" title="유료 Gemini API 키 연결 시 4~6장 나노바나나 즉시 생성 · 미연결 시 공용 무료 AI 1장 체험">
+                  ✨ 앱 안에서 바로 생성 (API 키 / 무료 1장 체험)
+                </button>
+                <div id="aiGenStatusBox" class="ai-gen-status-box hidden" role="status" aria-live="polite"></div>
                 <p class="hint" id="aiImageGenHint" style="margin:0;">
-                  API 키·결제 없이 <strong>무료 AI로 즉시 생성</strong>됩니다! (유료 Gemini API 키 연결 시 나노바나나 4장 초고속 생성)
+                  <strong>가장 확실한 무료 방법:</strong> 위 버튼으로 Gemini에서 4장을 뽑아 왼쪽에 끌어다 놓으면, 아래 <strong>2단계·3단계</strong>에서 영상이 자동 완성됩니다!
                 </p>
               </div>
             </div>

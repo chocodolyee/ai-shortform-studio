@@ -3745,6 +3745,27 @@ body.easy-mode .pro-only {
   flex-wrap: wrap;
   gap: 4px;
 }
+.ai-gen-status-box {
+  border-radius: var(--radius-sm);
+  padding: 9px 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  border: 1px solid var(--border-light);
+  background: var(--bg-card);
+  color: var(--text-main);
+}
+.ai-gen-status-box.is-loading {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.ai-gen-status-box.is-success {
+  border-color: rgba(22, 163, 74, 0.45);
+  background: rgba(22, 163, 74, 0.1);
+}
+.ai-gen-status-box.is-error {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.1);
+}
 .step3-finish-card {
   border-color: var(--border-light);
 }

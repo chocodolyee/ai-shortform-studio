@@ -7739,9 +7739,17 @@ if ($('aiConceptChips')) {
     }
     if ($('aiImageConceptInput')) {
       $('aiImageConceptInput').value = btn.dataset.concept || '';
+      $('aiImageConceptInput').dataset.presetTitle = btn.dataset.title || '';
       $('aiImageConceptInput').focus();
     }
-    showToast(`🎨 [${btn.textContent}] 예시 컨셉이 입력되었습니다! 바로 생성 버튼을 눌러보세요.`);
+    if (btn.dataset.title) {
+      state.product.name = btn.dataset.title;
+      state.product.features = btn.dataset.concept || '';
+      if ($('prodName')) $('prodName').value = btn.dataset.title;
+      if ($('prodFeatures')) $('prodFeatures').value = btn.dataset.concept || '';
+    }
+    setAiGenStatus('', '');
+    showToast(`🎨 [${btn.textContent}] 컨셉과 2단계 제목이 자동 입력되었습니다!`);
   });
 }
 
@@ -7767,7 +7775,7 @@ async function generateAiImageForScene(scene, index, total) {
     concept: conceptPrompt || [scene?.headline, state.product.name].filter(Boolean).join(' '),
     artStyle,
     aspectRatio: state.design.aspectRatio || '9:16',
-    seed: Date.now() + index * 137,
+    seed: Math.floor(Math.random() * 900000 + 1000),
   });
   const img = await loadImageFromDataUrl(res.dataUrl);
   const asset = {
@@ -7799,8 +7807,37 @@ if ($('btnCopyPromptToGemini')) {
     ].join('\n');
     await copyTextSafe(promptPack);
     window.open('https://gemini.google.com/app', '_blank', 'noopener,noreferrer');
+    setAiGenStatus(
+      'success',
+      '✅ <strong>4컷 프롬프트 복사 + Gemini 열기 완료!</strong><br/>열린 Gemini 창에 <code>Ctrl+V</code>로 붙여넣어 나온 이미지를 이 화면에 끌어다 놓은 뒤, 맨 아래 <strong>[3단계 원클릭 자동 완성]</strong>을 눌러주세요!'
+    );
     showToast('📋 4컷 프롬프트가 복사되고 Gemini 창이 열렸습니다! 붙여넣기(Ctrl+V) 후 이미지를 여기에 끌어다 놓으세요.', 5500);
   });
+}
+
+function setAiGenStatus(kind, html) {
+  const box = $('aiGenStatusBox');
+  if (!box) return;
+  if (!kind) {
+    box.className = 'ai-gen-status-box hidden';
+    box.innerHTML = '';
+    return;
+  }
+  box.className = `ai-gen-status-box is-${kind}`;
+  box.innerHTML = html;
+}
+
+function makeCleanKoreanTitle(conceptText) {
+  const cleaned = String(conceptText || '')
+    .replace(/^(귀여운|따뜻한|감성적인|세련된|예쁜)\s+(카툰|웹툰|수채화|동화|픽사\s*3D|3D\s*애니메이션)\s*(형식의|스타일의|스타일로\s*그린|풍의)?\s*/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return '나만의 AI 영상';
+  if (cleaned.length <= 20) return cleaned;
+  // Break cleanly at the last space before 20 chars — NEVER chop mid-word!
+  const cut = cleaned.slice(0, 20);
+  const lastSpace = cut.lastIndexOf(' ');
+  return (lastSpace >= 6 ? cut.slice(0, lastSpace) : cut).replace(/[이가은는을를의로에,]+$/, '').trim() || '나만의 AI 영상';
 }
 
 if ($('btnAiGenAllScenes')) {
@@ -7809,16 +7846,22 @@ if ($('btnAiGenAllScenes')) {
     const desiredCount = Math.max(1, Math.min(6, Number($('aiImageCountSelect')?.value || 4)));
 
     if (!conceptText && !state.product.name?.trim()) {
-      showToast('먼저 [어떤 그림·장면을 만들까요?] 칸에 원하시는 컨셉을 적거나 아래 예시 버튼을 눌러주세요!', 4200);
+      setAiGenStatus('error', '⚠️ 위 <strong>[어떤 그림·장면을 만들까요?]</strong> 칸에 컨셉을 적거나 예시 버튼을 눌러주세요.');
       $('aiImageConceptInput')?.focus();
       return;
     }
 
-    // Sync default Step 2 title nicely when user writes a fresh visual concept
-    const topicDefaultTitle = getTopicById(state.topicId)?.form?.defaultTitle || '';
-    if (conceptText && (!state.product.name?.trim() || state.product.name.trim() === topicDefaultTitle)) {
-      state.product.name = conceptText.slice(0, 26);
-      if ($('prodName')) $('prodName').value = state.product.name;
+    // Populate clean, non-truncated Step 2 title & full memo so Step 2 -> Step 3 flows naturally!
+    if (conceptText) {
+      const presetTitle = ($('aiImageConceptInput')?.dataset?.presetTitle || '').trim();
+      const cleanTitle =
+        presetTitle && $('aiImageConceptInput')?.value?.trim() === conceptText
+          ? presetTitle
+          : makeCleanKoreanTitle(conceptText);
+      state.product.name = cleanTitle;
+      state.product.features = conceptText;
+      if ($('prodName')) $('prodName').value = cleanTitle;
+      if ($('prodFeatures')) $('prodFeatures').value = conceptText;
     }
 
     while (state.scenes.length < desiredCount) {
@@ -7847,6 +7890,7 @@ if ($('btnAiGenAllScenes')) {
     let okCount = 0;
     let lastModel = '';
     let usedFreeMode = false;
+    setAiGenStatus('loading', '⏳ <strong>AI가 이미지를 그리는 중입니다…</strong> (약 5~10초 소요 · 잠시만 기다려 주세요)');
     try {
       const replaceDemo = state.isDemoMode;
       if (replaceDemo) {
@@ -7858,12 +7902,9 @@ if ($('btnAiGenAllScenes')) {
 
       for (let i = 0; i < targets.length; i++) {
         btn.textContent = i === 0 ? '🎨 AI 이미지 그리는 중…' : `AI 이미지 생성 중 (${i + 1}/${targets.length})…`;
-        showToast(
-          i === 0
-            ? '🎨 AI가 컨셉 이미지를 그리고 있습니다… (약 5~10초)'
-            : `🎨 나노바나나 AI가 ${i + 1}/${targets.length}번 컷 이미지를 그리고 있습니다…`,
-          4000
-        );
+        if (i > 0) {
+          setAiGenStatus('loading', `⏳ <strong>나노바나나 AI 생성 중 (${i + 1} / ${targets.length}장)…</strong>`);
+        }
         const generated = await generateAiImageForScene(targets[i], i, targets.length);
         if (!generated) break;
         state.assets.push(generated.asset);
@@ -7871,8 +7912,6 @@ if ($('btnAiGenAllScenes')) {
         lastModel = generated.modelUsed;
         okCount++;
 
-        // In zero-key Free AI mode (1 image/45s public limit), immediately apply the fresh AI image
-        // across all cuts with dynamic multi-angle camera motion so the user gets a complete playable video in 5 seconds!
         if (generated.usedFreeFallback) {
           usedFreeMode = true;
           for (let j = 0; j < targets.length; j++) {
@@ -7895,17 +7934,16 @@ if ($('btnAiGenAllScenes')) {
       if (okCount > 0) {
         state._hasUserEdits = true;
         scheduleAutoSave();
-        if (usedFreeMode) {
-          showToast(
-            '✨ API 키 없이 무료 AI 이미지 생성 완료! 4컷 멀티앵글로 자동 배치됐습니다. (45초 뒤 다른 장면 1장 추가 가능 · 또는 [프롬프트 복사 → Gemini])',
-            6500
-          );
-        } else {
-          showToast(`✨ 나노바나나(${lastModel})로 ${okCount}장 AI 이미지 생성 완료! 바로 재생해 보세요.`, 5000);
-        }
+        const doneMsg = usedFreeMode
+          ? `✅ <strong>AI 이미지 생성 완료!</strong> 아래 컷 목록과 중앙 화면에 자동 배치됐습니다.<br/>👉 <strong>2단계 제목</strong>을 확인한 뒤 맨 아래 <strong>[3단계 원클릭 자동 완성]</strong>을 눌러주세요!`
+          : `✅ <strong>나노바나나(${lastModel}) ${okCount}장 생성 완료!</strong><br/>👉 <strong>2단계 제목</strong> 확인 후 <strong>[3단계 원클릭 자동 완성]</strong>을 눌러 마무리하세요!`;
+        setAiGenStatus('success', doneMsg);
+        showToast('✨ AI 이미지 생성 완료! 중앙 화면과 아래 컷 목록을 확인해 보세요.', 4800);
+        $('assetList')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
     } catch (err) {
-      showToast(`AI 이미지 생성 안내: ${err.message}`, 6000);
+      setAiGenStatus('error', `⚠️ <strong>생성 대기/오류:</strong> ${err.message}`);
+      showToast(`AI 이미지 생성 안내: ${err.message}`, 5500);
     } finally {
       btn.disabled = false;
       btn.textContent = origText;

@@ -917,18 +917,24 @@ export async function generateNanoBananaImage({ apiKey, prompt, aspectRatio = '9
  */
 async function translateConceptToEnglish({ concept = '', artStyle = 'realistic', apiKey = '' }) {
   const stylePrefixMap = {
-    realistic: 'high quality editorial photography, natural warm lighting, cinematic bokeh',
-    'cute-cartoon': 'adorable 2D cute Korean cartoon illustration, clean soft outlines, warm pastel cozy colors, storybook character art',
-    '3d-pixar': 'adorable 3D Pixar Disney animated movie style, soft studio lighting, fluffy cute character, rich 3D textures',
-    watercolor: 'warm hand-painted watercolor fairy tale illustration, gentle brush strokes, dreamy pastel sunlight',
-    cinematic: 'high budget luxury commercial cinema film still, dramatic lighting, moody depth of field',
-    anime: 'lush Japanese Studio Ghibli anime art style, luminous warm sky, expressive cozy illustration',
+    realistic: 'editorial photo, warm sunlight',
+    'cute-cartoon': 'cute 2D cartoon illustration, pastel',
+    '3d-pixar': '3D Pixar style animation, cute',
+    watercolor: 'warm watercolor storybook art',
+    cinematic: 'cinematic luxury film still',
+    anime: 'cozy anime illustration, sunlit',
   };
   const stylePrefix = stylePrefixMap[artStyle] || stylePrefixMap.realistic;
   const raw = String(concept || '').trim();
-  if (!raw) return `${stylePrefix}, cozy aesthetic lifestyle scene, no text, no watermark`;
+  if (!raw) return `${stylePrefix}, cozy aesthetic scene, no text`;
 
-  // If user already has a Free Gemini API key, use free Gemini Text to translate vividly in <1s
+  const trimForUrl = (str) => {
+    const cleaned = String(str || '').replace(/[^\w\s,.-]/g, ' ').replace(/\s+/g, ' ').trim();
+    // Keep single URL path segment safely under 155 chars (<210 bytes URL-encoded -> prevents HTTP 400!)
+    return cleaned.length <= 150 ? cleaned : cleaned.slice(0, 150).replace(/[\s,]+[^\s,]*$/, '').trim();
+  };
+
+  // If user already has a Free Gemini API key, use free Gemini Text to translate concisely in <1s
   if (apiKey && String(apiKey).trim()) {
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
@@ -936,80 +942,77 @@ async function translateConceptToEnglish({ concept = '', artStyle = 'realistic',
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          contents: [{ parts: [{ text: `Translate this Korean image description into one concise, vivid English image-generation prompt (under 35 words, no quotes, no explanation): ${raw}` }] }],
-          generationConfig: { temperature: 0.4, maxOutputTokens: 80 },
+          contents: [{ parts: [{ text: `Translate this Korean visual concept into one very short English image prompt (max 14 words, no quotes, no explanation): ${raw}` }] }],
+          generationConfig: { temperature: 0.3, maxOutputTokens: 45 },
         }),
       });
       if (res.ok) {
         const d = await res.json();
         const en = (d?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim().replace(/^["']|["']$/g, '');
         if (en && /[a-zA-Z]{4,}/.test(en)) {
-          return `${stylePrefix}, ${en}, no text, no letters, no watermark`;
+          return trimForUrl(`${stylePrefix}, ${en}, no text`);
         }
       }
     } catch {}
   }
 
-  // Built-in zero-key Korean visual keyword translator (works 100% offline / no API key!)
+  // Built-in zero-key Korean visual keyword translator (short, vivid, guaranteed <150 chars!)
   const dict = [
-    ['치즈 고양이', 'cute orange ginger tabby cat'],
-    ['아기 고양이', 'adorable baby kitten'],
+    ['치즈 고양이', 'ginger tabby cat'],
+    ['아기 고양이', 'baby kitten'],
     ['고양이', 'cute cat'],
-    ['강아지', 'adorable fluffy puppy'],
+    ['강아지', 'fluffy puppy'],
     ['반려동물', 'cute pet'],
     ['신혼여행', 'romantic honeymoon'],
-    ['가족여행', 'happy Korean family travel'],
-    ['효도여행', 'warm Korean family trip'],
-    ['할머니', 'kind smiling Korean grandmother'],
-    ['할아버지', 'kind smiling Korean grandfather'],
-    ['손주', 'adorable happy grandchild'],
-    ['아기', 'cute smiling baby'],
-    ['카페', 'cozy aesthetic sunlit cafe'],
-    ['커피', 'iced latte coffee cup'],
-    ['라떼', 'creamy cafe latte'],
-    ['크루아상', 'golden flaky croissant'],
-    ['디저트', 'delicious cafe dessert'],
-    ['맛집', 'mouthwatering gourmet Korean restaurant dish'],
-    ['제주', 'scenic Jeju island ocean and nature'],
-    ['발리', 'tropical Bali beach resort sunset'],
-    ['바다', 'sparkling turquoise ocean view'],
-    ['노을', 'golden sunset sky'],
-    ['햇살', 'warm golden sunlight'],
-    ['창가', 'by a sunny window'],
-    ['낮잠', 'peacefully napping'],
-    ['장난치는', 'playfully having fun'],
-    ['산책', 'walking happily in a sunlit park'],
-    ['공원', 'green sunny park'],
-    ['봄꽃', 'pink spring cherry blossom path'],
-    ['운동', 'modern athletic fitness workout'],
-    ['헬스', 'sleek modern gym studio'],
-    ['러닝', 'energetic outdoor running'],
-    ['뷰티', 'clean luxury beauty editorial'],
-    ['패션', 'stylish modern fashion lookbook'],
-    ['화장품', 'minimalist luxury skincare bottle'],
-    ['귀여운', 'adorable cute'],
-    ['행복한', 'happy heartwarming'],
-    ['하루', 'cozy daily life moment'],
-    ['동화', 'warm fairy tale'],
-    ['카툰', 'cute cartoon'],
-    ['만화', 'cute comic illustration'],
-    ['로봇', 'cute friendly robot'],
-    ['호스트', 'friendly Korean studio host portrait'],
+    ['가족여행', 'happy family trip'],
+    ['효도여행', 'warm family trip'],
+    ['할머니', 'smiling grandmother'],
+    ['할아버지', 'smiling grandfather'],
+    ['손주', 'happy child'],
+    ['아기', 'cute baby'],
+    ['카페', 'cozy cafe'],
+    ['커피', 'latte coffee'],
+    ['라떼', 'creamy latte'],
+    ['크루아상', 'croissant'],
+    ['디저트', 'dessert'],
+    ['맛집', 'delicious Korean food'],
+    ['제주', 'Jeju island ocean'],
+    ['발리', 'Bali sunset beach'],
+    ['바다', 'blue ocean'],
+    ['노을', 'golden sunset'],
+    ['햇살', 'warm sunlight'],
+    ['창가', 'sunny window'],
+    ['낮잠', 'napping'],
+    ['장난치는', 'playing happily'],
+    ['산책', 'walking in park'],
+    ['공원', 'sunny park'],
+    ['봄꽃', 'cherry blossoms'],
+    ['운동', 'fitness workout'],
+    ['헬스', 'modern gym'],
+    ['러닝', 'outdoor running'],
+    ['뷰티', 'beauty editorial'],
+    ['패션', 'fashion lookbook'],
+    ['화장품', 'skincare bottle'],
+    ['행복한', 'happy'],
+    ['동화', 'fairy tale'],
+    ['로봇', 'friendly robot'],
+    ['호스트', 'friendly studio host'],
     ['캐릭터', 'charming character'],
-    ['안경', 'wearing stylish glasses'],
-    ['미소', 'warm bright smile'],
+    ['안경', 'glasses'],
+    ['미소', 'warm smile'],
   ];
   let translated = raw;
   const matched = [];
   for (const [kr, en] of dict) {
     if (translated.includes(kr)) {
-      matched.push(en);
+      if (!matched.includes(en)) matched.push(en);
       translated = translated.split(kr).join(' ');
     }
+    if (matched.length >= 6) break;
   }
   const leftovers = translated.replace(/[가-힣ㄱ-ㅎㅏ-ㅣ]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const body = [...matched, leftovers].filter(Boolean).join(', ') || 'warm aesthetic Korean lifestyle moment';
-  return `${stylePrefix}, ${body}, clean composition, no text, no letters, no watermark`;
+  const body = [...matched, leftovers].filter(Boolean).join(', ') || 'warm cozy Korean lifestyle scene';
+  return trimForUrl(`${stylePrefix}, ${body}, no text`);
 }
 
 /**
