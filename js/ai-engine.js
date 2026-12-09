@@ -834,7 +834,14 @@ export async function generateNanoBananaImage({ apiKey, prompt, aspectRatio = '9
   }
 
   // Attempt 2 (Universal: localhost & GitHub Pages HTTPS): generateContent with IMAGE modality across Nano Banana models
-  const models = ['gemini-nano-banana-2.1', 'gemini-3.1-flash-image', 'gemini-2.5-flash-image'];
+  const models = [
+    'gemini-nano-banana-2.1',
+    'gemini-3.1-flash-lite-image',
+    'gemini-3.1-flash-image',
+    'gemini-2.5-flash-image',
+  ];
+  let sawQuotaZero = false;
+  let sawRateLimit = false;
   for (const model of models) {
     try {
       const parts = [{ text: prompt }];
@@ -854,11 +861,20 @@ export async function generateNanoBananaImage({ apiKey, prompt, aspectRatio = '9
         }),
       });
       if (!res.ok) {
+        let errSnippet = '';
+        try { errSnippet = (await res.text()).slice(0, 300); } catch {}
         if (res.status === 429) {
-          throw new Error('요청이 잠시 몰렸습니다(429). 10초 뒤 다시 눌러주세요.');
+          if (/limit:\s*0|free_tier|billing|exceeded your current quota/i.test(errSnippet)) {
+            sawQuotaZero = true;
+            errors.push(`${model}(무료키 이미지 한도 0)`);
+          } else {
+            sawRateLimit = true;
+            errors.push(`${model}(429 속도제한)`);
+          }
+          continue; // Try all fallback models before giving up!
         }
         if (res.status === 401 || res.status === 403) {
-          errors.push(`${model}(권한/결제 확인 필요 ${res.status})`);
+          errors.push(`${model}(API 키 권한 확인 필요 ${res.status})`);
           continue;
         }
         errors.push(`${model}(HTTP ${res.status})`);
@@ -879,10 +895,17 @@ export async function generateNanoBananaImage({ apiKey, prompt, aspectRatio = '9
       }
       errors.push(`${model}(이미지 미반환)`);
     } catch (e) {
-      if (String(e.message || '').includes('429')) throw e;
       errors.push(`${model}(${e.message})`);
     }
   }
 
-  throw new Error(`나노바나나 AI 이미지 생성 실패 — 설정(⚙️)의 Gemini API 키와 결제(유료 티어)를 확인해 주세요. (${errors.slice(-2).join(' / ')})`);
+  if (sawQuotaZero && !sawRateLimit) {
+    throw new Error(
+      '구글 AI Studio 무료 API 키는 나노바나나 이미지 생성 한도가 0입니다(429). aistudio.google.com 에서 API 결제(장당 약 45원)를 연결하시면 즉시 생성됩니다!'
+    );
+  }
+  if (sawRateLimit) {
+    throw new Error('요청이 잠시 몰렸습니다(429). 15초 뒤에 다시 눌러주세요.');
+  }
+  throw new Error(`나노바나나 AI 이미지 생성 실패 — 설정(⚙️)의 Gemini API 키와 결제를 확인해 주세요. (${errors.slice(-2).join(' / ')})`);
 }
