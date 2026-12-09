@@ -349,7 +349,7 @@ export function buildMultiAiBriefs({ product, goalKey = 'viral-reels' }) {
         ].join('\n'),
       },
       {
-        ai: '🟣 AI 숏폼 스튜디오 로컬 편집 (비용 0원 · 저작권 0%) — 최종 편집 체크리스트',
+        ai: '🟣 CHALKIP (찰킵) 로컬 편집 (비용 0원 · 저작권 0%) — 최종 편집 체크리스트',
         prompt: [
           `1) 컷 자르기: 3초 원본에서 제일 좋은 1.6~2.5초 구간만 In/Out 트리밍`,
           `2) 부분 배속: 액션 컷에 [프로 스피드 램프] 또는 [훅 급가속] 적용`,

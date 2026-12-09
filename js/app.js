@@ -6573,8 +6573,8 @@ function applyStudioThemeAndBrand() {
   const handle = (state.settings.igHandle || '').trim();
   if ($('brandHeaderSubtitle')) {
     $('brandHeaderSubtitle').textContent = brand
-      ? `${brand}${handle ? ` (${handle})` : ''} · 릴스 · 쇼츠 · 썸네일 올인원`
-      : '릴스 · 쇼츠 · 상품광고 · 썸네일 올인원';
+      ? `${brand}${handle ? ` (${handle})` : ''} · CHALKIP 찰킵`
+      : '사진 한 장이 3분 만에 영상으로 · 릴스 · 쇼츠 · 롱폼';
   }
 }
 

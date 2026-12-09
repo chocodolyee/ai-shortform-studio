@@ -185,7 +185,7 @@ export async function exportReelsVideo({
         return;
       }
       const blob = new Blob(chunks, { type: mime || 'video/webm' });
-      const safeName = (state.product.name || '숏폼_릴스').replace(/[^\w가-힣-]+/g, '_');
+      const safeName = (state.product.name || 'CHALKIP_찰킵').replace(/[^\w가-힣-]+/g, '_');
       const resTag = safeScale < 0.99 ? '720p' : `${targetCanvas.width}x${targetCanvas.height}`;
       const filename = `${safeName}_${resTag}_${safeFps}fps_${new Date().toISOString().slice(0, 10)}.${ext}`;
       triggerDownload(blob, filename);

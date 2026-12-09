@@ -1695,10 +1695,10 @@ export function renderFrame(ctx, state, timeSec, forcePlaying = false) {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
 
-    ctx.fillStyle = '#c8ff00';
-    ctx.font = `900 ${Math.round(54 * u)}px "Pretendard", sans-serif`;
+    ctx.fillStyle = '#e8c56b';
+    ctx.font = `900 ${Math.round(56 * u)}px "Pretendard", sans-serif`;
     ctx.textAlign = 'center';
-    ctx.fillText('AI 숏폼 스튜디오 PRO', W / 2, H / 2 - 36 * u);
+    ctx.fillText('CHALKIP · 찰킵', W / 2, H / 2 - 36 * u);
     ctx.fillStyle = '#94a3b8';
     ctx.font = `500 ${Math.round(30 * u)}px "Pretendard", sans-serif`;
     ctx.fillText('사진·영상을 올리거나 상단에서 주제를 선택하세요', W / 2, H / 2 + 32 * u);
@@ -1909,7 +1909,7 @@ function drawFreeTierWatermark(ctx) {
   const H = ctx.canvas.height || HEIGHT;
   const u = Math.min(W, H) / 1080;
   ctx.save();
-  const text = '✦ AI Shortform Studio PRO';
+  const text = '✦ CHALKIP · 찰킵';
   ctx.font = `700 ${Math.round(22 * u)}px "Pretendard", sans-serif`;
   const tw = ctx.measureText(text).width + 36 * u;
   const th = 42 * u;
