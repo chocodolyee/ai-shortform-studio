@@ -29,7 +29,7 @@
           </div>
         </div>
         <div class="divider-v"></div>
-        <button id="btnOpenTopicWizard" type="button" class="btn btn-outline btn-sm topic-pill-btn" title="영상 주제(브이로그·맛집·아기·반려동물·쇼핑몰 등 8종) 선택 및 자동 세팅">
+        <button id="btnOpenTopicWizard" type="button" class="btn btn-outline btn-sm topic-pill-btn" title="영상 주제(브이로그·맛집·아기·반려동물·유튜브 롱폼·쇼핑몰 등 9종) 선택 및 자동 세팅">
           <span class="topic-pill-dot" id="currentTopicDot"></span>
           <span id="currentTopicLabel">여행 브이로그</span>
           <svg class="chev-svg" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
@@ -76,17 +76,21 @@
             <svg class="chev-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
           <div class="topbar-dropdown hidden">
+            <button id="btnOpenProjectVault" type="button" class="dropdown-item">
+              <span>내 작업 보관함 (최근 5개)</span>
+              <small>여러 영상을 오가며 작업·복구</small>
+            </button>
             <button id="btnNewProject" type="button" class="dropdown-item">
               <span>새 프로젝트 (빈 작업실)</span>
               <small>샘플 비우고 처음부터 시작</small>
             </button>
             <button id="btnSaveProject" type="button" class="dropdown-item">
-              <span>프로젝트 저장 (.json)</span>
-              <small>현재 편집본 백업</small>
+              <span>프로젝트 파일 저장 (.json)</span>
+              <small>내 컴퓨터에 백업 파일로 저장</small>
             </button>
             <label class="dropdown-item file-btn">
-              <span>프로젝트 열기 (.json)</span>
-              <small>저장한 작업 이어하기</small>
+              <span>프로젝트 파일 열기 (.json)</span>
+              <small>백업한 파일 불러오기</small>
               <input type="file" id="inputLoadProject" accept=".json" hidden />
             </label>
           </div>
@@ -101,11 +105,20 @@
           </button>
         </div>
 
+        <!-- 1-Click Senior / Accessibility Large Text Toggle -->
+        <button id="btnLargeTextToggle" type="button" class="btn btn-outline btn-sm" title="어르신·시니어용 큰 글씨 모드 켜기/끄기 (전체 글자·버튼 확대)" aria-pressed="false">
+          가+
+        </button>
+
         <!-- 1-Click Daylight (Concept C) <-> Obsidian Cinema Dark Mode (Concept A) Toggle -->
         <button id="btnThemeToggle" type="button" class="btn btn-outline btn-sm btn-theme-toggle" title="다크 모드(시안 A · 옵시디언 시네마) ↔ 라이트 모드(시안 C · 데이라이트 아틀리에) 전환" aria-label="다크 모드 전환">
           <svg id="themeIconMoon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           <svg id="themeIconSun" aria-hidden="true" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
           <span id="themeToggleLabel">다크</span>
+        </button>
+
+        <button id="btnOpenHelpFaq" type="button" class="btn btn-ghost btn-icon" title="막혔을 때 5초 해결 도움말 · 자주 묻는 질문" aria-label="도움말 열기">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
         </button>
 
         <button id="btnLicenseStatus" type="button" class="btn btn-accent btn-sm" title="PRO 라이선스 키 입력 및 업그레이드 안내">
@@ -161,7 +174,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.6-3.8 4.5-5.5 8-5.5s6.4 1.7 8 5.5"/></svg>
           <span>아바타</span>
         </button>
-        <button class="rail-item tab" data-tab="audio" title="BGM·자동 덕킹·AI 성우">
+        <button class="rail-item tab" data-tab="audio" title="BGM · 영상 볼륨 · AI 성우">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
           <span>오디오</span>
         </button>
@@ -206,7 +219,7 @@
               <div class="drop-actions">
                 <label class="btn btn-primary btn-sm file-btn">
                   사진 / 영상 선택하기
-                  <input type="file" id="inputImages" accept="image/*,video/*" multiple hidden />
+                  <input type="file" id="inputImages" accept="image/*,video/*,.heic,.heif,.mov,.m4v" multiple hidden />
                 </label>
                 <label class="btn btn-ghost btn-sm file-btn commerce-only" title="상세페이지의 글·가격·특징을 AI가 읽어 자동으로 대본과 자막을 작성합니다">
                   상세페이지 (AI)
@@ -238,6 +251,14 @@
                 대본·자막만 분석
               </button>
             </div>
+            <div class="field-row" style="margin-top: 7px;">
+              <button id="btnAiGenAllScenes" type="button" class="btn btn-outline btn-sm full-width" title="사진이 없어도 주제·제목·자막을 읽고 나노바나나 AI가 컷 이미지를 자동 생성해 넣습니다 (Gemini API 키 필요)">
+                사진 없을 때: AI 컷 이미지 생성 (나노바나나)
+              </button>
+            </div>
+            <p class="hint" id="aiImageGenHint" style="margin-top:5px;">
+              사진 없이 제목만 써도 나노바나나 AI가 컷별 실사 이미지를 자동 생성합니다.
+            </p>
             <p class="hint pro-only" id="aiModeHint">
               설정에서 Gemini API 키를 입력하면 사진·영상을 자동 분석해 자막까지 한 번에 완성합니다.
             </p>
@@ -333,7 +354,7 @@
               <span class="pill" style="background: rgba(56,189,248,0.14); color:#7dd3fc; border-color:rgba(56,189,248,0.35);">AI Pro 무료</span>
             </div>
             <p class="hint" style="margin-top:0; margin-bottom:8px;">
-              <strong>Nano Banana Pro 시작(A)+끝(B) 프레임</strong> → <strong>Flow 3초(360p 검수 → 720p 업스케일)</strong> 공식과 유명 브랜드 카메라·구도·SFX 레시피를 한 번에 뽑습니다.
+              <strong>Nano Banana 3 / 2.1 시작(A)+끝(B) 프레임</strong> → <strong>Flow 3초(360p 검수 → 720p 업스케일)</strong> 공식과 유명 브랜드 카메라·구도·SFX 레시피를 한 번에 뽑습니다.
             </p>
             <div class="form-grid">
               <div class="field">
@@ -447,44 +468,79 @@
         <section class="tab-content" id="tab-template">
           <div class="card">
             <div class="card-header">
-              <h2>모션 템플릿 선택</h2>
-              <span class="pill">9:16 릴스 최적화</span>
+              <h2>카테고리별 모션 템플릿</h2>
+              <span class="pill" id="templateCatCountPill">13종</span>
+            </div>
+            <div class="template-cat-tabs" id="templateCategoryTabs" role="tablist" aria-label="템플릿 카테고리">
+              <button type="button" class="template-cat-btn active" data-tpl-cat="all" role="tab" aria-selected="true">전체</button>
+              <button type="button" class="template-cat-btn" data-tpl-cat="vlog" role="tab" aria-selected="false">브이로그·여행</button>
+              <button type="button" class="template-cat-btn" data-tpl-cat="food" role="tab" aria-selected="false">맛집·카페</button>
+              <button type="button" class="template-cat-btn" data-tpl-cat="cute" role="tab" aria-selected="false">아기·펫</button>
+              <button type="button" class="template-cat-btn" data-tpl-cat="beauty" role="tab" aria-selected="false">뷰티·일상</button>
+              <button type="button" class="template-cat-btn" data-tpl-cat="info" role="tab" aria-selected="false">정보·롱폼</button>
+              <button type="button" class="template-cat-btn" data-tpl-cat="commerce" role="tab" aria-selected="false">쇼핑·운동</button>
             </div>
             <div class="template-grid" id="templateGrid">
-              <button class="template-card active" data-template="luxury-dark">
-                <div class="tpl-preview tpl-luxury">
-                  <span class="tpl-tag">LUXURY</span>
-                  <strong>DARK STUDIO</strong>
+              <!-- 브이로그 · 여행 -->
+              <button class="template-card" data-template="youtube-vlog" data-categories="vlog,food,info">
+                <div class="tpl-preview tpl-vlog">
+                  <span class="tpl-tag">VLOG</span>
+                  <strong>REC 00:12</strong>
                 </div>
                 <div class="tpl-info">
-                  <h3>다크 럭셔리 (추천)</h3>
-                  <p>어두운 스튜디오·스포트라이트·자막 없는 시네마틱</p>
+                  <h3>📹 감성 브이로그</h3>
+                  <p>여행·일상 필름 프레임 & REC 타임코드</p>
                 </div>
               </button>
 
-              <button class="template-card" data-template="dynamic-sport">
-                <div class="tpl-preview tpl-dynamic">
-                  <span class="tpl-tag">SPORT</span>
-                  <strong>DYNAMIC</strong>
+              <button class="template-card" data-template="cinema-film" data-categories="vlog,beauty">
+                <div class="tpl-preview tpl-cinema">
+                  <span class="tpl-tag">CINEMA</span>
+                  <strong>24FPS LOG</strong>
                 </div>
                 <div class="tpl-info">
-                  <h3>다이나믹 스포츠</h3>
-                  <p>빠른 줌인·대각선 와이프·형광 포인트 자막</p>
+                  <h3>🎞️ 시네마 필름 레터박스</h3>
+                  <p>신혼여행·추억 영화 같은 상하 레터박스</p>
                 </div>
               </button>
 
-              <button class="template-card" data-template="flash-promo">
-                <div class="tpl-preview tpl-promo">
-                  <span class="tpl-tag">SALE</span>
-                  <strong>40% OFF</strong>
+              <!-- 맛집 · 카페 -->
+              <button class="template-card" data-template="food-menu" data-categories="food,vlog">
+                <div class="tpl-preview tpl-food">
+                  <span class="tpl-tag">FOOD · CAFE</span>
+                  <strong>TASTING</strong>
                 </div>
                 <div class="tpl-info">
-                  <h3>플래시 특가 세일</h3>
-                  <p>할인율 배지·정가 취소선·강력한 구매 유도</p>
+                  <h3>☕ 맛집·카페 미식 카드</h3>
+                  <p>따뜻한 미식 기록 배지·디저트·레시피 추천</p>
                 </div>
               </button>
 
-              <button class="template-card" data-template="clean-lookbook">
+              <!-- 아기 · 펫 -->
+              <button class="template-card" data-template="cute-diary" data-categories="cute">
+                <div class="tpl-preview tpl-cute">
+                  <span class="tpl-tag">BABY · DIARY</span>
+                  <strong>MEMORY</strong>
+                </div>
+                <div class="tpl-info">
+                  <h3>🍼 파스텔 육아·성장 일기</h3>
+                  <p>포근한 크림 프레임·아기 성장 기록 맞춤</p>
+                </div>
+              </button>
+
+              <button class="template-card" data-template="pet-bubble" data-categories="cute">
+                <div class="tpl-preview tpl-pet">
+                  <span class="tpl-tag">PET LOG</span>
+                  <strong>PAW MOMENT</strong>
+                </div>
+                <div class="tpl-info">
+                  <h3>🐾 통통 펫 모먼트</h3>
+                  <p>고양이·강아지 귀염뽀짝 배지 & 경쾌한 톤</p>
+                </div>
+              </button>
+
+              <!-- 뷰티 · 일상 -->
+              <button class="template-card" data-template="clean-lookbook" data-categories="beauty,vlog,food">
                 <div class="tpl-preview tpl-lookbook">
                   <span class="tpl-tag">MOOD</span>
                   <strong>LOOKBOOK</strong>
@@ -495,18 +551,7 @@
                 </div>
               </button>
 
-              <button class="template-card" data-template="youtube-vlog">
-                <div class="tpl-preview tpl-vlog">
-                  <span class="tpl-tag">VLOG · PRO</span>
-                  <strong>REC 00:12</strong>
-                </div>
-                <div class="tpl-info">
-                  <h3>📹 감성 브이로그 👑</h3>
-                  <p>카페·여행·일상 필름 프레임 & REC 타임코드</p>
-                </div>
-              </button>
-
-              <button class="template-card" data-template="beauty-editorial">
+              <button class="template-card" data-template="beauty-editorial" data-categories="beauty">
                 <div class="tpl-preview tpl-beauty">
                   <span class="tpl-tag">BEAUTY · PRO</span>
                   <strong>EDITORIAL</strong>
@@ -517,7 +562,19 @@
                 </div>
               </button>
 
-              <button class="template-card" data-template="review-fact">
+              <!-- 정보 · 롱폼 -->
+              <button class="template-card" data-template="longform-docu" data-categories="info,vlog">
+                <div class="tpl-preview tpl-docu">
+                  <span class="tpl-tag">16:9 LONG</span>
+                  <strong>CH.01 LOG</strong>
+                </div>
+                <div class="tpl-info">
+                  <h3>🖥️ 유튜브 롱폼 다큐</h3>
+                  <p>16:9 가로 영상·챕터 배지·깔끔한 방송 톤</p>
+                </div>
+              </button>
+
+              <button class="template-card" data-template="review-fact" data-categories="info,commerce">
                 <div class="tpl-preview tpl-review">
                   <span class="tpl-tag">FACT · PRO</span>
                   <strong>솔직 리뷰</strong>
@@ -528,14 +585,48 @@
                 </div>
               </button>
 
-              <button class="template-card" data-template="edu-pro">
+              <button class="template-card" data-template="edu-pro" data-categories="info">
                 <div class="tpl-preview tpl-edu">
                   <span class="tpl-tag">GUIDE · PRO</span>
                   <strong>TOP 3 정리</strong>
                 </div>
                 <div class="tpl-info">
-                  <h3>🎓 강의·B2B 비즈니스 👑</h3>
-                  <p>강사·부동산·전문가용 신뢰감 핵심 요약 레이아웃</p>
+                  <h3>🎓 강의·정보 핵심 요약 👑</h3>
+                  <p>꿀팁·강의·전문가용 신뢰감 핵심 요약</p>
+                </div>
+              </button>
+
+              <!-- 쇼핑 · 운동 -->
+              <button class="template-card" data-template="flash-promo" data-categories="commerce">
+                <div class="tpl-preview tpl-promo">
+                  <span class="tpl-tag">SALE</span>
+                  <strong>40% OFF</strong>
+                </div>
+                <div class="tpl-info">
+                  <h3>플래시 특가 세일</h3>
+                  <p>할인율 배지·정가 취소선·강력한 구매 유도</p>
+                </div>
+              </button>
+
+              <button class="template-card active" data-template="luxury-dark" data-categories="commerce,beauty">
+                <div class="tpl-preview tpl-luxury">
+                  <span class="tpl-tag">LUXURY</span>
+                  <strong>DARK STUDIO</strong>
+                </div>
+                <div class="tpl-info">
+                  <h3>다크 럭셔리</h3>
+                  <p>어두운 스튜디오·스포트라이트·고급 CF 연출</p>
+                </div>
+              </button>
+
+              <button class="template-card" data-template="dynamic-sport" data-categories="commerce">
+                <div class="tpl-preview tpl-dynamic">
+                  <span class="tpl-tag">SPORT</span>
+                  <strong>DYNAMIC</strong>
+                </div>
+                <div class="tpl-info">
+                  <h3>다이나믹 스포츠</h3>
+                  <p>빠른 줌인·대각선 와이프·형광 포인트 자막</p>
                 </div>
               </button>
             </div>
@@ -594,21 +685,6 @@
 
               <div class="field-row">
                 <div class="field">
-                  <label for="cornerCoverMode">우측 하단 브랜드 로고 / 워터마크 커버</label>
-                  <select id="cornerCoverMode">
-                    <option value="none" selected>없음 (깔끔한 원본 화면 · 브이로그 추천)</option>
-                    <option value="donghwa-pill">미니멀 골드 브랜드 배지</option>
-                    <option value="custom-logo">내 공식 로고 이미지(PNG) 올리기</option>
-                    <option value="product-tag">미니멀 스펙 태그 (광고 스타일)</option>
-                    <option value="dark-corner">다크 코너 페이드 (워터마크 가리기)</option>
-                  </select>
-                </div>
-                <div class="field" id="customLogoUploadWrap" style="display:none;">
-                  <label for="inputBrandLogo">내 브랜드 로고 파일 (PNG/JPG · 자동 저장됨)</label>
-                  <input id="inputBrandLogo" type="file" accept="image/*" />
-                  <span class="hint" id="customLogoStatus">투명 배경 PNG 로고를 올리면 우측 하단에 깔끔하게 배치됩니다.</span>
-                </div>
-                <div class="field">
                   <label for="multiAnglePace">컷 전환 속도 (사진용)</label>
                   <select id="multiAnglePace">
                     <option value="1.5">빠름 (1.5초 · 숏폼 리듬감)</option>
@@ -619,26 +695,53 @@
               </div>
               <div class="field-row compact">
                 <label class="checkbox-label">
-                  <input type="checkbox" id="chkCropWatermark" />
-                  <span>우측 하단 가장자리 자동 크롭 (1.07x)</span>
-                </label>
-                <label class="checkbox-label">
                   <input type="checkbox" id="chkMultiAngle" checked />
                   <span>멀티앵글 자동 전환</span>
-                </label>
-                <label class="checkbox-label">
-                  <input type="checkbox" id="chkEndBrandOnly" />
-                  <span>마지막 화면에 내 채널/브랜드 표시</span>
-                </label>
-                <label class="checkbox-label">
-                  <input type="checkbox" id="chkShowWatermark" />
-                  <span>전 구간 상단 채널 배지 표시</span>
                 </label>
                 <label class="checkbox-label">
                   <input type="checkbox" id="chkShowProgress" />
                   <span>상단 진행 바 표시</span>
                 </label>
               </div>
+
+              <!-- Optional Logo & Watermark controls (Collapsed & OFF by default for clean personal vlogs) -->
+              <details class="pro-fold-box" id="foldLogoWatermark">
+                <summary class="pro-fold-summary">
+                  <span>로고 · 채널 배지 표시 (선택 · 기본 꺼짐)</span>
+                  <span class="pro-fold-badge">선택</span>
+                </summary>
+                <div class="pro-fold-body form-grid">
+                  <div class="field">
+                    <label for="cornerCoverMode">우측 하단 로고 / 워터마크 커버</label>
+                    <select id="cornerCoverMode">
+                      <option value="none" selected>없음 (깔끔한 원본 화면 · 기본)</option>
+                      <option value="donghwa-pill">미니멀 골드 브랜드 배지</option>
+                      <option value="custom-logo">내 로고 이미지(PNG) 올리기</option>
+                      <option value="product-tag">미니멀 타이틀 태그</option>
+                      <option value="dark-corner">다크 코너 페이드 (원본 워터마크 가리기)</option>
+                    </select>
+                  </div>
+                  <div class="field" id="customLogoUploadWrap" style="display:none;">
+                    <label for="inputBrandLogo">내 로고 파일 (PNG/JPG · 자동 저장됨)</label>
+                    <input id="inputBrandLogo" type="file" accept="image/*" />
+                    <span class="hint" id="customLogoStatus">투명 배경 PNG 로고를 올리면 우측 하단에 깔끔하게 배치됩니다.</span>
+                  </div>
+                  <div class="field-row compact">
+                    <label class="checkbox-label">
+                      <input type="checkbox" id="chkCropWatermark" />
+                      <span>우측 하단 가장자리 자동 크롭 (1.07x)</span>
+                    </label>
+                    <label class="checkbox-label">
+                      <input type="checkbox" id="chkEndBrandOnly" />
+                      <span>마지막 화면에 내 채널/브랜드 표시</span>
+                    </label>
+                    <label class="checkbox-label">
+                      <input type="checkbox" id="chkShowWatermark" />
+                      <span>전 구간 상단 채널 배지 표시</span>
+                    </label>
+                  </div>
+                </div>
+              </details>
               <div class="field" style="margin-top:6px;">
                 <label>🏆 유명 브랜드 연출 1클릭 프리셋 (자막·BGM·전환 자동 세팅)</label>
                 <div class="drop-actions" style="justify-content:flex-start;">
@@ -661,7 +764,7 @@
             </p>
             <div id="brandKitList" class="brand-kit-list"></div>
             <div class="brand-kit-save-row">
-              <input id="brandKitName" type="text" placeholder="키트 이름 (예: 동화 바닥재 특가)" />
+              <input id="brandKitName" type="text" placeholder="키트 이름 (예: 신혼 브이로그 톤)" />
               <button id="btnSaveBrandKit" type="button" class="btn btn-secondary btn-sm" style="white-space:nowrap;">💾 키트 저장</button>
             </div>
           </div>
@@ -826,7 +929,7 @@
             </div>
 
             <div class="drawer-subhead" style="margin-top:12px;">
-              <span>모션 스티커 12종</span>
+              <span>모션 스티커 20종</span>
               <span class="hint" style="margin:0;">클릭하여 배치</span>
             </div>
             <div id="motionStickerGrid" class="sticker-grid"></div>
@@ -895,6 +998,23 @@
                 </label>
               </div>
               <div id="avatarUploadStatus" class="hint" style="margin:0;">기본 아바타 프리셋 사용 중 (내 얼굴 사진으로 언제든 교체 가능)</div>
+
+              <!-- 1-Click Nano Banana AI Avatar Generator -->
+              <div class="ai-avatar-gen-box">
+                <label for="avatarAiStyle">AI 아바타 원클릭 생성 (나노바나나)</label>
+                <div class="field-row" style="margin-top:4px;">
+                  <select id="avatarAiStyle">
+                    <option value="3d-creator" selected>3D 크리에이터 캐릭터</option>
+                    <option value="real-host">친근한 스튜디오 호스트</option>
+                    <option value="cute-mascot">귀여운 동물 마스코트</option>
+                    <option value="luxury-brand">미니멀 브랜드 모델</option>
+                  </select>
+                  <button id="btnAiGenAvatar" type="button" class="btn btn-accent btn-sm" style="white-space:nowrap;" title="나노바나나 AI로 원형 말하는 아바타 이미지 즉시 생성">
+                    AI 생성
+                  </button>
+                </div>
+                <input id="avatarAiPrompt" type="text" style="margin-top:5px;" placeholder="선택 입력: 예) 안경 쓴 따뜻한 미소, 노란 후드티" />
+              </div>
 
               <div class="field-row">
                 <div class="field">
@@ -1033,7 +1153,7 @@
             <div class="form-grid">
               <label class="checkbox-label">
                 <input type="checkbox" id="chkCardNewsChrome" checked />
-                <span>슬라이드 번호(1/11) + SWIPE 안내 배지 자동 표시</span>
+                <span>슬라이드 번호(1/N) + SWIPE 안내 배지 자동 표시</span>
               </label>
               <div class="field-row">
                 <button id="btnExportCardSingle" type="button" class="btn btn-ghost btn-sm full-width">
@@ -1071,7 +1191,7 @@
             <button id="btnToggleLeftPanel" type="button" class="btn btn-ghost btn-xs btn-panel-toggle" title="왼쪽 패널 접기/펼치기 (넓은 작업 화면)" aria-label="왼쪽 패널 접기 또는 펼치기">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
             </button>
-            <span id="aspectBadge" class="badge-live">9:16 REELS</span>
+            <span id="aspectBadge" class="badge-live hidden">9:16 REELS</span>
             <select id="aspectRatio" class="aspect-select" aria-label="화면 비율 선택" title="플랫폼별 화면 비율 즉시 전환 (숏폼 9:16 · 롱폼 16:9 등)">
               <option value="9:16" selected>9:16 릴스·쇼츠</option>
               <option value="16:9">16:9 유튜브·롱폼</option>
@@ -1194,12 +1314,21 @@
           </div>
 
           <div class="timeline-head-hint">
-            <div style="display:flex;align-items:center;gap:6px;">
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
               <button id="btnSplitSceneBottom" type="button" class="btn btn-secondary btn-xs btn-split-bottom" title="현재 재생 막대(플레이헤드) 위치에서 영상을 둘로 자릅니다 (단축키 S)">
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>
                 컷 분할 (S)
               </button>
-              <span class="timeline-hint-text">양끝=트림 · 본체=순서 · 눈금=이동</span>
+              <button id="btnMoveSceneLeftBottom" type="button" class="btn btn-outline btn-xs" title="선택한 컷 순서 앞으로 이동 (모바일·터치 겸용)">◀ 순서</button>
+              <button id="btnMoveSceneRightBottom" type="button" class="btn btn-outline btn-xs" title="선택한 컷 순서 뒤로 이동 (모바일·터치 겸용)">순서 ▶</button>
+              <select id="quickTempoSelect" class="aspect-select" style="height:24px;font-size:11px;padding:0 6px;" aria-label="전체 사진 컷 속도 통일" title="모든 사진 컷의 넘어가는 속도를 한 번에 맞춥니다">
+                <option value="" selected>컷 속도 일괄…</option>
+                <option value="3.8">느리게 (3.8초 · 여유/시니어)</option>
+                <option value="2.5">보통 (2.5초 · 표준)</option>
+                <option value="1.5">빠르게 (1.5초 · 쇼츠/릴스)</option>
+                <option value="0.9">초고속 (0.9초 · 10대 칼박)</option>
+              </select>
+              <span class="timeline-hint-text">양끝=트림 · 눈금=이동</span>
             </div>
             <div class="timeline-zoom-controls">
               <button id="btnAutoJumpCut" type="button" class="btn btn-accent btn-xs pro-only" title="말 없는 구간·앞뒤 지루한 공백을 자동으로 감지해 깔끔하게 컷편집">무음 자동컷</button>
@@ -1250,16 +1379,41 @@
           </div>
 
           <div id="sceneEditorForm" class="form-grid hidden">
-            <!-- Priority 1: Unified Subtitle Hub (Text + Font + Size + Color + Position + Style + Motion ALL in ONE place!) -->
+            <!-- Priority 1: Dedicated Subtitle Add / Remove Bar + Unified Subtitle Hub -->
+            <div class="subtitle-action-bar">
+              <button id="btnAddSubtitle" type="button" class="btn btn-primary btn-xs" title="현재 컷에 자막을 켜고 바로 입력합니다">＋ 자막 넣기</button>
+              <button id="btnRemoveSubtitle" type="button" class="btn btn-ghost btn-xs" title="현재 컷의 자막만 화면에서 뺍니다 (다시 넣기 가능)">− 이 컷 자막 빼기</button>
+              <label class="checkbox-label" style="font-size:11px;gap:4px;margin-left:auto;" title="영상 전체 컷의 자막을 한 번에 켜거나 끕니다">
+                <input type="checkbox" id="chkShowSubtitles" checked />
+                <span>전체 자막</span>
+              </label>
+            </div>
+            <div id="sceneSubtitleHiddenHint" class="subtitle-hidden-notice hidden">
+              이 컷의 자막이 빠져 있습니다. <strong>[＋ 자막 넣기]</strong>를 누르면 바로 다시 표시됩니다.
+            </div>
+
             <div class="field">
-              <div class="field-label-row">
-                <label for="sceneHeadline">메인 자막 (줄바꿈 가능 · [대괄호] 강조)</label>
-                <label class="checkbox-label" style="font-size:11px;gap:4px;">
-                  <input type="checkbox" id="chkShowSubtitles" checked />
-                  <span>자막 표시</span>
-                </label>
+              <div class="field-label-row" style="gap:4px;flex-wrap:wrap;">
+                <label for="sceneHeadline">메인 자막</label>
+                <div style="display:flex;align-items:center;gap:4px;margin-left:auto;">
+                  <button id="btnHighlightSelection" type="button" class="micro-toggle accent-micro" title="자막에서 단어를 드래그한 뒤 누르면 강조 색상이 입혀집니다 ([대괄호] 자동 적용)">강조 색칠</button>
+                  <button id="btnOpenBulkSubModal" type="button" class="micro-toggle" title="모든 컷의 자막을 한 화면에서 메모장처럼 한 번에 수정합니다">전체 자막</button>
+                  <button id="btnClearSubtitleText" type="button" class="micro-toggle" title="이 컷의 자막 글자를 모두 지웁니다">비우기</button>
+                </div>
               </div>
               <textarea id="sceneHeadline" rows="2" placeholder="예: 꿈만 같았던 [발리 신혼여행]"></textarea>
+              <div class="quick-emoji-bar" id="quickEmojiBar" aria-label="자주 쓰는 이모티콘 1클릭 삽입">
+                <button type="button" class="emoji-chip" data-emoji="✨">✨</button>
+                <button type="button" class="emoji-chip" data-emoji="🔥">🔥</button>
+                <button type="button" class="emoji-chip" data-emoji="❤️">❤️</button>
+                <button type="button" class="emoji-chip" data-emoji="👍">👍</button>
+                <button type="button" class="emoji-chip" data-emoji="🎉">🎉</button>
+                <button type="button" class="emoji-chip" data-emoji="💡">💡</button>
+                <button type="button" class="emoji-chip" data-emoji="📌">📌</button>
+                <button type="button" class="emoji-chip" data-emoji="😍">😍</button>
+                <button type="button" class="emoji-chip" data-emoji="👏">👏</button>
+                <button type="button" class="emoji-chip" data-emoji="💯">💯</button>
+              </div>
             </div>
 
             <div class="field-row">
@@ -1396,13 +1550,18 @@
               </div>
             </details>
 
-            <!-- Always-visible Video Volume Control for Video Clips (even in Easy Mode!) -->
+            <!-- Always-visible Video Volume & Quick Trim Control for Video Clips (even in Easy Mode!) -->
             <div id="easySceneVideoVolBox" class="easy-video-vol-box hidden">
               <div class="field-label-row" style="margin-bottom:4px;">
                 <label for="easySceneClipVolume">이 영상 소리 크기: <span id="easySceneClipVolumeVal">100%</span></label>
                 <button id="btnEasyMuteScene" type="button" class="micro-toggle" title="이 영상 소리 0% 음소거">음소거</button>
               </div>
               <input id="easySceneClipVolume" type="range" min="0" max="150" step="2" value="100" />
+              <div class="easy-quick-trim-row">
+                <span class="hint" style="margin:0;">현재 재생 위치로 앞뒤 자르기:</span>
+                <button id="btnSetClipInHere" type="button" class="btn btn-outline btn-xs" title="지금 보이는 장면부터 시작하도록 앞부분을 잘라냅니다">[여기서 시작</button>
+                <button id="btnSetClipOutHere" type="button" class="btn btn-outline btn-xs" title="지금 보이는 장면에서 끝나도록 뒷부분을 잘라냅니다">여기서 끝]</button>
+              </div>
             </div>
 
             <!-- Package C: Multi-Cue Timed Subtitles inside 1 Scene -->
@@ -1594,7 +1753,10 @@
                   </div>
                 </div>
                 <div class="field">
-                  <label for="sceneImageSelect">사용할 이미지 / 영상 클립</label>
+                  <div class="field-label-row">
+                    <label for="sceneImageSelect">사용할 이미지 / 영상 클립</label>
+                    <button id="btnAiGenCurrentScene" type="button" class="btn btn-outline btn-xs" title="현재 선택된 컷의 자막에 맞춰 나노바나나 AI로 새 이미지 생성">AI 이미지 생성</button>
+                  </div>
                   <select id="sceneImageSelect"></select>
                 </div>
               </div>
@@ -1622,6 +1784,7 @@
                   </div>
                 </div>
                 <div class="pro-fold-actions">
+                  <button id="btnRotateScene90" type="button" class="btn btn-outline btn-xs" title="옆으로 누운 사진이나 영상을 90°씩 똑바로 세웁니다">↻ 90° 회전</button>
                   <button id="btnFlipSceneH" type="button" class="btn btn-ghost btn-xs">↔ 좌우 반전</button>
                   <button id="btnResetSceneTransform" type="button" class="btn btn-ghost btn-xs">↺ 화면 초기화</button>
                   <button id="btnResetSceneSubtitlePos" type="button" class="btn btn-ghost btn-xs" title="캔버스에서 드래그한 이 컷의 자막 위치를 기본값으로 되돌림">↺ 자막 위치</button>
@@ -1998,6 +2161,113 @@
       </div>
       <div class="modal-footer">
         <button id="btnCloseShortcutsFooter" type="button" class="btn btn-primary btn-sm">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Export Completion Guide Modal (Eliminates "Where did my saved file go?" & WebM/KakaoTalk confusion!) -->
+  <div id="exportDoneModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="exportDoneTitle">
+    <div class="modal-backdrop" data-close-modal="exportDoneModal"></div>
+    <div class="modal-card" style="max-width:500px;">
+      <div class="modal-header">
+        <h2 id="exportDoneTitle">🎉 영상 저장이 완료되었습니다!</h2>
+        <button id="btnCloseExportDone" type="button" class="btn btn-ghost btn-sm" aria-label="저장 완료 창 닫기">✕</button>
+      </div>
+      <div class="form-grid" style="gap:12px;">
+        <div class="export-done-summary" id="exportDoneFileInfo"></div>
+        <div class="faq-item-box">
+          <strong>📂 저장된 영상 파일은 어디에 있나요?</strong>
+          <p>컴퓨터의 <strong>[다운로드 (Downloads)]</strong> 폴더에 자동 저장되었습니다.<br/>또는 브라우저 오른쪽 맨 위 <strong>다운로드 아이콘(↓)</strong>을 누르면 방금 만든 영상을 바로 열 수 있어요.</p>
+        </div>
+        <div id="exportDoneFormatTip" class="faq-item-box hidden"></div>
+        <div class="field-row">
+          <button id="btnRedownloadLastExport" type="button" class="btn btn-outline full-width">파일 다시 다운로드</button>
+          <button id="btnCopyCaptionFromDone" type="button" class="btn btn-accent full-width">인스타·쇼츠 본문+태그 복사</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btnCloseExportDoneFooter" type="button" class="btn btn-primary btn-sm">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bulk All-Scenes Subtitle Editor Modal (Edit 10+ cuts on 1 screen like a notepad!) -->
+  <div id="bulkSubtitleModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="bulkSubTitle">
+    <div class="modal-backdrop" data-close-modal="bulkSubtitleModal"></div>
+    <div class="modal-card" style="max-width:600px;">
+      <div class="modal-header">
+        <h2 id="bulkSubTitle">전체 컷 자막 한눈에 수정</h2>
+        <button id="btnCloseBulkSubModal" type="button" class="btn btn-ghost btn-sm" aria-label="전체 자막 수정 닫기">✕</button>
+      </div>
+      <p class="hint" style="margin-top:0;">컷을 일일이 클릭할 필요 없이 아래에서 모든 자막을 한 번에 고치고 <strong>[한 번에 반영]</strong>을 누르세요. 강조할 단어는 <code>[단어]</code>처럼 대괄호로 감싸면 강조 색상이 적용됩니다.</p>
+      <div id="bulkSubtitleList" class="bulk-sub-list"></div>
+      <div class="modal-footer" style="justify-content:space-between;">
+        <button id="btnCancelBulkSub" type="button" class="btn btn-ghost btn-sm">취소</button>
+        <button id="btnApplyBulkSubtitles" type="button" class="btn btn-primary btn-sm">모든 컷 자막 한 번에 반영</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Multi-Slot Local Project Vault Modal (Up to 5 projects in browser) -->
+  <div id="projectVaultModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="vaultModalTitle">
+    <div class="modal-backdrop" data-close-modal="projectVaultModal"></div>
+    <div class="modal-card" style="max-width:520px;">
+      <div class="modal-header">
+        <h2 id="vaultModalTitle">내 작업 보관함 (최근 5개)</h2>
+        <button id="btnCloseVaultModal" type="button" class="btn btn-ghost btn-sm" aria-label="보관함 닫기">✕</button>
+      </div>
+      <p class="hint" style="margin-top:0;">현재 편집 중인 구성을 브라우저 보관함에 저장해 두고 여러 영상을 오가며 작업할 수 있습니다.</p>
+      <div class="field-row">
+        <input id="vaultSlotNameInput" type="text" placeholder="보관할 작업 이름 (예: 제주도 가족여행 1편)" />
+        <button id="btnSaveToVault" type="button" class="btn btn-primary btn-sm" style="white-space:nowrap;">현재 작업 보관</button>
+      </div>
+      <div id="projectVaultList" class="bulk-sub-list" style="margin-top:10px;"></div>
+      <div class="modal-footer">
+        <button id="btnCloseVaultFooter" type="button" class="btn btn-ghost btn-sm">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5-Second Self-Service Help & FAQ Modal (Cuts 80% of Customer Support!) -->
+  <div id="helpFaqModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="helpFaqTitle">
+    <div class="modal-backdrop" data-close-modal="helpFaqModal"></div>
+    <div class="modal-card" style="max-width:600px;">
+      <div class="modal-header">
+        <h2 id="helpFaqTitle">막혔을 때 5초 해결 도움말</h2>
+        <button id="btnCloseHelpFaq" type="button" class="btn btn-ghost btn-sm" aria-label="도움말 닫기">✕</button>
+      </div>
+      <div class="bulk-sub-list" style="max-height:62vh;">
+        <div class="faq-item-box">
+          <strong>1. 아이폰 사진(.HEIC)이 안 올라가요!</strong>
+          <p>윈도우 컴퓨터 브라우저는 아이폰 전용 <code>.HEIC</code> 원본을 바로 읽지 못하는 경우가 있습니다. 아이폰 <strong>[설정 → 카메라 → 포맷 → 높은 호환성(JPG)]</strong>으로 바꾸거나, 카톡 [나에게 보내기]로 받은 JPG 사진을 올리면 100% 바로 올라갑니다.</p>
+        </div>
+        <div class="faq-item-box">
+          <strong>2. 저장한 영상 파일은 어디에 있나요?</strong>
+          <p>내 컴퓨터의 <strong>[다운로드 (Downloads)]</strong> 폴더에 자동 저장됩니다. 크롬/엣지 브라우저 오른쪽 맨 위의 <strong>↓ 아이콘</strong>을 누르셔도 바로 열립니다.</p>
+        </div>
+        <div class="faq-item-box">
+          <strong>3. 자막의 특정 단어만 색깔을 바꾸고 싶어요!</strong>
+          <p>우측 자막 입력창에서 원하는 단어를 마우스로 드래그한 뒤 위의 <strong>[강조 색칠]</strong> 버튼을 누르시면 자동으로 강조 색상이 입혀집니다.</p>
+        </div>
+        <div class="faq-item-box">
+          <strong>4. 폰으로 찍은 영상이 옆으로 누워서 나와요!</strong>
+          <p>우측 패널의 <strong>[화면 확대·위치 · 좌우반전]</strong>을 펼친 뒤 <strong>[↻ 90° 회전]</strong> 버튼을 누르면 똑바로 섭니다.</p>
+        </div>
+        <div class="faq-item-box">
+          <strong>5. 글씨가 너무 작아서 눈이 아파요!</strong>
+          <p>화면 맨 위 오른쪽의 <strong>[가+]</strong> 버튼을 누르시면 어르신·시니어용 <strong>큰 글씨 모드</strong>로 즉시 확대됩니다.</p>
+        </div>
+        <div class="faq-item-box">
+          <strong>6. 내 컴퓨터/휴대폰에 있는 MP3 노래를 넣고 싶어요!</strong>
+          <p>왼쪽 <strong>[오디오]</strong> 메뉴 → 배경음악에서 <strong>[내 음악 파일(MP3/WAV) 직접 업로드]</strong>를 선택해 원하는 곡을 올리실 수 있습니다.</p>
+        </div>
+        <div class="faq-item-box">
+          <strong>7. 사진 없이 AI로 이미지를 자동 생성하려면?</strong>
+          <p>Google AI Studio(<code>aistudio.google.com</code>)에서 발급받은 API 키를 우측 상단 <strong>⚙️ 설정</strong>에 한 번만 붙여넣으시면 <strong>나노바나나 AI</strong>가 컷 이미지와 아바타를 원클릭으로 만들어 줍니다.</p>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btnCloseHelpFaqFooter" type="button" class="btn btn-primary btn-sm">확인했어요</button>
       </div>
     </div>
   </div>

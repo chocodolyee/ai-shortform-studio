@@ -4,8 +4,19 @@ const LICENSE_STORAGE_KEY = 'ai_shortform_studio_pro_license_v1';
 const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const SIG_SALT = 'AISP_2026_ATELIER_PRO_V1_9F4C';
 
-export const FREE_TEMPLATES = new Set(['youtube-vlog', 'clean-lookbook', 'luxury-dark', 'dynamic-sport', 'flash-promo']);
-export const FREE_THUMB_THEMES = new Set(['youtube-impact', 'commerce-sale']);
+export const FREE_TEMPLATES = new Set([
+  'youtube-vlog',
+  'cinema-film',
+  'clean-lookbook',
+  'food-menu',
+  'cute-diary',
+  'pet-bubble',
+  'longform-docu',
+  'luxury-dark',
+  'dynamic-sport',
+  'flash-promo',
+]);
+export const FREE_THUMB_THEMES = new Set(['youtube-impact', 'commerce-sale', 'vlog-lookbook']);
 
 function computeChecksum4(payload) {
   let h1 = 0x811c9dc5;

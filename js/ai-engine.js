@@ -653,3 +653,200 @@ export async function generateAiThumbnailCopies({ product, scenes, themeLabel, g
   }
   throw new Error(`AI 썸네일 카피 생성 실패 (${errors[errors.length - 1] || '오류'})`);
 }
+
+/**
+ * Builds a clean photography-grade Nano Banana prompt for a single video scene
+ * (strictly no text/watermarks baked into the image because our studio renders crisp Korean subtitles on top).
+ */
+export function buildSceneImagePrompt({ topicName = '', title = '', scene = {}, index = 0, total = 4, aspectRatio = '9:16' }) {
+  const cleanText = (s) => String(s || '').replace(/\[|\]/g, '').replace(/\s+/g, ' ').trim();
+  const headline = cleanText(scene.headline);
+  const subtext = cleanText(scene.subtext);
+  const narration = cleanText(scene.narration);
+  const roleMap = {
+    hook: 'eye-catching opening establishing hero shot with dramatic natural lighting',
+    feature: 'vivid mid-shot showcasing the main subject and atmosphere clearly',
+    detail: 'rich macro / close-up detail shot with shallow depth of field and tactile texture',
+    offer: 'clean lifestyle composition highlighting value and mood',
+    cta: 'warm memorable closing shot with clean breathing room in the lower third',
+  };
+  const roleDesc = roleMap[scene.role] || roleMap.feature;
+  const ratioDesc =
+    aspectRatio === '16:9'
+      ? 'horizontal 16:9 widescreen cinematic framing'
+      : aspectRatio === '1:1'
+      ? 'balanced 1:1 square editorial framing'
+      : aspectRatio === '4:5'
+      ? 'vertical 4:5 Instagram portrait framing'
+      : 'vertical 9:16 mobile short-form cinematic framing';
+
+  return [
+    `Create a photorealistic, high-aesthetic editorial photograph for scene ${index + 1} of ${total} in a Korean short-form video.`,
+    `Topic / Genre: ${topicName || 'Lifestyle vlog'}.`,
+    `Project Title: ${title || 'Shortform Story'}.`,
+    `Scene Moment / Context: ${[headline, subtext, narration].filter(Boolean).join(' — ') || 'Warm cinematic lifestyle moment'}.`,
+    `Shot Composition: ${roleDesc}, ${ratioDesc}.`,
+    `Visual Quality: Natural realistic lighting, crisp filmic color grading, clean composition with clear focal subject, subtle bokeh.`,
+    `STRICT RULES: Do NOT draw any text, letters, Korean/English typography, logos, UI buttons, watermarks, or split collage borders anywhere in the image. Pure clean photograph only.`,
+  ].join('\n');
+}
+
+/**
+ * Builds a circular-avatar-friendly 1:1 Nano Banana portrait prompt (for PNGTuber / Talking Avatar PIP).
+ */
+export function buildAvatarImagePrompt({ styleKey = '3d-creator', customPrompt = '' }) {
+  const styleMap = {
+    '3d-creator': 'Stylized Pixar-inspired charming 3D Korean creator character portrait, expressive warm smile, soft rim lighting, clean minimalist studio gradient backdrop',
+    'real-host': 'Photorealistic friendly Korean studio host portrait in their late 20s, smart casual minimalist attire, warm confident smile, soft key light, clean uncluttered dark charcoal backdrop',
+    'cute-mascot': 'Adorable stylized 3D mascot animal character (fluffy Shiba Inu or cute cat wearing tiny creator headphones), cheerful expression, studio rim lighting, clean soft pastel backdrop',
+    'luxury-brand': 'High-fashion minimalist Korean editorial model portrait, refined modern monochrome styling, sculpted warm champagne studio lighting, deep matte obsidian backdrop',
+  };
+  const base = styleMap[styleKey] || styleMap['3d-creator'];
+  const extra = String(customPrompt || '').trim();
+  return [
+    `${base}.`,
+    extra ? `Additional user request: ${extra}.` : '',
+    `Composition: Centered chest-up head-and-shoulders portrait perfectly framed for a circular profile avatar (1:1 square), clear face in the center with breathing room around head.`,
+    `STRICT RULES: No text, no watermark, no frame borders, clean single subject only.`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+/**
+ * Generates an image using Google Gemini Nano Banana (gemini-nano-banana-2.1 primary,
+ * with automatic fallback to gemini-3.1-flash-image / gemini-2.5-flash-image).
+ * Works both on localhost (via /api/gemini proxy) and static HTTPS sites (direct browser CORS).
+ */
+export async function generateNanoBananaImage({ apiKey, prompt, aspectRatio = '9:16', referenceDataUrl = null }) {
+  const key = String(apiKey || '').trim();
+  if (!key) {
+    throw new Error('설정(⚙️)에서 Gemini API 키를 입력하면 나노바나나 AI로 이미지를 바로 생성할 수 있습니다.');
+  }
+
+  const validRatio = ['9:16', '16:9', '4:5', '1:1', '3:4', '4:3'].includes(aspectRatio) ? aspectRatio : '9:16';
+  const refMatch =
+    referenceDataUrl && String(referenceDataUrl).startsWith('data:image/')
+      ? String(referenceDataUrl).match(/^data:(image\/[\w+.-]+);base64,(.+)$/)
+      : null;
+
+  const isLocalHost =
+    typeof window !== 'undefined' &&
+    /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname);
+
+  const errors = [];
+
+  // Helper to extract base64 image from Interactions response
+  const extractFromInteractions = (data) => {
+    if (data?.output_image?.data) {
+      return {
+        mimeType: data.output_image.mime_type || 'image/png',
+        data: data.output_image.data,
+      };
+    }
+    const arrays = [data?.outputs, ...(data?.steps || []).map((s) => s?.content)].filter(Array.isArray);
+    for (const arr of arrays) {
+      for (const item of arr) {
+        if (item?.type === 'image' && item?.data) {
+          return { mimeType: item.mime_type || 'image/png', data: item.data };
+        }
+      }
+    }
+    return null;
+  };
+
+  // Attempt 1 (Localhost proxy): Official Modern Interactions API with gemini-nano-banana-2.1
+  if (isLocalHost) {
+    try {
+      const inputParts = [{ type: 'text', text: prompt }];
+      if (refMatch) {
+        inputParts.push({ type: 'image', mime_type: refMatch[1], data: refMatch[2] });
+      }
+      const res = await fetch('/api/gemini', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          endpoint: 'https://generativelanguage.googleapis.com/v1beta/interactions',
+          apiKey: key,
+          payload: {
+            model: 'gemini-nano-banana-2.1',
+            input: inputParts,
+            response_format: {
+              type: 'image',
+              mime_type: 'image/jpeg',
+              aspect_ratio: validRatio,
+            },
+          },
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const found = extractFromInteractions(data);
+        if (found) {
+          return {
+            dataUrl: `data:${found.mimeType};base64,${found.data}`,
+            mimeType: found.mimeType,
+            modelUsed: 'gemini-nano-banana-2.1',
+          };
+        }
+      } else {
+        errors.push(`interactions(HTTP ${res.status})`);
+      }
+    } catch (e) {
+      errors.push(`interactions(${e.message})`);
+    }
+  }
+
+  // Attempt 2 (Universal: localhost & GitHub Pages HTTPS): generateContent with IMAGE modality across Nano Banana models
+  const models = ['gemini-nano-banana-2.1', 'gemini-3.1-flash-image', 'gemini-2.5-flash-image'];
+  for (const model of models) {
+    try {
+      const parts = [{ text: prompt }];
+      if (refMatch) {
+        parts.push({ inlineData: { mimeType: refMatch[1], data: refMatch[2] } });
+      }
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts }],
+          generationConfig: {
+            responseModalities: ['IMAGE', 'TEXT'],
+            imageConfig: { aspectRatio: validRatio },
+          },
+        }),
+      });
+      if (!res.ok) {
+        if (res.status === 429) {
+          throw new Error('요청이 잠시 몰렸습니다(429). 10초 뒤 다시 눌러주세요.');
+        }
+        if (res.status === 401 || res.status === 403) {
+          errors.push(`${model}(권한/결제 확인 필요 ${res.status})`);
+          continue;
+        }
+        errors.push(`${model}(HTTP ${res.status})`);
+        continue;
+      }
+      const data = await res.json();
+      const candParts = data?.candidates?.[0]?.content?.parts || [];
+      for (const p of candParts) {
+        const inline = p.inlineData || p.inline_data;
+        if (inline?.data) {
+          const mime = inline.mimeType || inline.mime_type || 'image/png';
+          return {
+            dataUrl: `data:${mime};base64,${inline.data}`,
+            mimeType: mime,
+            modelUsed: model,
+          };
+        }
+      }
+      errors.push(`${model}(이미지 미반환)`);
+    } catch (e) {
+      if (String(e.message || '').includes('429')) throw e;
+      errors.push(`${model}(${e.message})`);
+    }
+  }
+
+  throw new Error(`나노바나나 AI 이미지 생성 실패 — 설정(⚙️)의 Gemini API 키와 결제(유료 티어)를 확인해 주세요. (${errors.slice(-2).join(' / ')})`);
+}

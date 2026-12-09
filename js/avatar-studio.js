@@ -1,5 +1,5 @@
 // Situation-based Avatar Matcher & 10-Angle Viral 3D Camera Flow Directing Kit
-// Built around Nano Banana Pro (Start A + End B) -> Flow Omni 1.2 Flash (360p 3s A->B) -> 720p Upscale
+// Built around Nano Banana 3 / 2.1 (Start A + End B) -> Flow Omni 1.2 Flash (360p 3s A->B) -> 720p Upscale
 
 export const AVATAR_PRESETS = {
   female_pilates: {
@@ -254,7 +254,7 @@ export function buildNanoBananaAndFlowKit({ product, avatarKey, styleKey, recipe
     const modelLine = hasAvatar ? `Model: ${avatar.persona}.` : 'No human model (product hero only).';
 
     nanoPrompts.push({
-      title: `컷 ${cutNum} · ${ang.icon} ${ang.name} [시작 프레임 A] (Nano Banana Pro · 9:16 · x1)`,
+      title: `컷 ${cutNum} · ${ang.icon} ${ang.name} [시작 프레임 A] (Nano Banana 3 / 2.1 · 9:16 · x1)`,
       prompt: `Vertical 9:16 photorealistic 8K luxury commercial photograph. Camera setup: ${ang.cameraSpec}. Composition: ${ang.startShot} ${modelLine} Environment: ${avatar.setting}. Lighting: ${moodDesc}. ${fidelityGuard}`,
     });
     nanoPrompts.push({
@@ -341,7 +341,7 @@ export function buildMultiAiBriefs({ product, goalKey = 'viral-reels' }) {
       {
         ai: '🔵 Gemini / Google Flow (AI Pro) — 실물 고정 3D 앵글 A/B 영상',
         prompt: [
-          `[제작 공식] Nano Banana Pro (9:16 · x1) 시작(A)+끝(B) 키프레임 검수 → Omni 1.2 Flash (360p · 3초 · 프레임 A→B) 검수 → 720p 업스케일`,
+          `[제작 공식] Nano Banana 3 / 2.1 (9:16 · x1) 시작(A)+끝(B) 키프레임 검수 → Omni 1.2 Flash (360p · 3초 · 프레임 A→B) 검수 → 720p 업스케일`,
           `[제품] ${prodName}`,
           `[필수 3D 카메라 앵글 조합] FPV 플라이스루 / 크래시 줌 / 180° 패스트 오빗 / 90° 탑다운 / 1인칭 POV / 리버스 풀백 중 4~6개 교차 배치`,
           `[절대 금지] 제품 본체에 없는 모델명 글자 생성 금지, 없는 케이블/줄 생성 금지, 샘플 색상(우드 등) 금지, 컷 전환 금지, BGM/소음 생성 금지`,

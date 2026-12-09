@@ -692,8 +692,11 @@ function drawImageWithMotion(ctx, imgObjOrAssets, sceneOrAssetId, progress, loca
     }
   }
 
-  const iw = mw;
-  const ih = mh;
+  const rotDeg = ((Number(sceneObj?.rotation) || 0) % 360 + 360) % 360;
+  const isQuarterTurn = rotDeg === 90 || rotDeg === 270;
+  const rotRad = (rotDeg * Math.PI) / 180;
+  const iw = isQuarterTurn ? mh : mw;
+  const ih = isQuarterTurn ? mw : mh;
   const imgRatio = iw / ih;
   const canvasRatio = W / H;
 
@@ -729,12 +732,14 @@ function drawImageWithMotion(ctx, imgObjOrAssets, sceneOrAssetId, progress, loca
     ctx.clip();
 
     ctx.translate(fx + frameW / 2 + offsetX * 0.5 + userPanX, fy + frameH / 2 + offsetY * 0.5 + userPanY);
-    if (tiltDeg !== 0) ctx.rotate((tiltDeg * Math.PI) / 180);
+    if (tiltDeg !== 0 || rotDeg !== 0) ctx.rotate((tiltDeg * Math.PI) / 180 + rotRad);
     ctx.scale(scale * userScale * flipSign, scale * userScale);
     if (combinedFilter) {
       ctx.filter = combinedFilter;
     }
-    ctx.drawImage(mediaEl, -frameW / 2, -frameH / 2, frameW, frameH);
+    const drawW = isQuarterTurn ? frameH : frameW;
+    const drawH = isQuarterTurn ? frameW : frameH;
+    ctx.drawImage(mediaEl, -drawW / 2, -drawH / 2, drawW, drawH);
     ctx.restore();
   } else if (design.blurBg && isVideo && imgRatio < canvasRatio * 0.75) {
     // 9:16 portrait video displayed inside a wide 16:9 or 1:1 canvas -> crisp centered subject + subtle dark studio side-fill!
@@ -747,10 +752,11 @@ function drawImageWithMotion(ctx, imgObjOrAssets, sceneOrAssetId, progress, loca
     ctx.restore();
 
     const fitScale = Math.min(W / iw, H / ih) * (design.cropWatermark !== false ? 1.04 : 1.0) * userScale;
-    const dw = iw * fitScale;
-    const dh = ih * fitScale;
+    const dw = (isQuarterTurn ? ih : iw) * fitScale;
+    const dh = (isQuarterTurn ? iw : ih) * fitScale;
     ctx.save();
     ctx.translate(W / 2 + offsetX * 0.3 + userPanX, H / 2 + offsetY * 0.3 + userPanY);
+    if (rotDeg !== 0) ctx.rotate(rotRad);
     if (flipSign < 0) ctx.scale(-1, 1);
     if (combinedFilter) ctx.filter = combinedFilter;
     ctx.drawImage(mediaEl, -dw / 2, -dh / 2, dw, dh);
@@ -768,11 +774,12 @@ function drawImageWithMotion(ctx, imgObjOrAssets, sceneOrAssetId, progress, loca
     const effScale = (isVideo ? watermarkCropScale * videoMotionBoost : scale * (design.cropWatermark ? 1.04 : 1.0)) * userScale;
     const effX = (isVideo ? offsetX * 0.35 : offsetX) + userPanX;
     const effY = (isVideo ? offsetY * 0.35 : offsetY) + userPanY;
-    const dw = iw * baseScale * effScale;
-    const dh = ih * baseScale * effScale;
+    const dw = (isQuarterTurn ? ih : iw) * baseScale * effScale;
+    const dh = (isQuarterTurn ? iw : ih) * baseScale * effScale;
 
     ctx.save();
     ctx.translate(W / 2 + effX, H / 2 + effY);
+    if (rotDeg !== 0) ctx.rotate(rotRad);
     if (!isVideo && tiltDeg !== 0) ctx.rotate((tiltDeg * Math.PI) / 180);
     if (flipSign < 0) ctx.scale(-1, 1);
     if (combinedFilter) {
@@ -1094,9 +1101,9 @@ function drawCtaButton(ctx, text, accentColor, fonts, localTime, enterT) {
 function resolveSubtitleStyle(design) {
   const explicit = design.subtitleStyle || 'auto';
   if (explicit !== 'auto') return explicit;
-  if (design.template === 'luxury-dark' || design.template === 'beauty-editorial') return 'editorial';
-  if (design.template === 'clean-lookbook' || design.template === 'edu-pro') return 'glass-pill';
-  if (design.template === 'review-fact') return 'neon-bar';
+  if (design.template === 'luxury-dark' || design.template === 'beauty-editorial' || design.template === 'cinema-film') return 'editorial';
+  if (design.template === 'clean-lookbook' || design.template === 'edu-pro' || design.template === 'food-menu' || design.template === 'cute-diary') return 'glass-pill';
+  if (design.template === 'review-fact' || design.template === 'longform-docu') return 'neon-bar';
   if (design.template === 'youtube-vlog') return 'cinema-box';
   return 'bold-stroke';
 }
@@ -1252,7 +1259,102 @@ function drawTemplateOverlay(ctx, state, scene, sceneIndex, localTime) {
     ctx.restore();
   }
 
-  // Final screen Donghwa Sports brand lockup
+  // NEW Template 9: Cinema Film Letterbox (Travel / Honeymoon / Emotional Vlog)
+  if (tpl === 'cinema-film') {
+    ctx.save();
+    const barH = Math.round(H * 0.068);
+    ctx.fillStyle = 'rgba(8, 8, 10, 0.94)';
+    ctx.fillRect(0, 0, W, barH);
+    ctx.fillRect(0, H - barH, W, barH);
+    ctx.fillStyle = 'rgba(245, 224, 172, 0.78)';
+    ctx.font = `600 ${Math.round(20 * u)}px "Montserrat", sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('FILM 24FPS · CINEMA LOG', 38 * u, barH / 2);
+    ctx.textAlign = 'right';
+    ctx.fillText(`SCENE ${String(sceneIndex + 1).padStart(2, '0')}`, W - 38 * u, barH / 2);
+    ctx.restore();
+  }
+
+  // NEW Template 10: Food & Cafe Tasting Menu (Food / Cafe / Recipe)
+  if (tpl === 'food-menu') {
+    ctx.save();
+    const px = 40 * u;
+    const py = 74 * u;
+    ctx.fillStyle = 'rgba(38, 25, 16, 0.76)';
+    roundRect(ctx, px, py, 248 * u, 50 * u, 25 * u);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+    ctx.lineWidth = 2 * u;
+    ctx.stroke();
+    ctx.fillStyle = '#FEF3C7';
+    ctx.font = `700 ${Math.round(22 * u)}px ${fonts.sub}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('☕ 오늘의 미식 기록', px + 124 * u, py + 26 * u);
+    ctx.restore();
+  }
+
+  // NEW Template 11: Pastel Baby & Family Diary (Baby / Parenting / Cute)
+  if (tpl === 'cute-diary') {
+    ctx.save();
+    const pad = 28 * u;
+    ctx.strokeStyle = 'rgba(255, 232, 220, 0.78)';
+    ctx.lineWidth = 5 * u;
+    roundRect(ctx, pad, pad, W - pad * 2, H - pad * 2, 34 * u);
+    ctx.stroke();
+    const px = 50 * u;
+    const py = 54 * u;
+    ctx.fillStyle = 'rgba(255, 247, 242, 0.86)';
+    roundRect(ctx, px, py, 242 * u, 48 * u, 24 * u);
+    ctx.fill();
+    ctx.fillStyle = '#B45353';
+    ctx.font = `700 ${Math.round(22 * u)}px ${fonts.sub}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('✿ 소중한 성장 일기', px + 121 * u, py + 25 * u);
+    ctx.restore();
+  }
+
+  // NEW Template 12: Playful Pet Moment (Cat / Dog / Pet Shorts)
+  if (tpl === 'pet-bubble') {
+    ctx.save();
+    const px = 42 * u;
+    const py = 72 * u;
+    ctx.fillStyle = 'rgba(255, 250, 235, 0.9)';
+    roundRect(ctx, px, py, 234 * u, 50 * u, 25 * u);
+    ctx.fill();
+    ctx.strokeStyle = `${accent}CC`;
+    ctx.lineWidth = 2.5 * u;
+    ctx.stroke();
+    ctx.fillStyle = '#3B2818';
+    ctx.font = `800 ${Math.round(22 * u)}px ${fonts.sub}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('🐾 오늘의 냥멍 모먼트', px + 117 * u, py + 26 * u);
+    ctx.restore();
+  }
+
+  // NEW Template 13: YouTube Longform Documentary / Chapter (16:9 Widescreen & Info)
+  if (tpl === 'longform-docu') {
+    ctx.save();
+    const px = 44 * u;
+    const py = 46 * u;
+    ctx.fillStyle = 'rgba(12, 16, 28, 0.78)';
+    roundRect(ctx, px, py, 196 * u, 46 * u, 10 * u);
+    ctx.fill();
+    ctx.fillStyle = accent;
+    roundRect(ctx, px, py, 8 * u, 46 * u, 4 * u);
+    ctx.fill();
+    ctx.fillStyle = '#F8FAFC';
+    ctx.font = `700 ${Math.round(21 * u)}px "Montserrat", sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`CH.${String(sceneIndex + 1).padStart(2, '0')} · LOG`, px + 22 * u, py + 24 * u);
+    ctx.restore();
+  }
+
+  // Final screen optional brand lockup
   if (isFinalScene && design.endBrandOnly) {
     drawFinalBrandLockup(ctx, settings, accent, fonts, enterT, tpl === 'luxury-dark', subtitlePos);
   }
@@ -1262,7 +1364,7 @@ function drawTemplateOverlay(ctx, state, scene, sceneIndex, localTime) {
     drawPriceOfferOverlay(ctx, product, accent, fonts, enterT);
   }
 
-  if (design.showSubtitles === false) {
+  if (design.showSubtitles === false || scene.showSubtitle === false) {
     return;
   }
 
@@ -1797,7 +1899,7 @@ export function renderFrame(ctx, state, timeSec, forcePlaying = false) {
   if (state._cardNewsSlide) {
     drawCardNewsChrome(ctx, state, state._cardNewsSlide);
   }
-  if (state._isPro === false) {
+  if (state._isExporting && state._isPro === false) {
     drawFreeTierWatermark(ctx);
   }
 }
@@ -1921,7 +2023,7 @@ function drawCornerWatermarkCover(ctx, state) {
   }
 
   if (mode === 'product-tag') {
-    const label = (product.name || 'BODYFORCE').split(' ').slice(0, 2).join(' ').toUpperCase();
+    const label = (product.name || 'MY CHANNEL').split(' ').slice(0, 2).join(' ').toUpperCase();
     ctx.font = `700 ${Math.round(24 * u)}px ${fonts.badge}`;
     const tw = Math.min(340 * u, ctx.measureText(label).width);
     const bw = tw + 56 * u;
@@ -1967,7 +2069,8 @@ function drawCornerWatermarkCover(ctx, state) {
   ctx.font = `900 ${Math.round(22 * u)}px ${fonts.badge}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('DH', bx + 37 * u, by + 38 * u);
+  const initials = brandName.replace(/[^A-Za-z0-9가-힣]/g, '').slice(0, 2).toUpperCase() || 'MY';
+  ctx.fillText(initials, bx + 37 * u, by + 38 * u);
 
   ctx.textAlign = 'left';
   ctx.fillStyle = '#F8FAFC';

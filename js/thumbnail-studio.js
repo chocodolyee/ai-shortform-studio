@@ -170,11 +170,24 @@ export function autoDesignThumbnailFromProject(state, explicitThemeKey = null) {
 
   let themeKey = explicitThemeKey;
   if (!themeKey || themeKey === 'auto') {
-    if (discountPct >= 15 || prod.tone === 'sale') themeKey = 'commerce-sale';
-    else if (state?.design?.template === 'luxury-dark' || prod.tone === 'luxury') themeKey = 'luxury-cf';
-    else if (prod.category === 'fitness' || prod.category === 'running') themeKey = 'sports-pro';
-    else if (prod.tone === 'review') themeKey = 'review-vs';
-    else themeKey = 'youtube-impact';
+    const tid = state?.topicId || '';
+    if (tid === 'travel-vlog' || tid === 'food-cafe' || tid === 'baby-family' || tid === 'pet-animal' || tid === 'beauty-ootd') {
+      themeKey = 'vlog-lookbook';
+    } else if (tid === 'info-review') {
+      themeKey = 'review-vs';
+    } else if (tid === 'longform-youtube') {
+      themeKey = 'tutorial-tip';
+    } else if (tid === 'fitness-diet') {
+      themeKey = 'sports-pro';
+    } else if (discountPct >= 15 || prod.tone === 'sale' || tid === 'commerce-ad') {
+      themeKey = state?.design?.template === 'luxury-dark' ? 'luxury-cf' : 'commerce-sale';
+    } else if (state?.design?.template === 'luxury-dark' || prod.tone === 'luxury') {
+      themeKey = 'luxury-cf';
+    } else if (prod.tone === 'review') {
+      themeKey = 'review-vs';
+    } else {
+      themeKey = 'vlog-lookbook';
+    }
   }
   const theme = THUMB_THEMES.find((t) => t.key === themeKey) || THUMB_THEMES[0];
 

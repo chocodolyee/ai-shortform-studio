@@ -129,7 +129,8 @@ export async function exportReelsVideo({
   if (totalSec <= 0) throw new Error('내보낼 씬이 없습니다.');
 
   const safeFps = fps === 60 ? 60 : 30;
-  const safeScale = resolutionScale === 0.67 ? 0.67 : 1.0;
+  const safeScale = Math.abs(Number(resolutionScale) - 0.67) < 0.02 ? (2 / 3) : 1.0;
+  state._isExporting = true;
 
   let targetCanvas = canvas;
   let targetCtx = ctx;
@@ -177,6 +178,7 @@ export async function exportReelsVideo({
 
   const finishedPromise = new Promise((resolve, reject) => {
     recorder.onstop = () => {
+      state._isExporting = false;
       document.removeEventListener('visibilitychange', onVisChange);
       if (wasAborted || abortSignal?.aborted) {
         resolve({ aborted: true });
@@ -189,6 +191,7 @@ export async function exportReelsVideo({
       triggerDownload(blob, filename);
       resolve({
         aborted: false,
+        blob,
         filename,
         ext,
         fps: safeFps,
@@ -254,7 +257,8 @@ export async function exportReelsVideo({
       }
       const elapsedSec = (now - startMs) / 1000;
       const pct = Math.min(100, Math.round((elapsedSec / totalSec) * 100));
-      if (onProgress) onProgress(pct, elapsedSec, totalSec);
+      const etaSec = Math.max(0, Math.ceil(totalSec - elapsedSec));
+      if (onProgress) onProgress(pct, elapsedSec, totalSec, etaSec);
 
       const info = getSceneAtTime(state.scenes, elapsedSec);
       if (info && info.index !== lastSceneIdx) {

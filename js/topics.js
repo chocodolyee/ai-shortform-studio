@@ -71,7 +71,7 @@ export const CREATOR_TOPICS = [
     accentSwatch: '#ea580c',
     svgIcon: '<path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/>',
     preset: {
-      template: 'clean-lookbook',
+      template: 'food-menu',
       bgmPreset: 'cafe-bossa',
       bgmVolume: 36,
       colorGrade: 'gold-warm',
@@ -131,7 +131,7 @@ export const CREATOR_TOPICS = [
     accentSwatch: '#f59e0b',
     svgIcon: '<circle cx="12" cy="12" r="9"/><path d="M9 10h.01"/><path d="M15 10h.01"/><path d="M9.5 15a3.5 3.5 0 0 0 5 0"/><path d="M12 3a3 3 0 0 1 2 2.5"/>',
     preset: {
-      template: 'clean-lookbook',
+      template: 'cute-diary',
       bgmPreset: 'cute-marimba',
       bgmVolume: 32,
       colorGrade: 'gold-warm',
@@ -191,7 +191,7 @@ export const CREATOR_TOPICS = [
     accentSwatch: '#ec4899',
     svgIcon: '<circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/>',
     preset: {
-      template: 'clean-lookbook',
+      template: 'pet-bubble',
       bgmPreset: 'pet-bouncy',
       bgmVolume: 30,
       colorGrade: 'original',
@@ -492,7 +492,7 @@ export const CREATOR_TOPICS = [
     svgIcon: '<rect x="2" y="5" width="20" height="14" rx="3"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor"/>',
     preset: {
       aspectRatio: '16:9',
-      template: 'youtube-vlog',
+      template: 'longform-docu',
       bgmPreset: 'vlog-lofi',
       bgmVolume: 24,
       colorGrade: 'original',
