@@ -1610,6 +1610,7 @@ function renderSceneInspector() {
 
   renderSceneOverlayList(scene);
   renderSceneSubCueList(scene);
+  if (typeof renderSceneAutoSubRecs === 'function') renderSceneAutoSubRecs(scene);
   drawSceneWaveform(scene, null);
 }
 
@@ -5914,6 +5915,8 @@ function redrawThumbStudio() {
 }
 
 function runAutoThumbDesign(explicitThemeKey = null) {
+  if ($('prodName')) state.product.name = $('prodName').value;
+  if ($('prodFeatures')) state.product.features = $('prodFeatures').value;
   const plan = autoDesignThumbnailFromProject(state, explicitThemeKey);
   thumbState.themeKey = plan.themeKey;
   thumbState.badge = plan.badge;
@@ -6707,9 +6710,12 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   closeAllTopbarMenus();
-  ['settingsModal', 'exportModal', 'thumbnailModal', 'licenseModal', 'topicWizardModal', 'shortcutsModal'].forEach((id) => {
+  ['settingsModal', 'exportModal', 'thumbnailModal', 'licenseModal', 'topicWizardModal', 'shortcutsModal', 'helpFaqModal', 'visualGuideModal', 'bulkSubtitleModal', 'projectVaultModal', 'exportDoneModal'].forEach((id) => {
     const m = $(id);
-    if (m && !m.classList.contains('hidden')) m.classList.add('hidden');
+    if (m && !m.classList.contains('hidden')) {
+      m.classList.add('hidden');
+      if (id === 'visualGuideModal' && typeof stopVguideAutoPlay === 'function') stopVguideAutoPlay();
+    }
   });
 });
 
@@ -8134,6 +8140,7 @@ const FLOW_CATEGORY_RECS = {
 
 const flowDirectorState = {
   selectedAssetId: null,
+  isAllPhotos: true,
   isTextOnly: false,
   selectedRecIdx: 0,
   visionRecsByAsset: new Map(),
@@ -8240,7 +8247,7 @@ function getFlowImageAssets() {
 }
 
 function getSelectedFlowAsset() {
-  if (flowDirectorState.isTextOnly) return null;
+  if (flowDirectorState.isTextOnly || flowDirectorState.isAllPhotos) return null;
   const imgs = getFlowImageAssets();
   if (!imgs.length) return null;
   const found = imgs.find((a) => a.id === flowDirectorState.selectedAssetId);
@@ -8258,6 +8265,7 @@ function getFlowRecsForCurrentContext(asset) {
 }
 
 function buildLiveFlowPrompt() {
+  const imgs = getFlowImageAssets();
   const asset = getSelectedFlowAsset();
   const topic = getTopicById(state.topicId) || CREATOR_TOPICS[0];
   const recs = getFlowRecsForCurrentContext(asset);
@@ -8265,17 +8273,41 @@ function buildLiveFlowPrompt() {
   const customWish = ($('flowCustomWishInput')?.value || '').trim();
   const wishEn = translateKoreanWishToFlowEn(customWish);
   const ratio = state.design.aspectRatio || '9:16';
+  const prodTitle = ($('prodName')?.value || state.product.name || '').trim();
 
-  // Grab linked cut subtitle/headline if available for extra scene context
-  const linkedScene = asset ? state.scenes.find((s) => s.assetId === asset.id) : null;
-  const cutHint = (linkedScene?.headline || state.product.name || '').replace(/[\[\]\n]+/g, ' ').trim();
+  // Mode 1: ALL PHOTOS Story Pack (Analyzes every uploaded photo together!)
+  if (flowDirectorState.isAllPhotos && !flowDirectorState.isTextOnly && imgs.length > 0) {
+    const cutRoles = [
+      { ko: '오프닝 시선 컷', cam: 'slow inviting dolly-in reveal' },
+      { ko: '핵심 포인트 컷', cam: 'smooth steady medium showcase pan' },
+      { ko: '디테일 강조 컷', cam: 'gentle macro close-up glide' },
+      { ko: '감성 엔딩 컷', cam: 'graceful slow pull-back finish' },
+    ];
+    const header = `[Google Flow · 전체 ${imgs.length}장 스토리 영상 프롬프트 · ${ratio} · ${topic.name}${prodTitle ? ` (${prodTitle})` : ''}]`;
+    const perCut = imgs.map((imgAsset, idx) => {
+      const mood = analyzePhotoMoodLocal(imgAsset);
+      const role = cutRoles[idx % cutRoles.length];
+      const sc = state.scenes.find((s) => s.assetId === imgAsset.id);
+      const scHint = (sc?.headline || '').replace(/[\[\]\n]+/g, ' ').trim();
+      return [
+        `--- [사진 ${idx + 1} · ${role.ko}] (Flow [시작] 칸에 ${idx + 1}번째 사진 첨부) ---`,
+        `Start seamlessly from uploaded photo #${idx + 1}${prodTitle ? ` featuring ${prodTitle}` : ''}${scHint ? ` (${scHint})` : ''}.`,
+        `Motion: ${rec.motionEn}. Camera: ${idx === 0 ? rec.cameraEn : role.cam}.`,
+        mood ? `Lighting: ${mood.moodEn}.` : '',
+        wishEn ? `Custom Request: ${wishEn}.` : '',
+        `Preserve original subject & colors 100%, smooth realistic shot, NO text/logos/watermarks.`,
+      ].filter(Boolean).join(' ');
+    });
+    return [header, ...perCut].join('\n\n');
+  }
 
+  // Mode 2: Single Photo Cut
   if (asset) {
     const mood = analyzePhotoMoodLocal(asset);
     const visionSummary = flowDirectorState.visionSummaryByAsset.get(asset.id);
     const lines = [
-      `[Google Flow · Image-to-Video (Frames to Video) · ${ratio}]`,
-      `Start seamlessly from this exact uploaded reference photo (${topic.name}${visionSummary ? ` · ${visionSummary}` : ''}).`,
+      `[Google Flow · 사진→영상 (${ratio}) · ${topic.name}${prodTitle ? ` · ${prodTitle}` : ''}]`,
+      `Start seamlessly from this exact uploaded reference photo (${topic.name}${prodTitle ? ` · ${prodTitle}` : ''}${visionSummary ? ` · ${visionSummary}` : ''}).`,
       `Motion: ${rec.motionEn}.`,
       `Camera: ${rec.cameraEn}.`,
       mood ? `Lighting & Mood: ${mood.moodEn}.` : '',
@@ -8285,10 +8317,12 @@ function buildLiveFlowPrompt() {
     return lines.join('\n');
   }
 
-  // Text-only fallback mode
+  // Mode 3: Text-only fallback
+  const linkedScene = state.scenes[0];
+  const cutHint = (linkedScene?.headline || prodTitle || '').replace(/[\[\]\n]+/g, ' ').trim();
   const subjectText = customWish || cutHint || `${topic.name} 감성 숏폼 장면`;
   const lines = [
-    `[Google Flow · Text-to-Video · ${ratio}]`,
+    `[Google Flow · 텍스트→영상 (${ratio})]`,
     `Scene: ${subjectText}`,
     `Motion & Style (${topic.name}): ${rec.motionEn}.`,
     `Camera: ${rec.cameraEn}.`,
@@ -8314,18 +8348,40 @@ function renderFlowDirector() {
   if (!picker || !recWrap) return;
 
   const imgs = getFlowImageAssets();
+  if (!imgs.length) {
+    flowDirectorState.isAllPhotos = false;
+  }
   const selectedAsset = getSelectedFlowAsset();
   const topic = getTopicById(state.topicId) || CREATOR_TOPICS[0];
+  const prodTitle = ($('prodName')?.value || state.product.name || '').trim();
 
-  // 1. Render Photo Picker Strip
+  // 1. Render Photo Picker Strip: [✨ 전체 분석] + [사진 1..N] + [✍️ 글로만]
   picker.innerHTML = '';
+
+  if (imgs.length > 0) {
+    const allBtn = document.createElement('button');
+    allBtn.type = 'button';
+    allBtn.className = `flow-photo-chip is-all-photos${flowDirectorState.isAllPhotos && !flowDirectorState.isTextOnly ? ' active' : ''}`;
+    allBtn.title = `올린 사진 ${imgs.length}장을 한 번에 분석해 연결된 스토리 프롬프트로 만듭니다`;
+    allBtn.innerHTML = `<span>✨</span><span>전체 ${imgs.length}장</span>`;
+    allBtn.addEventListener('click', () => {
+      flowDirectorState.isAllPhotos = true;
+      flowDirectorState.isTextOnly = false;
+      flowDirectorState.userEditedPrompt = false;
+      setAiFlowStatus('', '');
+      renderFlowDirector();
+    });
+    picker.appendChild(allBtn);
+  }
+
   imgs.forEach((asset, idx) => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `flow-photo-chip${!flowDirectorState.isTextOnly && selectedAsset?.id === asset.id ? ' active' : ''}`;
-    btn.title = `${idx + 1}번 사진 선택 — 이 사진에 맞춤 Flow 프롬프트 추천`;
-    btn.innerHTML = `<img src="${asset.dataUrl}" alt="${asset.name || `사진 ${idx + 1}`}" /><span class="flow-photo-num">${idx + 1}컷</span>`;
+    btn.className = `flow-photo-chip${!flowDirectorState.isAllPhotos && !flowDirectorState.isTextOnly && selectedAsset?.id === asset.id ? ' active' : ''}`;
+    btn.title = `사진 ${idx + 1}만 선택 — 이 사진 1장에 맞춘 Flow 프롬프트 만들기`;
+    btn.innerHTML = `<img src="${asset.dataUrl}" alt="${asset.name || `사진 ${idx + 1}`}" /><span class="flow-photo-num">사진 ${idx + 1}</span>`;
     btn.addEventListener('click', () => {
+      flowDirectorState.isAllPhotos = false;
       flowDirectorState.isTextOnly = false;
       flowDirectorState.selectedAssetId = asset.id;
       flowDirectorState.selectedRecIdx = 0;
@@ -8343,6 +8399,7 @@ function renderFlowDirector() {
   textBtn.innerHTML = `<span>✍️</span><span>글로만</span>`;
   textBtn.addEventListener('click', () => {
     flowDirectorState.isTextOnly = true;
+    flowDirectorState.isAllPhotos = false;
     flowDirectorState.selectedRecIdx = 0;
     flowDirectorState.userEditedPrompt = false;
     setAiFlowStatus('', '');
@@ -8352,16 +8409,20 @@ function renderFlowDirector() {
 
   // 2. Render Analysis Badge
   if (badge) {
-    if (selectedAsset) {
+    if (flowDirectorState.isAllPhotos && !flowDirectorState.isTextOnly && imgs.length > 0) {
+      const firstMood = analyzePhotoMoodLocal(imgs[0]);
+      const titleTag = prodTitle ? ` · ${prodTitle}` : '';
+      badge.innerHTML = `✨ <strong>전체 사진 ${imgs.length}장 일괄 분석 ([${topic.name}]${titleTag}):</strong> ${firstMood.moodKo} · ${imgs.length}장 스토리 연결 프롬프트 준비됨!`;
+    } else if (selectedAsset) {
       const idx = imgs.findIndex((a) => a.id === selectedAsset.id) + 1;
       const mood = analyzePhotoMoodLocal(selectedAsset);
       const visionNote = flowDirectorState.visionSummaryByAsset.get(selectedAsset.id);
-      const demoNote = state.isDemoMode ? ' (샘플 · 내 사진 올리면 즉시 교체)' : '';
+      const demoNote = state.isDemoMode ? ' (샘플)' : '';
       badge.innerHTML = visionNote
-        ? `🔍 <strong>AI 정밀 분석 (${idx}번 컷 · ${topic.name}):</strong> ${visionNote}`
-        : `✨ <strong>${idx}번 사진 + [${topic.name}] 분석:</strong> ${mood.moodKo} · ${mood.orientKo}${demoNote}`;
+        ? `🔍 <strong>AI 정밀 분석 ([사진 ${idx}] · ${topic.name}):</strong> ${visionNote}`
+        : `✨ <strong>[사진 ${idx}] + [${topic.name}] 분석:</strong> ${mood.moodKo} · ${mood.orientKo}${demoNote}`;
     } else {
-      badge.innerHTML = `✍️ <strong>글로만 영상 만들기 ([${topic.name}]):</strong> 아래 ③번 칸에 원하는 장면을 적으면 프롬프트가 완성됩니다.`;
+      badge.innerHTML = `✍️ <strong>글로만 영상 만들기 ([${topic.name}]):</strong> 아래 칸에 원하는 장면을 적으면 프롬프트가 완성됩니다.`;
     }
   }
 
@@ -8382,13 +8443,18 @@ function renderFlowDirector() {
     recWrap.appendChild(card);
   });
 
-  // 4. Toggle Cut-Replace button visibility & label
+  // 4. Crystal-Clear Cut-Replace button label (ZERO number confusion!)
   if (replaceRow) {
-    replaceRow.classList.toggle('hidden', !selectedAsset);
+    const showReplace = !flowDirectorState.isTextOnly && imgs.length > 0;
+    replaceRow.classList.toggle('hidden', !showReplace);
     const replaceBtn = $('btnReplaceCutWithFlowMp4');
-    if (replaceBtn && selectedAsset) {
-      const idx = imgs.findIndex((a) => a.id === selectedAsset.id) + 1;
-      replaceBtn.textContent = `🔄 완성된 Flow MP4로 ${idx}번 사진 컷 교체하기`;
+    if (replaceBtn && showReplace) {
+      if (flowDirectorState.isAllPhotos) {
+        replaceBtn.textContent = `📥 완성된 Flow 영상(MP4) 여러 개 불러오기`;
+      } else if (selectedAsset) {
+        const idx = imgs.findIndex((a) => a.id === selectedAsset.id) + 1;
+        replaceBtn.textContent = `🔄 선택한 [사진 ${idx}]만 완성 MP4로 바꾸기`;
+      }
     }
   }
 
@@ -8398,6 +8464,7 @@ function renderFlowDirector() {
 
 function openFlowDirectorForAsset(assetId) {
   document.querySelector('.tab[data-tab="product"]')?.click();
+  flowDirectorState.isAllPhotos = false;
   flowDirectorState.isTextOnly = false;
   flowDirectorState.selectedAssetId = assetId;
   flowDirectorState.selectedRecIdx = 0;
@@ -8539,7 +8606,7 @@ Provide exactly 3 distinct, natural, morph-free Image-to-Video recommendations.`
   }
 });
 
-// Copy finalized prompt & open Google Flow!
+// Copy finalized prompt & open Google Flow (Exact Korean Google Flow UI guide!)
 if ($('btnCopyPromptToFlow')) {
   $('btnCopyPromptToFlow').addEventListener('click', async () => {
     const promptText = ($('flowPromptPreview')?.value || '').trim() || buildLiveFlowPrompt();
@@ -8547,66 +8614,74 @@ if ($('btnCopyPromptToFlow')) {
       setAiFlowStatus('error', '⚠️ 추천 움직임을 선택하거나 원하는 장면을 입력해 주세요.');
       return;
     }
-    const asset = getSelectedFlowAsset();
     const imgs = getFlowImageAssets();
+    const asset = getSelectedFlowAsset();
     const cutIdx = asset ? imgs.findIndex((a) => a.id === asset.id) + 1 : 0;
+    const ratioLabel = (state.design.aspectRatio || '9:16') === '16:9' ? '16:9' : '9:16';
 
     await copyTextSafe(promptText);
     window.open('https://flow.google', '_blank', 'noopener,noreferrer');
     setAiFlowStatus(
       'success',
-      asset
-        ? `✅ <strong>${cutIdx}번 사진 맞춤 프롬프트 복사 + Google Flow 열기 완료!</strong><br/>① 열린 Flow 창에서 <strong>무료 구글 로그인</strong> → ② <code>Frames to Video(이미지→영상)</code>에 ${cutIdx}번 사진 첨부 후 <code>Ctrl+V</code> 붙여넣기 → ③ 다운받은 MP4를 아래 <strong>[🔄 완성된 Flow MP4로 ${cutIdx}번 사진 컷 교체]</strong>로 불러오세요!`
-        : '✅ <strong>영상 프롬프트 복사 + Google Flow 열기 완료!</strong><br/>① 열린 Flow 창에서 <strong>무료 구글 로그인</strong> → ② 입력창에 <code>Ctrl+V</code> 붙여넣어 영상 생성 → ③ 다운받은 <strong>MP4 파일</strong>을 찰킵 화면에 끌어다 놓으세요!'
+      flowDirectorState.isAllPhotos && imgs.length > 0
+        ? `✅ <strong>전체 ${imgs.length}장 스토리 프롬프트 복사 + Google Flow 열기 완료!</strong><br/>① Flow 화면에서 <strong>[동영상] → [프레임] → [${ratioLabel}]</strong> 선택 → ② 아래 <strong>[시작]</strong> 칸에 사진 넣고 <code>Ctrl+V</code> 붙여넣어 생성 → ③ 완성 MP4들을 아래 <strong>[📥 완성된 Flow 영상 불러오기]</strong>로 넣으세요! <button type="button" class="flow-mini-link" style="margin-top:4px;" onclick="document.getElementById('btnOpenFlowVisualGuide')?.click()">📖 그림으로 따라하기</button>`
+        : asset
+        ? `✅ <strong>[사진 ${cutIdx}] 맞춤 프롬프트 복사 + Google Flow 열기 완료!</strong><br/>① Flow 화면에서 <strong>[동영상] → [프레임] → [${ratioLabel}]</strong> 선택 → ② 아래 <strong>[시작]</strong> 칸에 사진 ${cutIdx} 넣고 <code>Ctrl+V</code> 붙여넣기 → ③ 완성 MP4를 아래 <strong>[🔄 선택한 사진 ${cutIdx}만 바꾸기]</strong>로 불러오세요!`
+        : `✅ <strong>영상 프롬프트 복사 + Google Flow 열기 완료!</strong><br/>① Flow 화면에서 <strong>[동영상] → [${ratioLabel}]</strong> 선택 → ② 입력창에 <code>Ctrl+V</code> 붙여넣기 후 <strong>→</strong> 버튼 클릭!`
     );
-    showToast('🎬 맞춤 Flow 프롬프트 복사 + flow.google 열기 완료! 로그인 후 붙여넣기(Ctrl+V)하세요.', 6000);
+    showToast('🎬 맞춤 Flow 프롬프트 복사 + flow.google 열기 완료! [동영상]→[프레임]→[시작]에 사진 넣고 Ctrl+V 하세요.', 6000);
   });
 }
 
-// Replace ONLY the selected photo cut with the finished Flow MP4 — preserving subtitles, order & BGM!
+// Replace selected photo (or batch-replace multiple photos in All-Photos mode) with finished Flow MP4s!
 $('btnReplaceCutWithFlowMp4')?.addEventListener('click', () => {
-  const asset = getSelectedFlowAsset();
-  if (!asset) {
-    showToast('교체할 기준 사진을 먼저 선택해 주세요.');
+  const imgs = getFlowImageAssets();
+  if (!imgs.length) {
+    showToast('교체할 사진 컷이 없습니다.');
     return;
   }
   $('inputFlowReplaceMp4')?.click();
 });
 
 $('inputFlowReplaceMp4')?.addEventListener('change', async (e) => {
-  const file = e.target.files?.[0];
+  const files = Array.from(e.target.files || []);
   e.target.value = '';
-  if (!file) return;
-  const targetAsset = getSelectedFlowAsset();
-  if (!targetAsset) return;
+  if (!files.length) return;
   try {
     pushHistory('Flow AI 영상으로 컷 교체');
-    const url = URL.createObjectURL(file);
-    const loaded = await loadVideoFromUrl(url, file.name);
-    const idx = state.assets.findIndex((a) => a.id === targetAsset.id);
-    if (idx === -1) return;
+    const imgs = getFlowImageAssets();
+    let targets = [];
+    if (flowDirectorState.isAllPhotos) {
+      targets = imgs.slice(0, files.length);
+    } else {
+      const one = getSelectedFlowAsset();
+      if (one) targets = [one];
+    }
+    if (!targets.length) return;
 
-    // Keep exact same asset.id so every scene keeps its subtitle, stickers, order & BGM!
-    const preservedId = targetAsset.id;
-    const preservedAngle = targetAsset.angle;
-    const swappedAsset = {
-      ...loaded,
-      id: preservedId,
-      angle: preservedAngle,
-      isFlowVideo: true,
-    };
-    state.assets[idx] = swappedAsset;
+    let replacedCount = 0;
+    for (let i = 0; i < targets.length; i++) {
+      const targetAsset = targets[i];
+      const file = files[i];
+      if (!file) break;
+      const url = URL.createObjectURL(file);
+      const loaded = await loadVideoFromUrl(url, file.name);
+      const idx = state.assets.findIndex((a) => a.id === targetAsset.id);
+      if (idx === -1) continue;
+      const preservedId = targetAsset.id;
+      const preservedAngle = targetAsset.angle;
+      state.assets[idx] = { ...loaded, id: preservedId, angle: preservedAngle, isFlowVideo: true };
+      const vidDur = Math.max(1.2, Number(loaded.duration || 4));
+      state.scenes.forEach((s) => {
+        if (s.assetId === preservedId) {
+          s.clipStart = 0;
+          s.clipEnd = vidDur;
+          s.duration = Math.min(8, Math.max(1.5, Math.round(vidDur * 10) / 10));
+        }
+      });
+      replacedCount++;
+    }
     state.isDemoMode = false;
-
-    const vidDur = Math.max(1.2, Number(loaded.duration || 4));
-    state.scenes.forEach((s) => {
-      if (s.assetId === preservedId) {
-        s.clipStart = 0;
-        s.clipEnd = vidDur;
-        s.duration = Math.min(8, Math.max(1.5, Math.round(vidDur * 10) / 10));
-      }
-    });
-
     flowDirectorState.selectedAssetId = null;
     renderAssetList();
     renderSceneTimeline();
@@ -8614,12 +8689,489 @@ $('inputFlowReplaceMp4')?.addEventListener('change', async (e) => {
     drawCurrent();
     setAiFlowStatus(
       'success',
-      `🎉 <strong>Flow AI 영상(${file.name})으로 컷 교체가 완료되었습니다!</strong> 자막·음악·순서가 그대로 유지되었으니 재생 버튼으로 확인해 보세요.`
+      `🎉 <strong>Flow AI 영상 ${replacedCount}개로 컷 교체가 완료되었습니다!</strong> 자막·음악·순서가 그대로 유지되었으니 재생 버튼으로 확인해 보세요.`
     );
-    showToast(`🎉 [${file.name}] Flow 영상으로 컷이 교체되었습니다! 자막과 순서가 그대로 유지됐어요.`, 5000);
+    showToast(`🎉 Flow 영상 ${replacedCount}개로 컷이 교체되었습니다! 자막과 순서가 그대로 유지됐어요.`, 5000);
   } catch (err) {
     console.error('Flow MP4 replace error:', err);
     showToast('MP4 영상을 불러오지 못했습니다. 파일 형식을 확인해 주세요.');
+  }
+});
+
+// ============================================================================
+// SCREEN-AWARE AUTO SUBTITLE RECOMMENDATIONS (Right Inspector · 1-Click Apply)
+// ============================================================================
+const autoSubRecState = {
+  variantOffset: 0,
+  aiCache: new Map(),
+};
+
+function buildLocalScreenSubtitleRecs(scene) {
+  const topic = getTopicById(state.topicId) || CREATOR_TOPICS[0];
+  const tid = topic.id || 'travel-vlog';
+  const prodName = ($('prodName')?.value || state.product.name || '').trim();
+  const cleanTitle = prodName && !/스포츠\s*아이템/.test(prodName) ? prodName : '';
+  const rawSubj = cleanTitle || topic.name.split('·')[0].trim();
+  const subject = rawSubj.length > 11 ? rawSubj.slice(0, 11).trim() : rawSubj;
+  const idx = state.scenes.findIndex((s) => s.id === scene.id);
+  const total = Math.max(1, state.scenes.length);
+  const pos = idx === 0 ? 'open' : idx === total - 1 && total > 1 ? 'end' : 'mid';
+  const asset = state.assets.find((a) => a.id === scene.assetId);
+  const mood = asset && asset.type !== 'video' ? analyzePhotoMoodLocal(asset) : null;
+  const isBright = mood?.moodKo?.includes('밝') || mood?.moodKo?.includes('화사');
+  const isWarm = mood?.moodKo?.includes('따뜻') || mood?.moodKo?.includes('포근') || mood?.moodKo?.includes('웜');
+  const isDark = mood?.moodKo?.includes('다크') || mood?.moodKo?.includes('깊');
+
+  const pools = {
+    'commerce-ad': {
+      open: [
+        { h: `매일 손이 가는\n[${subject}]`, s: isWarm ? '실물 보자마자 반한 감성 디자인' : '직접 써보고 추천하는 핵심 포인트' },
+        { h: `다들 어디 거냐고 묻는\n[${subject}]`, s: '요즘 제일 많이 찾는 이유 정리' },
+        { h: `쓰고부터 달라진 하루\n[${subject}]`, s: '한 번 쓰면 못 돌아가는 실사용 후기' },
+        { h: `실물이 훨씬 예쁜\n[${subject}]`, s: isDark ? '고급스러운 디테일 그대로 공개' : '가성비·퀄리티 둘 다 잡은 픽' },
+      ],
+      mid: [
+        { h: `디테일이 다른\n[${subject}] 포인트`, s: '가까이서 보면 확실히 느껴지는 차이' },
+        { h: `하루 종일 함께하는\n[${subject}]`, s: '가볍고 편해서 매일 챙기게 돼요' },
+        { h: `직접 써보니 딱 좋은\n[핵심 장점]`, s: `${subject} 실사용 솔직 체크` },
+        { h: `꼼꼼히 비교해도\n[${subject}]인 이유`, s: '마감·실용성 하나하나 확인해 보세요' },
+      ],
+      end: [
+        { h: `지금 바로 만나보세요\n[${subject}]`, s: '저장해 두고 필요할 때 꼭 확인하기' },
+        { h: `오늘의 인생 픽\n[${subject}] ✨`, s: '프로필 링크에서 자세히 확인하세요' },
+        { h: `고민은 배송만 늦출 뿐\n[${subject}]`, s: '놓치면 아쉬운 추천 아이템' },
+      ],
+    },
+    'food-cafe': {
+      open: [
+        { h: `첫 입에 반한\n[${subject}]`, s: isWarm ? '따뜻한 분위기에 맛까지 완벽' : '여긴 진짜 저장 필수 코스' },
+        { h: `줄 서서 먹는 이유\n[${subject}]`, s: '비주얼부터 남다른 오늘의 한 컷' },
+        { h: `주말에 꼭 가봐야 할\n[${subject}]`, s: '사진보다 실물이 더 맛있는 곳' },
+      ],
+      mid: [
+        { h: `보기만 해도 군침 도는\n[오늘의 디테일]`, s: `${subject} 시그니처 메뉴 추천` },
+        { h: `분위기·맛 전부\n[합격점] ✨`, s: '친구랑 또 오고 싶은 감성 공간' },
+        { h: `한 입 베어 물면\n[행복 충전]`, s: '놓치면 아쉬운 숨은 꿀조합' },
+      ],
+      end: [
+        { h: `저장해 두고\n[이번 주말] 꼭 가기 📌`, s: `${subject} 강력 추천!` },
+        { h: `같이 가고 싶은 사람\n[태그] 해두기`, s: '오늘도 맛있는 하루 기록 ✨' },
+        { h: `재방문 의사\n[200%] 확정!`, s: '다음엔 다른 메뉴도 도전해 볼게요' },
+      ],
+    },
+    'pet-animal': {
+      open: [
+        { h: `심장 녹는 일상\n[${subject}] 🐾`, s: '보기만 해도 피로가 싹 풀리는 순간' },
+        { h: `오늘도 귀여움\n[한도 초과]`, s: `${subject}의 사랑스러운 하루 기록` },
+        { h: `집사 심장 저격한\n[오늘의 한 컷]`, s: isBright ? '햇살 아래 더 반짝이는 미모' : '이 표정 안 찍을 수가 없었어요' },
+      ],
+      mid: [
+        { h: `이 귀여운 표정\n[실화인가요?] 😍`, s: '하루 종일 봐도 안 질리는 매력' },
+        { h: `간식 앞에서는\n[초집중 모드]`, s: '눈빛부터 달라지는 사랑둥이' },
+        { h: `작고 소중한 순간\n[${subject}]`, s: '평생 간직하고 싶은 힐링 타임' },
+      ],
+      end: [
+        { h: `오늘도 건강하고\n[행복하자] ❤️`, s: `${subject} 성장 일기 계속됩니다` },
+        { h: `귀여우면 [좋아요]\n꾹 눌러주세요 🐾`, s: '내일도 더 예쁜 모습으로 만나요' },
+        { h: `우리 집 최고\n[힐링 요정] ✨`, s: '저장해 두고 매일 꺼내보기' },
+      ],
+    },
+    'baby-family': {
+      open: [
+        { h: `하루가 다르게 크는\n[${subject}]`, s: '지나고 나면 제일 그리울 오늘의 기록' },
+        { h: `웃음꽃 활짝 핀\n[우리 가족 하루]`, s: isWarm ? '햇살처럼 따뜻한 소중한 순간' : '놓치기 아까운 사랑스러운 표정' },
+        { h: `세상에서 제일 소중한\n[오늘의 미소]`, s: '사진첩에 평생 간직할 장면' },
+      ],
+      mid: [
+        { h: `이 작은 손짓 하나까지\n[사랑스러워]`, s: '매 순간이 감동인 성장 일기' },
+        { h: `함께라서 더 빛나는\n[우리의 시간]`, s: '천천히 커 줬으면 좋겠는 마음' },
+        { h: `웃음소리 가득한\n[행복한 하루] ✨`, s: '가족과 함께라 더 특별한 기록' },
+      ],
+      end: [
+        { h: `언제나 지금처럼\n[건강하고 행복하게]`, s: '사랑하는 마음을 담아 기록해요 ❤️' },
+        { h: `평생 꺼내 볼\n[우리 가족 보물]`, s: '오늘 하루도 고맙고 사랑해' },
+        { h: `다음 추억도\n[함께 채워가요] ✨`, s: '소중한 성장 기록' },
+      ],
+    },
+  };
+
+  const defaultPool = {
+    open: [
+      { h: `놓치기 아까운\n[${subject}]`, s: isBright ? '화사한 분위기 그대로 담아봤어요' : isDark ? '분위기 있는 무드 그대로 한 컷' : '오늘의 가장 빛나는 순간' },
+      { h: `지금 바로 확인하는\n[${subject}]`, s: '핵심만 깔끔하게 모아봤습니다' },
+      { h: `기억에 오래 남을\n[${subject}] ✨`, s: '한눈에 빠져드는 감성 기록' },
+      { h: `직접 담아본 이야기\n[${subject}]`, s: '끝까지 보면 더 좋아지는 장면' },
+    ],
+    mid: [
+      { h: `이 장면이 진짜\n[하이라이트]`, s: `${subject} 가장 마음에 들었던 순간` },
+      { h: `눈을 뗄 수 없는\n[디테일 한 컷]`, s: '가까이서 보니 더 매력적인 포인트' },
+      { h: `분위기가 다 했다\n[${subject}]`, s: '자연스러운 흐름 그대로 감상해요' },
+      { h: `알아두면 좋은\n[핵심 포인트] 💡`, s: '놓치지 말고 꼭 체크해 보세요' },
+    ],
+    end: [
+      { h: `저장해 두고\n[다시 꺼내보기] 📌`, s: `${subject} 기록 끝까지 감사해요` },
+      { h: `오늘의 순간 완성\n[${subject}] ✨`, s: '도움이 됐다면 좋아요 꾹!' },
+      { h: `다음 이야기도\n[기대해 주세요]`, s: '평생 간직하고 싶은 나만의 영상' },
+    ],
+  };
+
+  const bank = (pools[tid] && pools[tid][pos]) || defaultPool[pos];
+  const offset = autoSubRecState.variantOffset % bank.length;
+  const out = [];
+  for (let i = 0; i < Math.min(3, bank.length); i++) {
+    out.push(bank[(offset + i) % bank.length]);
+  }
+  return out;
+}
+
+function renderSceneAutoSubRecs(scene) {
+  const list = $('sceneAutoSubRecList');
+  if (!list || !scene) return;
+  const recs = autoSubRecState.aiCache.get(scene.id) || buildLocalScreenSubtitleRecs(scene);
+  list.innerHTML = '';
+  recs.forEach((rec) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'auto-sub-rec-btn';
+    btn.innerHTML = `<strong>${rec.h}</strong><span>${rec.s || ''}</span>`;
+    btn.addEventListener('click', () => {
+      pushSceneEditHistory('추천 자막 1클릭 적용');
+      scene.showSubtitle = true;
+      scene.headline = rec.h;
+      if (rec.s) scene.subtext = rec.s;
+      renderSceneInspector();
+      renderSceneTimeline();
+      drawCurrent();
+      showToast('✨ 추천 자막을 현재 컷에 바로 적용했습니다!', 3500, { label: '되돌리기', onClick: undoHistory });
+    });
+    list.appendChild(btn);
+  });
+}
+
+$('btnRefreshAutoSubRecs')?.addEventListener('click', async () => {
+  const scene = state.scenes.find((s) => s.id === state.selectedSceneId);
+  if (!scene) return;
+  const apiKey = (state.settings.geminiKey || '').trim();
+  const asset = state.assets.find((a) => a.id === scene.assetId);
+
+  if (!apiKey || !asset) {
+    autoSubRecState.aiCache.delete(scene.id);
+    autoSubRecState.variantOffset++;
+    renderSceneAutoSubRecs(scene);
+    showToast('✨ 현재 화면 색감·주제를 다시 분석해 새로운 추천 자막 3안을 제안했습니다!');
+    return;
+  }
+
+  const btn = $('btnRefreshAutoSubRecs');
+  const orig = btn?.textContent || '🔍 화면 인식';
+  if (btn) { btn.disabled = true; btn.textContent = '인식 중…'; }
+  try {
+    const c = document.createElement('canvas');
+    const srcEl = asset.type === 'video' ? asset.videoEl : asset.img;
+    const sw = srcEl?.videoWidth || srcEl?.naturalWidth || 512;
+    const sh = srcEl?.videoHeight || srcEl?.naturalHeight || 512;
+    const scale = Math.min(1, 512 / Math.max(sw, sh));
+    c.width = Math.max(64, Math.round(sw * scale));
+    c.height = Math.max(64, Math.round(sh * scale));
+    if (srcEl) c.getContext('2d').drawImage(srcEl, 0, 0, c.width, c.height);
+    const b64 = c.toDataURL('image/jpeg', 0.8).split(',')[1];
+    const topic = getTopicById(state.topicId) || CREATOR_TOPICS[0];
+    const prodName = ($('prodName')?.value || state.product.name || '').trim();
+
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                {
+                  text: `Look carefully at this video/photo frame (topic: "${topic.name}", title/product: "${prodName || '없음'}").
+Recommend 3 natural, catchy Korean short-form subtitles that accurately describe what is actually visible in the image.
+Return ONLY valid JSON: {"recs":[{"h":"메인 자막 (핵심 1단어는 [대괄호] 강조, 18자 이내)","s":"보조 자막 (20자 이내)"}]}`,
+                },
+                { inlineData: { mimeType: 'image/jpeg', data: b64 } },
+              ],
+            },
+          ],
+          generationConfig: { responseMimeType: 'application/json', temperature: 0.6 },
+        }),
+      }
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const parsed = JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+    if (Array.isArray(parsed?.recs) && parsed.recs.length >= 2) {
+      autoSubRecState.aiCache.set(scene.id, parsed.recs.slice(0, 3));
+      renderSceneAutoSubRecs(scene);
+      showToast('🔍 AI가 현재 화면을 직접 보고 딱 맞는 추천 자막 3안을 만들었습니다!');
+    } else {
+      throw new Error('empty');
+    }
+  } catch {
+    autoSubRecState.aiCache.delete(scene.id);
+    autoSubRecState.variantOffset++;
+    renderSceneAutoSubRecs(scene);
+    showToast('✨ 화면 색감·주제 기반 새 추천 자막 3안을 제안했습니다!');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = orig; }
+  }
+});
+
+// ============================================================================
+// INTERACTIVE VISUAL ILLUSTRATED GUIDE FOR BEGINNERS & SENIORS (4-Step Slides)
+// ============================================================================
+const VISUAL_GUIDE_SLIDES = [
+  {
+    title: '1단계. 사진·영상 올리기 (없으면 AI로 무료 생성!)',
+    svg: `<svg viewBox="0 0 680 250" xmlns="http://www.w3.org/2000/svg">
+      <rect width="680" height="250" fill="#14161e"/>
+      <rect x="24" y="20" width="290" height="210" rx="14" fill="#1e222e" stroke="#363c4f" stroke-width="1.5"/>
+      <rect x="40" y="36" width="84" height="26" rx="7" fill="#f4d37d"/>
+      <text x="82" y="53" text-anchor="middle" font-size="11.5" font-weight="800" fill="#14151a">내 사진·영상</text>
+      <rect x="130" y="36" width="76" height="26" rx="7" fill="#2a3040"/>
+      <text x="168" y="53" text-anchor="middle" font-size="11" font-weight="700" fill="#cfd6e6">AI 이미지</text>
+      <rect x="212" y="36" width="86" height="26" rx="7" fill="#2a3040"/>
+      <text x="255" y="53" text-anchor="middle" font-size="11" font-weight="700" fill="#cfd6e6">AI 영상(Flow)</text>
+      <rect x="40" y="78" width="258" height="106" rx="12" fill="#171a24" stroke="#f4d37d" stroke-width="2" stroke-dasharray="6 5"/>
+      <text x="169" y="122" text-anchor="middle" font-size="24">📸</text>
+      <text x="169" y="148" text-anchor="middle" font-size="13" font-weight="800" fill="#ffffff">여기에 사진·MP4 끌어다 놓기</text>
+      <rect x="104" y="160" width="130" height="20" rx="6" fill="#f4d37d"/>
+      <text x="169" y="174" text-anchor="middle" font-size="10.5" font-weight="800" fill="#14151a">사진 / 영상 선택하기</text>
+      <circle cx="48" cy="84" r="14" fill="#f4d37d" class="vguide-pulse"/>
+      <text x="48" y="89" text-anchor="middle" font-size="13" font-weight="900" fill="#14151a">1</text>
+      <path d="M332 125 L376 125" stroke="#f4d37d" stroke-width="4" stroke-linecap="round"/>
+      <polygon points="374,116 392,125 374,134" fill="#f4d37d"/>
+      <rect x="408" y="20" width="248" height="210" rx="14" fill="#1e222e" stroke="#363c4f" stroke-width="1.5"/>
+      <text x="532" y="54" text-anchor="middle" font-size="13" font-weight="800" fill="#f4d37d">사진이 하나도 없다면?</text>
+      <rect x="428" y="72" width="208" height="58" rx="10" fill="#252b3b" stroke="#475069"/>
+      <text x="532" y="96" text-anchor="middle" font-size="12" font-weight="800" fill="#ffffff">🎨 [AI 이미지] 탭 클릭</text>
+      <text x="532" y="116" text-anchor="middle" font-size="11" fill="#b7c0d6">Gemini에서 무료로 4장 뚝딱!</text>
+      <rect x="428" y="144" width="208" height="58" rx="10" fill="#252b3b" stroke="#f4d37d" stroke-width="1.5"/>
+      <text x="532" y="168" text-anchor="middle" font-size="12" font-weight="800" fill="#f4d37d">🎬 [AI 영상 (Flow)] 탭 클릭</text>
+      <text x="532" y="188" text-anchor="middle" font-size="11" fill="#b7c0d6">내 사진이 움직이는 AI 영상으로!</text>
+      <circle cx="428" cy="146" r="14" fill="#f4d37d" class="vguide-pulse"/>
+      <text x="428" y="151" text-anchor="middle" font-size="13" font-weight="900" fill="#14151a">2</text>
+    </svg>`,
+    steps: [
+      '왼쪽 <strong>[사진 / 영상 선택하기]</strong> 버튼으로 내 폰·컴퓨터 사진이나 MP4를 올립니다.',
+      '사진이 없으면 <strong>[AI 이미지]</strong>나 <strong>[AI 영상 (Flow)]</strong> 탭에서 무료 구글 계정으로 바로 만들 수 있어요.',
+    ],
+  },
+  {
+    title: '2단계. 실제 Google Flow 한글 화면 그대로 따라하기!',
+    svg: `<svg viewBox="0 0 680 265" xmlns="http://www.w3.org/2000/svg">
+      <rect width="680" height="265" fill="#090a0d"/>
+      <text x="20" y="24" font-size="11.5" font-weight="700" fill="#9ca3af">실제 Google Flow (flow.google) 화면 순서대로 따라 누르세요</text>
+      <!-- Top Flow Modal Replica -->
+      <rect x="195" y="34" width="290" height="122" rx="14" fill="#181a20" stroke="#323644" stroke-width="1.5"/>
+      <rect x="207" y="44" width="128" height="28" rx="8" fill="#232630"/>
+      <text x="271" y="62" text-anchor="middle" font-size="11.5" fill="#9ca3af">🖼 이미지</text>
+      <rect x="343" y="44" width="130" height="28" rx="8" fill="#ffffff" stroke="#f4d37d" stroke-width="2.5"/>
+      <text x="408" y="62" text-anchor="middle" font-size="12" font-weight="800" fill="#111216">🎬 동영상</text>
+      <circle cx="472" cy="46" r="13" fill="#f4d37d" class="vguide-pulse"/>
+      <text x="472" y="51" text-anchor="middle" font-size="12.5" font-weight="900" fill="#14151a">1</text>
+
+      <rect x="207" y="80" width="128" height="28" rx="8" fill="#ffffff" stroke="#f4d37d" stroke-width="2.5"/>
+      <text x="271" y="98" text-anchor="middle" font-size="12" font-weight="800" fill="#111216">[ ] 프레임</text>
+      <rect x="343" y="80" width="130" height="28" rx="8" fill="#232630"/>
+      <text x="408" y="98" text-anchor="middle" font-size="11.5" fill="#9ca3af">소재</text>
+      <circle cx="207" cy="82" r="13" fill="#f4d37d" class="vguide-pulse"/>
+      <text x="207" y="87" text-anchor="middle" font-size="12.5" font-weight="900" fill="#14151a">2</text>
+
+      <rect x="207" y="116" width="128" height="26" rx="7" fill="#232630"/>
+      <text x="271" y="133" text-anchor="middle" font-size="11" fill="#9ca3af">16:9 가로</text>
+      <rect x="343" y="116" width="130" height="26" rx="7" fill="#2d3242" stroke="#f4d37d" stroke-width="2"/>
+      <text x="408" y="133" text-anchor="middle" font-size="11.5" font-weight="800" fill="#f4d37d">📱 9:16 세로 선택</text>
+
+      <!-- Bottom Flow Prompt Bar Replica -->
+      <rect x="96" y="170" width="488" height="78" rx="16" fill="#181a20" stroke="#363b4c" stroke-width="1.5"/>
+      <rect x="112" y="182" width="54" height="44" rx="10" fill="#262b38" stroke="#f4d37d" stroke-width="2.5"/>
+      <text x="139" y="209" text-anchor="middle" font-size="12.5" font-weight="800" fill="#ffffff">시작</text>
+      <circle cx="112" cy="182" r="13" fill="#f4d37d" class="vguide-pulse"/>
+      <text x="112" y="187" text-anchor="middle" font-size="12.5" font-weight="900" fill="#14151a">3</text>
+      <rect x="178" y="182" width="54" height="44" rx="10" fill="#20242f" stroke="#323644"/>
+      <text x="205" y="209" text-anchor="middle" font-size="11.5" fill="#8b92a6">종료</text>
+      <rect x="248" y="184" width="262" height="42" rx="10" fill="#101218" stroke="#f4d37d" stroke-width="1.8" stroke-dasharray="4 3"/>
+      <text x="379" y="209" text-anchor="middle" font-size="12" font-weight="800" fill="#f4d37d">여기에 Ctrl+V 붙여넣기!</text>
+      <circle cx="546" cy="205" r="20" fill="#f4d37d" class="vguide-pulse"/>
+      <text x="546" y="211" text-anchor="middle" font-size="18" font-weight="900" fill="#14151a">→</text>
+      <circle cx="566" cy="184" r="13" fill="#22c55e"/>
+      <text x="566" y="189" text-anchor="middle" font-size="12.5" font-weight="900" fill="#ffffff">4</text>
+    </svg>`,
+    steps: [
+      '구글 Flow가 열리면 가운데 메뉴에서 <strong>[동영상]</strong>을 먼저 누릅니다.',
+      '바로 아래 <strong>[프레임]</strong>과 <strong>[9:16]</strong>(유튜브 가로는 16:9)을 고릅니다.',
+      '아래쪽 <strong>[시작]</strong> 네모 칸을 눌러 내 사진을 올립니다.',
+      '<strong>"무엇을 만들고 싶으신가요?"</strong> 칸에 <strong>Ctrl+V</strong>로 붙여넣고 <strong>→</strong> 버튼을 누르면 영상 완성!',
+    ],
+  },
+  {
+    title: '3단계. 오른쪽 화면에서 추천 자막 · 배속 · 필터 1클릭 꾸미기',
+    svg: `<svg viewBox="0 0 680 250" xmlns="http://www.w3.org/2000/svg">
+      <rect width="680" height="250" fill="#14161e"/>
+      <rect x="24" y="20" width="290" height="210" rx="14" fill="#1e222e" stroke="#363c4f" stroke-width="1.5"/>
+      <text x="42" y="46" font-size="12.5" font-weight="800" fill="#f4d37d">✨ 이 화면 추천 자막 (클릭 시 적용)</text>
+      <rect x="40" y="60" width="258" height="40" rx="8" fill="#282f42" stroke="#f4d37d" stroke-width="2"/>
+      <text x="54" y="84" font-size="12" font-weight="800" fill="#ffffff">매일 손이 가는 [인생 텀블러]</text>
+      <rect x="40" y="108" width="258" height="36" rx="8" fill="#232838"/>
+      <text x="54" y="130" font-size="11.5" fill="#d2d8e6">다들 어디 거냐고 묻는 [텀블러]</text>
+      <rect x="40" y="152" width="258" height="36" rx="8" fill="#232838"/>
+      <text x="54" y="174" font-size="11.5" fill="#d2d8e6">이 [텀블러] 쓰고부터 달라진 하루</text>
+      <circle cx="290" cy="64" r="14" fill="#f4d37d" class="vguide-pulse"/>
+      <text x="290" y="69" text-anchor="middle" font-size="13" font-weight="900" fill="#14151a">1</text>
+
+      <rect x="340" y="20" width="316" height="210" rx="14" fill="#1e222e" stroke="#363c4f" stroke-width="1.5"/>
+      <text x="358" y="46" font-size="12.5" font-weight="800" fill="#ffffff">🎬 동영상 배속 · 자르기 · 색감 필터</text>
+      <rect x="358" y="62" width="52" height="30" rx="7" fill="#252b3b"/>
+      <text x="384" y="81" text-anchor="middle" font-size="11" font-weight="700" fill="#cfd6e6">0.5x</text>
+      <rect x="416" y="62" width="52" height="30" rx="7" fill="#252b3b"/>
+      <text x="442" y="81" text-anchor="middle" font-size="11" font-weight="700" fill="#cfd6e6">1.0x</text>
+      <rect x="474" y="62" width="58" height="30" rx="7" fill="#f4d37d"/>
+      <text x="503" y="81" text-anchor="middle" font-size="11.5" font-weight="900" fill="#14151a">1.5x</text>
+      <rect x="538" y="62" width="52" height="30" rx="7" fill="#252b3b"/>
+      <text x="564" y="81" text-anchor="middle" font-size="11" font-weight="700" fill="#cfd6e6">2.0x</text>
+      <circle cx="528" cy="62" r="14" fill="#f4d37d" class="vguide-pulse"/>
+      <text x="528" y="67" text-anchor="middle" font-size="13" font-weight="900" fill="#14151a">2</text>
+
+      <rect x="358" y="108" width="134" height="34" rx="8" fill="#252b3b" stroke="#4c5670"/>
+      <text x="425" y="129" text-anchor="middle" font-size="11.5" font-weight="700" fill="#ffffff">✂️ 분할 · ❄️ 정지컷</text>
+      <rect x="500" y="108" width="138" height="34" rx="8" fill="#252b3b" stroke="#4c5670"/>
+      <text x="569" y="129" text-anchor="middle" font-size="11.5" font-weight="700" fill="#f4d37d">🔇 무음 자동컷</text>
+      <rect x="358" y="156" width="280" height="54" rx="10" fill="#252b3b" stroke="#f4d37d" stroke-width="1.5"/>
+      <text x="498" y="179" text-anchor="middle" font-size="12" font-weight="800" fill="#ffffff">🎨 1클릭 색감 필터 6종</text>
+      <text x="498" y="198" text-anchor="middle" font-size="11" fill="#b7c0d6">감성필름 · 화사브이로그 · 선명먹방 · 뽀얀뷰티</text>
+    </svg>`,
+    steps: [
+      '오른쪽 <strong>[이 화면 추천 자막]</strong>에서 마음에 드는 문장을 클릭하면 자막이 바로 들어갑니다.',
+      '영상 컷은 <strong>0.5x~2.0x 배속</strong>, <strong>✂️ 분할</strong>, <strong>❄️ 정지컷</strong>, <strong>🔇 무음컷</strong>, <strong>🎨 색감 필터</strong>로 1초 만에 꾸밀 수 있어요.',
+    ],
+  },
+  {
+    title: '4단계. 완성 영상 저장하기 & 내 컴퓨터에서 파일 찾기',
+    svg: `<svg viewBox="0 0 680 250" xmlns="http://www.w3.org/2000/svg">
+      <rect width="680" height="250" fill="#14161e"/>
+      <rect x="24" y="24" width="632" height="56" rx="12" fill="#1e222e" stroke="#363c4f"/>
+      <text x="46" y="57" font-size="14" font-weight="900" fill="#f4d37d">CK CHALKIP 찰킵</text>
+      <rect x="502" y="34" width="138" height="36" rx="9" fill="#f4d37d"/>
+      <text x="571" y="57" text-anchor="middle" font-size="13" font-weight="900" fill="#14151a">내보내기 (9:16)</text>
+      <circle cx="502" cy="34" r="14" fill="#22c55e" class="vguide-pulse"/>
+      <text x="502" y="39" text-anchor="middle" font-size="13" font-weight="900" fill="#ffffff">1</text>
+
+      <rect x="56" y="106" width="256" height="114" rx="14" fill="#1e222e" stroke="#f4d37d" stroke-width="1.8"/>
+      <text x="184" y="142" text-anchor="middle" font-size="26">📂</text>
+      <text x="184" y="170" text-anchor="middle" font-size="13.5" font-weight="800" fill="#ffffff">[다운로드 (Downloads)] 폴더</text>
+      <text x="184" y="192" text-anchor="middle" font-size="11.5" fill="#b7c0d6">완성된 영상이 자동으로 저장됩니다</text>
+      <circle cx="66" cy="116" r="14" fill="#f4d37d" class="vguide-pulse"/>
+      <text x="66" y="121" text-anchor="middle" font-size="13" font-weight="900" fill="#14151a">2</text>
+
+      <rect x="368" y="106" width="256" height="114" rx="14" fill="#1e222e" stroke="#363c4f"/>
+      <text x="496" y="142" text-anchor="middle" font-size="26">⬇️</text>
+      <text x="496" y="170" text-anchor="middle" font-size="13.5" font-weight="800" fill="#ffffff">브라우저 우측 상단 ↓ 아이콘</text>
+      <text x="496" y="192" text-anchor="middle" font-size="11.5" fill="#b7c0d6">누르면 방금 만든 영상을 바로 재생!</text>
+    </svg>`,
+    steps: [
+      '화면 오른쪽 맨 위의 <strong>[내보내기]</strong> 버튼을 누르면 고화질 영상으로 저장됩니다.',
+      '저장이 끝나면 컴퓨터의 <strong>[다운로드]</strong> 폴더 또는 브라우저 오른쪽 위 <strong>↓ 아이콘</strong>에서 바로 확인하세요!',
+    ],
+  },
+];
+
+let vguideIdx = 0;
+let vguideTimer = null;
+
+function stopVguideAutoPlay() {
+  if (vguideTimer) {
+    clearInterval(vguideTimer);
+    vguideTimer = null;
+  }
+  const btn = $('btnVguideAutoPlay');
+  if (btn) btn.textContent = '▶ 영상처럼 자동 넘김';
+}
+
+function renderVisualGuideSlide(idx) {
+  const safe = ((idx % VISUAL_GUIDE_SLIDES.length) + VISUAL_GUIDE_SLIDES.length) % VISUAL_GUIDE_SLIDES.length;
+  vguideIdx = safe;
+  const slide = VISUAL_GUIDE_SLIDES[safe];
+  const stage = $('vguideStage');
+  if (stage) {
+    const stepsHtml = slide.steps
+      .map((txt, i) => `<li><span class="vguide-num">${i + 1}</span><span>${txt}</span></li>`)
+      .join('');
+    stage.innerHTML = `
+      <div class="vguide-visual-wrap">${slide.svg}</div>
+      <div class="vguide-caption">
+        <h3>${slide.title}</h3>
+        <ol class="vguide-steps-ol">${stepsHtml}</ol>
+      </div>
+    `;
+  }
+  if ($('vguideCounter')) $('vguideCounter').textContent = `${safe + 1} / ${VISUAL_GUIDE_SLIDES.length} 단계`;
+  document.querySelectorAll('#vguideStepTabs .vguide-step-tab').forEach((t) => {
+    t.classList.toggle('active', Number(t.dataset.slide) === safe);
+  });
+  if ($('btnVguideNext')) {
+    $('btnVguideNext').textContent = safe === VISUAL_GUIDE_SLIDES.length - 1 ? '완료 (닫기)' : '다음 그림 ▶';
+  }
+}
+
+function openVisualGuideModal(startSlide = 0) {
+  stopVguideAutoPlay();
+  renderVisualGuideSlide(startSlide);
+  $('helpFaqModal')?.classList.add('hidden');
+  $('visualGuideModal')?.classList.remove('hidden');
+}
+
+$('btnOpenVisualGuideBanner')?.addEventListener('click', () => openVisualGuideModal(0));
+$('btnOpenVisualGuideFromFaq')?.addEventListener('click', () => openVisualGuideModal(0));
+$('btnOpenFlowVisualGuide')?.addEventListener('click', () => openVisualGuideModal(1));
+$('btnCloseVisualGuide')?.addEventListener('click', () => {
+  stopVguideAutoPlay();
+  $('visualGuideModal')?.classList.add('hidden');
+});
+$('btnVguidePrev')?.addEventListener('click', () => {
+  stopVguideAutoPlay();
+  renderVisualGuideSlide(vguideIdx - 1);
+});
+$('btnVguideNext')?.addEventListener('click', () => {
+  stopVguideAutoPlay();
+  if (vguideIdx === VISUAL_GUIDE_SLIDES.length - 1) {
+    $('visualGuideModal')?.classList.add('hidden');
+  } else {
+    renderVisualGuideSlide(vguideIdx + 1);
+  }
+});
+$('btnVguideAutoPlay')?.addEventListener('click', () => {
+  if (vguideTimer) {
+    stopVguideAutoPlay();
+    return;
+  }
+  const btn = $('btnVguideAutoPlay');
+  if (btn) btn.textContent = '⏸ 자동 넘김 멈추기';
+  vguideTimer = setInterval(() => {
+    renderVisualGuideSlide(vguideIdx + 1);
+  }, 4500);
+});
+$('vguideStepTabs')?.addEventListener('click', (e) => {
+  const tab = e.target.closest('.vguide-step-tab[data-slide]');
+  if (!tab) return;
+  stopVguideAutoPlay();
+  renderVisualGuideSlide(Number(tab.dataset.slide));
+});
+
+// Live-sync Step 2 product/title typing into Right Inspector Auto Subtitle Recs & Flow Director!
+$('prodName')?.addEventListener('input', () => {
+  state.product.name = $('prodName').value;
+  const sc = state.scenes.find((s) => s.id === state.selectedSceneId);
+  if (sc) {
+    autoSubRecState.aiCache.delete(sc.id);
+    renderSceneAutoSubRecs(sc);
+  }
+  if (!$('sourcePaneFlow')?.classList.contains('hidden')) {
+    flowDirectorState.userEditedPrompt = false;
+    renderFlowDirector();
   }
 });
 

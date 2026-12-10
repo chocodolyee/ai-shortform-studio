@@ -853,7 +853,7 @@ function drawTopProgressAndBrand(ctx, state, sceneIndex, localProgress) {
   }
 
   if (design.showWatermark) {
-    const brandText = settings.brandName || '동화스포츠';
+    const brandText = settings.brandName || 'CHALKIP';
     const handleText = settings.igHandle || '@donghwa_sports';
 
     ctx.save();

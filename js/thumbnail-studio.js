@@ -167,17 +167,20 @@ export function autoDesignThumbnailFromProject(state, explicitThemeKey = null) {
   const origP = parsePriceNum(prod.originalPrice);
   const saleP = parsePriceNum(prod.salePrice);
   const discountPct = origP > saleP && saleP > 0 ? Math.round(((origP - saleP) / origP) * 100) : 0;
+  const isLegacySportsText = (txt) => /스포츠\s*아이템|득근|트레이닝\s*기어|운동인/.test(String(txt || ''));
 
   let themeKey = explicitThemeKey;
   if (!themeKey || themeKey === 'auto') {
     const tid = state?.topicId || '';
+    const isSportsTopicOrName =
+      tid === 'fitness-diet' || /헬스|운동|러닝|축구|풋살|덤벨|바벨|로잉|크로스핏/.test(prodName);
     if (tid === 'travel-vlog' || tid === 'food-cafe' || tid === 'baby-family' || tid === 'pet-animal' || tid === 'beauty-ootd') {
       themeKey = 'vlog-lookbook';
     } else if (tid === 'info-review') {
       themeKey = 'review-vs';
     } else if (tid === 'longform-youtube') {
       themeKey = 'tutorial-tip';
-    } else if (tid === 'fitness-diet') {
+    } else if (isSportsTopicOrName) {
       themeKey = 'sports-pro';
     } else if (discountPct >= 15 || prod.tone === 'sale' || tid === 'commerce-ad') {
       themeKey = state?.design?.template === 'luxury-dark' ? 'luxury-cf' : 'commerce-sale';
@@ -191,41 +194,46 @@ export function autoDesignThumbnailFromProject(state, explicitThemeKey = null) {
   }
   const theme = THUMB_THEMES.find((t) => t.key === themeKey) || THUMB_THEMES[0];
 
-  // Pick crisp headline from project context
+  // Pick crisp headline strictly matching the user's real product/title (never stale sports placeholders!)
   let headline = '';
   const rawHook = (firstScene.headline || '').trim();
-  if (rawHook) {
-    headline = rawHook;
-  } else if (prodName) {
-    const shortName = prodName.length > 14 ? prodName.slice(0, 14) : prodName;
+  const safeHook = rawHook && !isLegacySportsText(rawHook) ? rawHook : '';
+  const cleanProdName = prodName && !isLegacySportsText(prodName) ? prodName : '';
+
+  if (cleanProdName && (!safeHook || !safeHook.includes(cleanProdName.slice(0, Math.min(4, cleanProdName.length))))) {
+    const shortName = cleanProdName.length > 15 ? cleanProdName.slice(0, 15) : cleanProdName;
     if (themeKey === 'commerce-sale') {
-      headline = `${shortName}\n[${discountPct > 0 ? `${discountPct}% 파격특가` : '역대급 특가'}]`;
+      headline = `${shortName}\n[${discountPct > 0 ? `${discountPct}% 파격특가` : '실사용 추천 픽'}]`;
     } else if (themeKey === 'luxury-cf') {
       headline = `${shortName}\n[압도적 디테일]`;
     } else if (themeKey === 'review-vs') {
       headline = `${shortName}\n[솔직 실사용 후기]`;
     } else if (themeKey === 'shock-warning') {
-      headline = `이거 모르고 사면\n[무조건 후회합니다]`;
+      headline = `${shortName}\n[사기 전 꼭 보세요]`;
     } else if (themeKey === 'tutorial-tip') {
       headline = `${shortName}\n[핵심 3가지 정리]`;
     } else {
       headline = `${shortName}\n[직접 써봤습니다]`;
     }
+  } else if (safeHook) {
+    headline = safeHook;
   } else {
-    headline = '조회수 터지는\n[프로 썸네일] 완성';
+    headline = '조회수 터지는\n[감성 썸네일] 완성';
   }
 
   let badge = theme.defaultBadge;
   if (discountPct >= 10 && themeKey === 'commerce-sale') {
     badge = `🔥 ${discountPct}% 단독 할인`;
-  } else if (firstScene.badge && themeKey === 'luxury-cf') {
+  } else if (firstScene.badge && themeKey === 'luxury-cf' && !isLegacySportsText(firstScene.badge)) {
     badge = firstScene.badge;
   }
 
+  const rawSub = (firstScene.subtext || '').trim();
+  const safeSub = rawSub && !isLegacySportsText(rawSub) ? rawSub : '';
   const subtext =
-    (firstScene.subtext || '').trim() ||
-    (prod.features ? prod.features.split(/[,·\n]/)[0].trim().slice(0, 22) : '') ||
-    `${(state?.settings?.brandName || '').trim() || 'AI STUDIO'} 추천 픽`;
+    (prod.features ? prod.features.split(/[,·\n]/)[0].trim().slice(0, 24) : '') ||
+    safeSub ||
+    (cleanProdName ? `${cleanProdName} 핵심 포인트` : 'CHALKIP 추천 픽');
 
   let tag = theme.defaultTag;
   if (saleP > 0) {

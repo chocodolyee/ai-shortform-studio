@@ -139,6 +139,7 @@
     <div id="easyModeBanner" class="easy-mode-banner">
       <span><strong class="hl-em">3단계 초간단 완성</strong> — ① <strong class="hl-em">사진·영상 올리기</strong> (없으면 Gemini·Flow AI) → ② 제목 쓰고 <strong class="hl-em">원클릭 자동 완성</strong> → ③ 우측 상단 <strong class="hl-em">내보내기</strong></span>
       <div style="display:flex;align-items:center;gap:6px;">
+        <button id="btnOpenVisualGuideBanner" type="button" class="btn btn-accent btn-xs" title="어르신·초보자도 10초 만에 따라하는 그림·영상식 사용설명서">📖 그림 설명서</button>
         <button id="btnChangeTopicBanner" type="button" class="btn btn-outline btn-xs">주제 바꾸기 (9종)</button>
         <button id="btnSwitchToProBanner" type="button" class="btn btn-ghost btn-xs">전문가 기능 모두 보기</button>
       </div>
@@ -289,16 +290,19 @@
               </div>
             </div>
 
-            <!-- MODE C: Photo + Category Matched Google Flow AI Video Director (Free Google Account Login Flow!) -->
+            <!-- MODE C: Photo + Category Matched Google Flow AI Video Director (Korean Flow UI!) -->
             <div id="sourcePaneFlow" class="ai-concept-pane hidden">
               <div class="form-grid" style="gap:8px;">
                 <div class="field">
                   <div class="flow-subhead">
-                    <label>① 영상으로 만들 기준 사진 (선택 시 사진·카테고리 맞춤 추천!)</label>
-                    <label class="flow-mini-upload-btn" title="내 사진 1장을 바로 올려 맞춤 영상 프롬프트를 추천받습니다">
-                      + 사진 추가
-                      <input type="file" id="inputFlowPhotoFile" accept="image/*,.heic,.heif" hidden />
-                    </label>
+                    <label class="inspector-key-label">기준 사진 선택</label>
+                    <div style="display:flex;align-items:center;gap:4px;">
+                      <button id="btnOpenFlowVisualGuide" type="button" class="flow-mini-link" title="실제 Google Flow 한글 화면으로 보는 10초 따라하기 그림 설명서">📖 따라하기</button>
+                      <label class="flow-mini-upload-btn" title="내 사진을 올려 맞춤 영상 프롬프트를 추천받습니다">
+                        + 사진 추가
+                        <input type="file" id="inputFlowPhotoFile" accept="image/*,.heic,.heif" multiple hidden />
+                      </label>
+                    </div>
                   </div>
                   <div id="flowPhotoPicker" class="flow-photo-picker" role="listbox" aria-label="영상화할 기준 사진 선택"></div>
                   <div id="flowAnalysisBadge" class="flow-analysis-badge"></div>
@@ -306,15 +310,15 @@
 
                 <div class="field" id="flowRecSection">
                   <div class="flow-subhead">
-                    <label id="flowRecHeading">② 사진 · 카테고리 맞춤 움직임 추천 (1클릭 선택)</label>
-                    <button id="btnFlowVisionAnalyze" type="button" class="flow-mini-link" title="Gemini API 키 연결 시 AI가 사진 속 물체·배경을 직접 보고 초정밀 추천을 생성합니다">🔍 정밀분석</button>
+                    <label id="flowRecHeading" class="inspector-key-label">맞춤 움직임 추천 (1클릭)</label>
+                    <button id="btnFlowVisionAnalyze" type="button" class="flow-mini-link" title="Gemini API 키 연결 시 AI가 사진 속 물체·배경을 직접 보고 초정밀 추천을 생성합니다">🔍 AI 정밀분석</button>
                   </div>
                   <div id="flowRecCards" class="flow-rec-cards"></div>
                 </div>
 
                 <div class="field">
-                  <label for="flowCustomWishInput">③ 원하는 움직임 · 느낌 추가 (입력하면 아래 프롬프트가 바로 바뀝니다!)</label>
-                  <input id="flowCustomWishInput" type="text" placeholder="예: 고양이가 하품하게 / 김이 모락모락 / 더 천천히 줌인 / 벚꽃 잎 날리게" />
+                  <label for="flowCustomWishInput">원하는 움직임 · 느낌 추가 (입력하면 프롬프트가 바로 바뀝니다)</label>
+                  <input id="flowCustomWishInput" type="text" placeholder="예: 텀블러에 물방울이 맺히게 / 고양이가 하품하게 / 천천히 줌인" />
                   <div class="ai-concept-chips" id="flowWishChips" aria-label="원하는 움직임 빠른 추가">
                     <button type="button" class="micro-toggle" data-wish="더 천천히 부드러운 슬로우모션">+ 천천히</button>
                     <button type="button" class="micro-toggle" data-wish="따뜻한 햇살이 반짝이게">+ 햇살 반짝</button>
@@ -327,26 +331,26 @@
 
                 <details class="flow-prompt-fold" id="flowPromptFold">
                   <summary class="flow-prompt-fold-summary">
-                    <span>④ 생성된 Flow 프롬프트 원문 보기 · 직접 수정</span>
+                    <span>📝 생성된 Flow 프롬프트 원문 보기 · 직접 수정</span>
                     <button id="btnFlowResetPrompt" type="button" class="flow-mini-link" title="추천 프롬프트로 다시 맞춤 생성">↻ 초기화</button>
                   </summary>
                   <div style="margin-top:6px;">
-                    <textarea id="flowPromptPreview" class="flow-prompt-preview" rows="4" placeholder="사진과 추천 움직임을 고르면 Google Flow에 바로 붙여넣을 프롬프트가 자동 완성됩니다."></textarea>
+                    <textarea id="flowPromptPreview" class="flow-prompt-preview" rows="5" placeholder="사진과 추천 움직임을 고르면 Google Flow에 바로 붙여넣을 프롬프트가 자동 완성됩니다."></textarea>
                   </div>
                 </details>
 
-                <button id="btnCopyPromptToFlow" type="button" class="btn btn-primary full-width btn-hero-cta" title="위 프롬프트를 복사하고 Google Flow(flow.google) 창을 바로 엽니다">
+                <button id="btnCopyPromptToFlow" type="button" class="btn btn-primary full-width btn-hero-cta" title="맞춤 프롬프트를 복사하고 Google Flow(flow.google) 창을 바로 엽니다">
                   🎬 프롬프트 복사 → Google Flow 열기 ↗
                 </button>
                 <div id="flowReplaceRow" class="flow-replace-row">
-                  <button id="btnReplaceCutWithFlowMp4" type="button" class="btn btn-accent btn-sm full-width" title="Google Flow에서 완성한 MP4를 선택하면 자막·순서는 유지한 채 이 사진 컷만 영상으로 자동 교체합니다">
-                    🔄 완성된 Flow MP4로 이 사진 컷 교체하기
+                  <button id="btnReplaceCutWithFlowMp4" type="button" class="btn btn-accent btn-sm full-width" title="Google Flow에서 완성한 MP4를 선택하면 자막·순서는 유지한 채 영상으로 반영합니다">
+                    🔄 완성된 Flow 영상(MP4) 불러오기
                   </button>
-                  <input type="file" id="inputFlowReplaceMp4" accept="video/*,.mp4,.mov,.webm" hidden />
+                  <input type="file" id="inputFlowReplaceMp4" accept="video/*,.mp4,.mov,.webm" multiple hidden />
                 </div>
                 <div id="aiFlowStatusBox" class="ai-gen-status-box hidden" role="status" aria-live="polite"></div>
                 <p class="hint" id="aiFlowHint" style="margin:0;">
-                  <strong class="hl-em">무료 구글 계정 OK!</strong> Flow에 사진 넣고 <strong class="hl-em">Ctrl+V</strong> → 완성 MP4로 위 버튼에서 컷 교체!
+                  <strong class="hl-em">Flow 사용법:</strong> <strong class="hl-em">[동영상] → [프레임] → [시작]</strong>에 사진 넣고 <strong class="hl-em">Ctrl+V</strong> → 완성 MP4 불러오기!
                 </p>
               </div>
             </div>
@@ -393,12 +397,16 @@
                 <div class="field">
                   <label for="prodCategory">카테고리</label>
                   <select id="prodCategory">
+                    <option value="general" selected>생활 · 리빙 · 잡화 (기본)</option>
+                    <option value="living">주방 · 텀블러 · 인테리어</option>
+                    <option value="beauty">뷰티 · 패션 · 화장품</option>
+                    <option value="food">식품 · 카페 · 디저트</option>
                     <option value="fitness">헬스 / 트레이닝</option>
                     <option value="running">러닝 / 운동화</option>
                     <option value="soccer">축구 / 풋살</option>
                     <option value="apparel">스포츠 의류</option>
                     <option value="racket">배드민턴 / 테니스</option>
-                    <option value="outdoor">아웃도어 / 용품</option>
+                    <option value="outdoor">아웃도어 / 캠핑</option>
                   </select>
                 </div>
                 <div class="field">
@@ -1529,6 +1537,14 @@
                 <button type="button" class="emoji-chip" data-emoji="👏">👏</button>
                 <button type="button" class="emoji-chip" data-emoji="💯">💯</button>
               </div>
+              <!-- Screen-Aware Auto Subtitle Recommendations (1-Click Apply!) -->
+              <div id="sceneAutoSubRecBox" class="auto-sub-rec-box">
+                <div class="auto-sub-rec-head">
+                  <span>✨ <strong class="hl-em">이 화면 추천 자막</strong> (클릭 시 바로 적용)</span>
+                  <button id="btnRefreshAutoSubRecs" type="button" class="flow-mini-link" title="현재 컷의 화면·색감·주제를 다시 분석해 새 추천 자막 3안을 제안합니다 (API 키 있으면 AI 화면 직접 인식)">🔍 화면 인식</button>
+                </div>
+                <div id="sceneAutoSubRecList" class="auto-sub-rec-list"></div>
+              </div>
             </div>
 
             <div class="field-row">
@@ -2395,6 +2411,10 @@
         <h2 id="helpFaqTitle">막혔을 때 5초 해결 도움말</h2>
         <button id="btnCloseHelpFaq" type="button" class="btn btn-ghost btn-sm" aria-label="도움말 닫기">✕</button>
       </div>
+      <div class="faq-guide-cta-bar">
+        <span>처음 쓰시거나 글이 어렵다면 그림으로 10초 만에 따라해 보세요!</span>
+        <button id="btnOpenVisualGuideFromFaq" type="button" class="btn btn-primary btn-sm">📖 그림·영상식 사용설명서 보기</button>
+      </div>
       <div class="bulk-sub-list" style="max-height:62vh;">
         <div class="faq-item-box">
           <strong>1. 아이폰 사진(.HEIC)이 안 올라가요!</strong>
@@ -2427,6 +2447,40 @@
       </div>
       <div class="modal-footer">
         <button id="btnCloseHelpFaqFooter" type="button" class="btn btn-primary btn-sm">확인했어요</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Beginner & Senior Visual Illustrated Step-by-Step Guide Modal (Interactive Slideshow!) -->
+  <div id="visualGuideModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="visualGuideTitle">
+    <div class="modal-backdrop" data-close-modal="visualGuideModal"></div>
+    <div class="modal-card modal-card-vguide">
+      <div class="modal-header">
+        <div>
+          <h2 id="visualGuideTitle">📖 그림으로 보는 4단계 초보자 사용설명서</h2>
+          <p class="hint" style="margin:2px 0 0 0;">글을 다 읽지 않아도 그림 속 <strong class="hl-em">황금 번호(①→②→③→④)</strong>만 순서대로 눌러 따라하시면 됩니다!</p>
+        </div>
+        <button id="btnCloseVisualGuide" type="button" class="btn btn-ghost btn-sm" aria-label="그림 설명서 닫기">✕</button>
+      </div>
+
+      <div class="vguide-step-tabs" id="vguideStepTabs" role="tablist">
+        <button type="button" class="vguide-step-tab active" data-slide="0">1. 사진 올리기</button>
+        <button type="button" class="vguide-step-tab" data-slide="1">2. Google Flow 영상 만들기</button>
+        <button type="button" class="vguide-step-tab" data-slide="2">3. 추천 자막·배속 꾸미기</button>
+        <button type="button" class="vguide-step-tab" data-slide="3">4. 영상 저장·찾기</button>
+      </div>
+
+      <div id="vguideStage" class="vguide-stage"></div>
+
+      <div class="vguide-footer">
+        <div class="vguide-auto-group">
+          <button id="btnVguideAutoPlay" type="button" class="btn btn-accent btn-sm">▶ 영상처럼 자동 넘김</button>
+          <span id="vguideCounter" class="hint" style="margin:0;font-weight:700;">1 / 4 단계</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button id="btnVguidePrev" type="button" class="btn btn-outline btn-sm">◀ 이전 그림</button>
+          <button id="btnVguideNext" type="button" class="btn btn-primary btn-sm">다음 그림 ▶</button>
+        </div>
       </div>
     </div>
   </div>

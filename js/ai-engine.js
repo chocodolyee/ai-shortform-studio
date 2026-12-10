@@ -1,6 +1,26 @@
 // Reels Ad Script, Detail-Page Auto-Extractor & Latest Gemini 4 / Gemini 3.8 TTS Engine
 
 const CATEGORY_META = {
+  general: {
+    label: '추천 아이템',
+    hook: '직접 써보고 반한\n인생 필수 아이템!',
+    tags: '#추천템 #내돈내산 #솔직리뷰 #데일리템 #꿀템',
+  },
+  living: {
+    label: '리빙·생활·주방',
+    hook: '매일 쓰는 거니까\n퀄리티가 달라야죠!',
+    tags: '#리빙템 #생활꿀템 #인테리어소품 #주방템 #자취필수템',
+  },
+  beauty: {
+    label: '뷰티·패션',
+    hook: '분위기가 달라지는\n데일리 감성 픽!',
+    tags: '#뷰티추천 #패션템 #데일리룩 #인생템 #감성아이템',
+  },
+  food: {
+    label: '푸드·카페',
+    hook: '한 입에 반해버린\n진짜 맛있는 픽!',
+    tags: '#맛집추천 #카페투어 #홈카페 #간식추천 #먹스타그램',
+  },
   running: {
     label: '러닝화',
     hook: '러닝 기록이 달라지는\n결정적 한 끗!',
@@ -13,23 +33,23 @@ const CATEGORY_META = {
   },
   fitness: {
     label: '헬스·트레이닝',
-    hook: '득근 효율 200% 올리는\n필수 트레이닝 기어!',
+    hook: '운동 효율을 높이는\n트레이닝 필수 기어!',
     tags: '#헬스타그램 #오운완 #운동용품 #홈트 #웨이트트레이닝',
   },
   apparel: {
     label: '스포츠 의류',
-    hook: '입는 순간 핏이 다른\n기능성 스포츠웨어!',
-    tags: '#스포츠웨어 #운동복추천 #애슬레저룩 #오운완 #데일리운동복',
+    hook: '입는 순간 핏이 다른\n기능성 웨어!',
+    tags: '#애슬레저룩 #운동복추천 #오운완 #데일리웨어',
   },
   racket: {
     label: '배드민턴·테니스',
-    hook: '스매싱 파워가 달라지는\n프로급 밸런스!',
-    tags: '#배드민턴 #테니스 #민턴스타그램 #테니스용품 #라켓스포츠',
+    hook: '플레이가 달라지는\n프로급 밸런스!',
+    tags: '#배드민턴 #테니스 #라켓스포츠 #운동용품',
   },
   outdoor: {
-    label: '아웃도어',
+    label: '아웃도어·캠핑',
     hook: '어디서나 가볍고 완벽한\n아웃도어 필수템!',
-    tags: '#아웃도어 #등산용품 #캠핑용품 #액티비티 #주말운동',
+    tags: '#아웃도어 #캠핑용품 #등산용품 #주말나들이',
   },
 };
 
@@ -76,16 +96,21 @@ function extractJsonObject(rawText) {
 
 export function generateBuiltinReelsPlan(product, assets, settings) {
   const brand = (settings.brandName || '').trim() || '내 채널';
-  const name = product.name?.trim() || '베스트 스포츠 아이템';
-  const cat = CATEGORY_META[product.category] || CATEGORY_META.running;
+  const name = product.name?.trim() || '오늘의 추천 아이템';
+  const isSportsName = /헬스|운동|러닝|축구|풋살|덤벨|바벨|로잉|요가|필라테스|배드민턴|테니스|크로스핏/.test(name);
+  const effectiveCatKey =
+    product.category && CATEGORY_META[product.category] && (product.category !== 'fitness' || isSportsName)
+      ? product.category
+      : 'general';
+  const cat = CATEGORY_META[effectiveCatKey] || CATEGORY_META.general;
   const featureLines = (product.features || '')
     .split('\n')
     .map((s) => s.trim())
     .filter(Boolean);
 
-  const f1 = featureLines[0] || '제품 핵심 특징 1 (입력 필요)';
-  const f2 = featureLines[1] || '제품 핵심 특징 2 (입력 필요)';
-  const f3 = featureLines[2] || '배송·구매 혜택 (입력 필요)';
+  const f1 = featureLines[0] || `${name} 핵심 포인트 1`;
+  const f2 = featureLines[1] || `${name} 디테일 & 활용성`;
+  const f3 = featureLines[2] || '지금 바로 확인해 보세요';
 
   const orig = product.originalPrice?.trim();
   const sale = product.salePrice?.trim();
@@ -93,17 +118,19 @@ export function generateBuiltinReelsPlan(product, assets, settings) {
     ? orig
       ? `정가 ${orig}원 → 특가 ${sale}원`
       : `지금 ${sale}원 특가 진행중`
-    : '지금 한정 특가 혜택 진행중';
+    : '지금 한정 혜택 진행중';
 
   const pickAsset = (idx) => (assets.length ? assets[idx % assets.length].id : null);
 
   const toneHook =
     product.tone === 'promo'
-      ? `지금 안 사면 품절!\n${name} 한정특가`
+      ? `지금 안 사면 품절!\n[${name}] 한정특가`
       : product.tone === 'premium'
-      ? `완벽한 퍼포먼스의 시작\n${name}`
+      ? `매일의 품격을 바꾸는\n[${name}]`
       : product.tone === 'friendly'
-      ? `요즘 운동인들이 다 찾는\n${name} 핵심만 정리!`
+      ? `요즘 다들 찾는 이유!\n[${name}] 핵심 정리`
+      : name !== '오늘의 추천 아이템'
+      ? `직접 써보고 반한\n[${name}] 실사용 리뷰`
       : cat.hook;
 
   const scenes = [
@@ -114,7 +141,7 @@ export function generateBuiltinReelsPlan(product, assets, settings) {
       badge: 'HOT PICK',
       headline: toneHook,
       subtext: name,
-      narration: `요즘 운동인들 사이에서 주목받는 ${name}, 핵심만 빠르게 확인해보세요!`,
+      narration: `요즘 주목받는 ${name}, 핵심 포인트만 빠르게 확인해보세요!`,
       motion: 'multi-angle',
       assetId: pickAsset(0),
     },
