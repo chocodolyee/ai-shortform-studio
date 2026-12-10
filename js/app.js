@@ -466,6 +466,10 @@ async function restoreProjectFromData(data) {
   syncAllControlsFromState();
   if (typeof syncAvatarPipUiFromState === 'function') syncAvatarPipUiFromState();
   applyAudioAndFxState();
+  if (typeof flowDirectorState !== 'undefined') {
+    flowDirectorState.selectedRecIdx = 0;
+    flowDirectorState.userEditedPrompt = false;
+  }
   renderAssetList();
   renderSceneTimeline();
   renderSceneInspector();
@@ -1171,12 +1175,21 @@ function renderAssetList() {
       asset.type === 'video'
         ? `<video src="${asset.dataUrl}#t=0.2" muted playsinline style="width:100%;height:100%;object-fit:cover;display:block;"></video>`
         : `<img src="${asset.dataUrl}" alt="${asset.name}" />`;
+    const flowBtnHtml =
+      asset.type !== 'video'
+        ? `<button type="button" class="asset-flow-btn" title="이 사진으로 Google Flow AI 영상 프롬프트 추천받기">🎬 Flow</button>`
+        : '';
     item.innerHTML = `
       ${thumbHtml}
       <span class="asset-idx">${asset.type === 'video' ? `🎬 ${idx + 1}` : idx + 1}</span>
       <button class="asset-del" title="미디어 삭제">✕</button>
+      ${flowBtnHtml}
       <select class="asset-angle-select" title="이 미디어의 실제 촬영 각도">${optionsHtml}</select>
     `;
+    item.querySelector('.asset-flow-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openFlowDirectorForAsset(asset.id);
+    });
     item.querySelector('.asset-angle-select').addEventListener('change', (e) => {
       asset.angle = e.target.value;
       renderAngleChecklist();
@@ -1196,6 +1209,7 @@ function renderAssetList() {
   });
 
   renderAngleChecklist();
+  if (typeof renderFlowDirector === 'function') renderFlowDirector();
 }
 
 let draggedSceneId = null;
@@ -6164,6 +6178,10 @@ async function loadBf1002rProject() {
 
   syncAllControlsFromState();
   applyAudioAndFxState();
+  if (typeof flowDirectorState !== 'undefined') {
+    flowDirectorState.selectedRecIdx = 0;
+    flowDirectorState.userEditedPrompt = false;
+  }
   renderAssetList();
   renderSceneTimeline();
   renderSceneInspector();
@@ -6401,6 +6419,10 @@ async function loadForceBumperProject() {
   updateUndoRedoButtons();
   syncAllControlsFromState();
   applyAudioAndFxState();
+  if (typeof flowDirectorState !== 'undefined') {
+    flowDirectorState.selectedRecIdx = 0;
+    flowDirectorState.userEditedPrompt = false;
+  }
   renderAssetList();
   renderSceneTimeline();
   renderSceneInspector();
@@ -7351,6 +7373,10 @@ async function selectCreatorTopic(topicId, { loadSample = false, closeWizard = t
   if ($('igCaption')) $('igCaption').value = state.caption || '';
   if ($('igHashtags')) $('igHashtags').value = state.hashtags || '';
   applyAudioAndFxState();
+  if (typeof flowDirectorState !== 'undefined') {
+    flowDirectorState.selectedRecIdx = 0;
+    flowDirectorState.userEditedPrompt = false;
+  }
   renderAssetList();
   renderSceneTimeline();
   renderSceneInspector();
@@ -7416,11 +7442,11 @@ function initTopicWizard() {
     setStep1SourceMode(mode);
     const leftPanel = document.querySelector('.panel-left');
     if (leftPanel) leftPanel.scrollTop = 0;
-    const focusEl = mode === 'flow' ? $('aiVideoConceptInput') : $('aiImageConceptInput');
+    const focusEl = mode === 'flow' ? $('flowCustomWishInput') : $('aiImageConceptInput');
     setTimeout(() => focusEl?.focus(), 60);
     showToast(
       mode === 'flow'
-        ? '🎬 Google Flow AI 영상 만들기 준비 완료! 장면을 적거나 예시를 누른 뒤 버튼을 클릭하세요.'
+        ? '🎬 사진·카테고리 맞춤 Flow 영상 디렉터 준비 완료! 추천을 고르거나 원하는 움직임을 적어보세요.'
         : '🎨 Gemini AI 이미지 만들기 준비 완료! 원하는 그림을 적거나 예시를 누른 뒤 버튼을 클릭하세요.',
       4500
     );
@@ -7749,6 +7775,9 @@ function setStep1SourceMode(mode) {
     $(btnId)?.setAttribute('aria-selected', active ? 'true' : 'false');
     $(paneId)?.classList.toggle('hidden', !active);
   });
+  if (safeMode === 'flow') {
+    renderFlowDirector();
+  }
 }
 
 $('btnSourceTabUpload')?.addEventListener('click', () => setStep1SourceMode('upload'));
@@ -7767,89 +7796,680 @@ function setAiFlowStatus(kind, html) {
   box.innerHTML = html;
 }
 
-if ($('aiFlowConceptChips')) {
-  $('aiFlowConceptChips').addEventListener('click', (e) => {
-    const btn = e.target.closest('button[data-concept]');
-    if (!btn) return;
-    if ($('aiVideoStyleSelect') && btn.dataset.vstyle) {
-      $('aiVideoStyleSelect').value = btn.dataset.vstyle;
+// ============================================================================
+// PHOTO + CATEGORY MATCHED GOOGLE FLOW AI VIDEO DIRECTOR (I2V & T2V)
+// ============================================================================
+const FLOW_CATEGORY_RECS = {
+  'travel-vlog': [
+    {
+      title: '🌅 바람·햇살 감성 슬로우 줌인',
+      desc: '풍경과 인물에 잔잔한 바람·햇살이 흐르며 부드럽게 다가가는 브이로그 무드',
+      motionEn: 'gentle natural breeze swaying surroundings, soft warm sunlight shimmering subtly across the scenery, lifelike atmospheric depth',
+      cameraEn: 'slow cinematic dolly-in camera movement keeping the main subject perfectly stable',
+    },
+    {
+      title: '🌊 하늘·물결·배경 살아있는 패닝',
+      desc: '구름·물결·나뭇잎이 자연스럽게 움직이며 옆으로 넓게 펼쳐지는 여행 컷',
+      motionEn: 'drifting soft clouds, rippling water reflections and subtle organic background motion while preserving the exact composition',
+      cameraEn: 'silky smooth slow horizontal panning shot across the scenic frame',
+    },
+    {
+      title: '🎞️ 필름 감성 시네마틱 스틸 무드',
+      desc: '카메라는 차분히 고정하고 사진 속 공기감·빛결만 살아 움직이는 감성 컷',
+      motionEn: 'calm lifelike breathing motion, subtle floating sunlit dust motes and gentle swaying foliage, aesthetic 35mm film mood',
+      cameraEn: 'ultra-steady subtle handheld cinema drift with natural lens bokeh',
+    },
+  ],
+  'food-cafe': [
+    {
+      title: '☕ 모락모락 김 · 윤기 클로즈업',
+      desc: '음식·커피 위로 따뜻한 김이 피어오르고 윤기가 반짝이는 먹음직스러운 컷',
+      motionEn: 'delicate wisps of warm steam rising gently from the dish/drink, appetizing glossy highlights glistening subtly under café light',
+      cameraEn: 'slow appetizing macro push-in toward the delicious centerpiece',
+    },
+    {
+      title: '✨ 카페 테이블 부드러운 궤도 무빙',
+      desc: '유리잔과 디저트 주변을 고급스럽게 훑고 지나가는 감성 카페 릴스 컷',
+      motionEn: 'soft dappled window sunlight shifting delicately across the table and glassware, cozy artisan café atmosphere',
+      cameraEn: 'smooth gentle orbital camera glide around the food and coffee cup',
+    },
+    {
+      title: '🍯 한 입 직전 생동감 줌인',
+      desc: '질감과 소스·크림 디테일이 생생하게 돋보이는 시선 고정 클로즈업',
+      motionEn: 'vivid tactile food textures, subtle micro-shimmer on sauces and toppings, rich warm culinary lighting',
+      cameraEn: 'gradual silky zoom-in with shallow cinematic depth of field',
+    },
+  ],
+  'baby-family': [
+    {
+      title: '🧸 따뜻한 눈 깜빡 · 포근한 미소',
+      desc: '원본 얼굴을 100% 유지하며 눈 깜빡임과 포근한 숨결·미소가 살아나는 컷',
+      motionEn: 'gentle natural eye blinking, soft heartwarming smile and subtle breathing movement while preserving facial identity 100%',
+      cameraEn: 'very slow tender dolly-in camera movement with warm soft daylight',
+    },
+    {
+      title: '☀️ 햇살 포근한 동화 같은 순간',
+      desc: '창가 햇살과 부드러운 빛방울이 감싸는 따뜻한 가족 성장 기록 무드',
+      motionEn: 'warm afternoon sunbeams glowing gently, subtle floating sunlit dust particles and soft cozy natural movement',
+      cameraEn: 'calm floating camera drift with creamy shallow depth of field',
+    },
+    {
+      title: '🌸 바람 살랑 · 행복한 야외 산책 톤',
+      desc: '머리카락과 옷자락·배경 꽃잎이 부드럽게 흔들리는 자연스러운 야외 컷',
+      motionEn: 'light spring breeze softly ruffling hair and background leaves, authentic joyful family moment',
+      cameraEn: 'gentle smooth pull-back revealing the warm peaceful surroundings',
+    },
+  ],
+  'pet-animal': [
+    {
+      title: '🐾 눈 깜빡 · 귀 쫑긋 생동감',
+      desc: '반려동물이 자연스럽게 눈을 깜빡이고 귀를 쫑긋거리며 숨 쉬는 사랑스러운 컷',
+      motionEn: 'adorable pet blinking softly, gently twitching ears, subtle natural breathing and fur texture detail while keeping the exact pet identity',
+      cameraEn: 'slow cozy dolly-in focusing warmly on the pet’s expressive eyes',
+    },
+    {
+      title: '☀️ 햇살 낮잠 · 꼬리 살랑 감성',
+      desc: '따뜻한 햇살 아래 평화롭게 숨 쉬고 꼬리나 수염이 살짝 움직이는 힐링 컷',
+      motionEn: 'warm sunlight beams across soft fur, subtle gentle whisker and tail movement, peaceful cozy home atmosphere',
+      cameraEn: 'steady gentle camera push with dreamy shallow bokeh',
+    },
+    {
+      title: '🌿 호기심 가득 고개 갸웃 무드',
+      desc: '주변 소리에 반응하듯 자연스럽게 고개를 살짝 움직이며 시선을 끄는 컷',
+      motionEn: 'subtle curious micro head-tilt, expressive eyes sparkling softly, delicate ambient breeze in the background',
+      cameraEn: 'smooth slight arc movement around the charming pet portrait',
+    },
+  ],
+  'beauty-ootd': [
+    {
+      title: '✨ 머리카락 살랑 · 화보 아이컨택',
+      desc: '부드러운 바람에 머리카락·옷감이 흐르고 빛이 반짝이는 매거진 화보 무드',
+      motionEn: 'soft breeze gently flowing hair and fabric textures, luminous skin glow and subtle eye shimmer preserving exact appearance',
+      cameraEn: 'editorial fashion slow dolly-in with sleek magazine lighting',
+    },
+    {
+      title: '💫 글로우 조명 · 럭셔리 스튜디오 컷',
+      desc: '은은한 림라이트가 피사체와 액세서리에 반짝이며 스치는 고급 뷰티 컷',
+      motionEn: 'delicate studio highlight gliding smoothly across textures, glass-like glossy shimmer, clean editorial aesthetic',
+      cameraEn: 'smooth subtle vertical tilt-up / orbital fashion glide',
+    },
+    {
+      title: '🌷 감성 자연광 슬로우 모션',
+      desc: '부드러운 햇살 아래 자연스러운 표정과 우아한 움직임이 돋보이는 데일리 룩',
+      motionEn: 'dreamy slow-motion natural posture shift, warm golden-hour window light, soft effortless elegance',
+      cameraEn: 'silky slow pull-back framing the full outfit cleanly',
+    },
+  ],
+  'info-review': [
+    {
+      title: '🔍 핵심 포인트 선명한 클로즈업',
+      desc: '리뷰 대상의 디테일이 또렷하게 다가오며 신뢰감을 주는 깔끔한 정보 컷',
+      motionEn: 'crisp clean surface clarity, subtle natural ambient lighting shift highlighting key details accurately without morphing',
+      cameraEn: 'smooth controlled dolly-in centered squarely on the key subject',
+    },
+    {
+      title: '📐 깔끔한 좌우 스캔 · 구성 소개',
+      desc: '전체 구성을 차분하고 전문적으로 훑어 보여주는 테크·꿀팁 리뷰 스타일',
+      motionEn: 'clean realistic studio ambience, crisp reflections, stable distortion-free object geometry',
+      cameraEn: 'steady horizontal slider pan across the subject',
+    },
+    {
+      title: '💡 부드러운 입체감 3D 시차 줌',
+      desc: '배경과 피사체 사이 입체감이 살아나는 세련된 미니멀 다큐 무드',
+      motionEn: 'subtle natural lighting depth separating foreground subject from softly blurred background',
+      cameraEn: 'gentle parallax camera arc with professional documentary polish',
+    },
+  ],
+  'fitness-diet': [
+    {
+      title: '🔥 에너지 넘치는 다이나믹 줌인',
+      desc: '강렬한 대비와 묵직한 긴장감으로 시선을 확 사로잡는 오운완·피트니스 컷',
+      motionEn: 'crisp energetic studio lighting, subtle athletic motion intensity, sharp contrast and authentic textures',
+      cameraEn: 'confident smooth punch-in camera push toward the main focal point',
+    },
+    {
+      title: '⚡ 스튜디오 림라이트 · 디테일 회전',
+      desc: '근육·장비·식단의 선명한 질감을 따라 빛이 흐르는 하이엔드 스포츠 컷',
+      motionEn: 'dramatic rim light gliding subtly over metallic/textured surfaces, crisp high-contrast commercial look',
+      cameraEn: 'smooth controlled orbital glide around the subject',
+    },
+    {
+      title: '🥗 상쾌한 아침 햇살 · 헬시 무드',
+      desc: '신선한 식단과 운동 공간에 상쾌한 아침 빛이 스며드는 깔끔한 루틴 컷',
+      motionEn: 'fresh morning sunlight rays illuminating the scene gently, crisp natural vitality and subtle airiness',
+      cameraEn: 'steady gentle push-in with clean modern tones',
+    },
+  ],
+  'commerce-ad': [
+    {
+      title: '💎 프리미엄 360° 스튜디오 조명 스윕',
+      desc: '제품 원형을 100% 보존하며 고급스러운 빛이 표면을 따라 반짝이는 광고 컷',
+      motionEn: 'luxury commercial lighting sweep gliding smoothly across product surfaces, subtle realistic reflections, strictly preserve exact product shape and details with zero morphing',
+      cameraEn: 'silky smooth slow studio dolly-in highlighting craftsmanship',
+    },
+    {
+      title: '🔄 고급 제품 부드러운 궤도 쇼케이스',
+      desc: '명품 CF처럼 제품 주변을 우아하게 회전하며 입체감을 강조하는 메인 컷',
+      motionEn: 'clean high-end studio atmosphere, crisp edge highlights, 100% faithful product geometry and color',
+      cameraEn: 'smooth steady 45-degree orbital camera showcase around the product',
+    },
+    {
+      title: '✨ 라이프스타일 감성 무드 빛결',
+      desc: '실제 사용 공간에서 은은한 자연광과 깊이감이 살아나는 구매 전환 컷',
+      motionEn: 'warm natural daylight gently shifting across the backdrop while the product stays razor-sharp and faithful',
+      cameraEn: 'gentle cinematic push-in with soft foreground/background depth',
+    },
+  ],
+  'longform-youtube': [
+    {
+      title: '🎬 와이드 시네마틱 16:9 슬로우 패닝',
+      desc: '유튜브 다큐·브이로그처럼 넓고 깊이 있게 화면을 훑어주는 영화 같은 컷',
+      motionEn: 'rich cinematic atmosphere, subtle organic movement in light, clouds or ambient details, 4K filmic texture',
+      cameraEn: 'wide smooth cinema slider pan across the 16:9 frame',
+    },
+    {
+      title: '🎥 몰입감 있는 다큐멘터리 줌인',
+      desc: '나레이션에 맞춰 천천히 피사체에 집중시키는 스토리텔링 인트로 컷',
+      motionEn: 'authentic lifelike motion, gentle ambient lighting evolution, balanced film color grading',
+      cameraEn: 'slow deliberate push-in drawing viewer attention naturally',
+    },
+    {
+      title: '🌄 웅장한 공간감 풀백 리빌',
+      desc: '주인공에서 천천히 멀어지며 전체 배경의 스케일을 보여주는 엔딩·전환 컷',
+      motionEn: 'natural subtle breeze and ambient light shimmer across the entire wide scene',
+      cameraEn: 'smooth graceful crane pull-back revealing the full scene',
+    },
+  ],
+};
+
+const flowDirectorState = {
+  selectedAssetId: null,
+  isTextOnly: false,
+  selectedRecIdx: 0,
+  visionRecsByAsset: new Map(),
+  visionSummaryByAsset: new Map(),
+  analysisCache: new Map(),
+  userEditedPrompt: false,
+};
+
+function analyzePhotoMoodLocal(asset) {
+  if (!asset) return null;
+  if (flowDirectorState.analysisCache.has(asset.id)) {
+    return flowDirectorState.analysisCache.get(asset.id);
+  }
+  const w = asset.width || asset.img?.naturalWidth || 1080;
+  const h = asset.height || asset.img?.naturalHeight || 1920;
+  const orientKo = h > w * 1.1 ? '세로 9:16 숏폼 최적' : w > h * 1.1 ? '가로 16:9 와이드' : '정사각 밸런스';
+  const ratioEn = h > w * 1.1 ? '9:16 vertical' : w > h * 1.1 ? '16:9 widescreen' : '1:1 square';
+  let moodKo = '자연스러운 균형 톤';
+  let moodEn = 'natural balanced lighting and authentic colors';
+
+  try {
+    if (asset.img && asset.img.complete && asset.img.naturalWidth > 0) {
+      const c = document.createElement('canvas');
+      c.width = 24;
+      c.height = 24;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(asset.img, 0, 0, 24, 24);
+      const data = ctx.getImageData(0, 0, 24, 24).data;
+      let rSum = 0, gSum = 0, bSum = 0, lumSum = 0, satSum = 0, count = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        rSum += r; gSum += g; bSum += b;
+        lumSum += 0.299 * r + 0.587 * g + 0.114 * b;
+        satSum += max === 0 ? 0 : (max - min) / max;
+        count++;
+      }
+      const avgLum = lumSum / Math.max(1, count);
+      const avgWarm = (rSum - bSum) / Math.max(1, count);
+      const avgSat = satSum / Math.max(1, count);
+
+      if (avgLum > 165) {
+        moodKo = avgWarm > 14 ? '화사한 따뜻한 햇살 톤' : '밝고 깨끗한 데이라이트 톤';
+        moodEn = avgWarm > 14 ? 'bright warm golden daylight and airy highlights' : 'bright clean natural daylight and crisp soft shadows';
+      } else if (avgLum < 85) {
+        moodKo = avgWarm > 12 ? '깊고 무드 있는 골든 야경 톤' : '시네마틱 다크 무드 톤';
+        moodEn = avgWarm > 12 ? 'moody warm low-key golden lighting with rich contrast' : 'cinematic moody low-key lighting with subtle specular glow';
+      } else if (avgWarm > 18) {
+        moodKo = '포근한 웜 감성 톤';
+        moodEn = 'cozy warm golden-hour atmosphere and gentle soft shadows';
+      } else if (avgWarm < -14) {
+        moodKo = '청량하고 시원한 쿨 톤';
+        moodEn = 'fresh cool-toned natural atmosphere with crisp clarity';
+      } else if (avgSat > 0.42) {
+        moodKo = '선명하고 생동감 있는 컬러';
+        moodEn = 'vibrant lively color palette and crisp rich details';
+      }
     }
-    if ($('aiVideoCameraSelect') && btn.dataset.camera) {
-      $('aiVideoCameraSelect').value = btn.dataset.camera;
-    }
-    if ($('aiVideoConceptInput')) {
-      $('aiVideoConceptInput').value = btn.dataset.concept || '';
-      $('aiVideoConceptInput').dataset.presetTitle = btn.dataset.title || '';
-      $('aiVideoConceptInput').focus();
-    }
-    if (btn.dataset.title) {
-      state.product.name = btn.dataset.title;
-      state.product.features = btn.dataset.concept || '';
-      if ($('prodName')) $('prodName').value = btn.dataset.title;
-      if ($('prodFeatures')) $('prodFeatures').value = btn.dataset.concept || '';
-    }
+  } catch {
+    // Fallback safely on tainted canvas
+  }
+
+  const res = { orientKo, ratioEn, moodKo, moodEn };
+  flowDirectorState.analysisCache.set(asset.id, res);
+  return res;
+}
+
+function translateKoreanWishToFlowEn(wishText) {
+  const raw = String(wishText || '').trim();
+  if (!raw) return '';
+  const dict = [
+    [/하품/, 'gently yawning with natural relaxed motion'],
+    [/기지개/, 'stretching naturally and comfortably'],
+    [/눈\s*깜빡|깜빡/, 'blinking eyes softly and naturally'],
+    [/미소|웃/, 'forming a gentle warm natural smile'],
+    [/고개|쳐다/, 'slowly turning head naturally toward the camera'],
+    [/꼬리/, 'tail swaying or wagging gently'],
+    [/귀\s*쫑긋|귀/, 'ears twitching delicately'],
+    [/김|연기|모락모락/, 'delicate warm steam rising slowly into the air'],
+    [/바람|살랑|머리카락|휘날/, 'gentle breeze softly swaying hair, fabric and surroundings'],
+    [/햇살|빛|반짝|윤기/, 'warm sunlight beams glistening and shimmering softly'],
+    [/벚꽃|꽃잎/, 'delicate flower petals drifting slowly through the air'],
+    [/눈송이|눈\s*내리|함박눈/, 'soft snowflakes drifting down gently'],
+    [/비|빗방울/, 'gentle rain droplets shimmering softly'],
+    [/파도|물결|바다/, 'calm ocean waves and water surface rippling softly'],
+    [/천천히|슬로우|느리게/, 'ultra-smooth dreamy slow-motion pacing'],
+    [/빠르게|역동|다이나믹/, 'energetic crisp dynamic motion'],
+    [/줌\s*인|가까이/, 'smooth gradual dolly-in zoom toward the focal point'],
+    [/줌\s*아웃|멀어/, 'smooth graceful pull-back reveal'],
+    [/회전|돌아|360/, 'smooth gentle orbital camera glide around the subject'],
+    [/커피|라떼|붓|따르/, 'smooth liquid pouring with rich creamy ripples'],
+    [/불빛|네온|보케/, 'soft dreamy bokeh lights twinkling gently in the background'],
+    [/춤|흔들/, 'gentle rhythmic lively movement'],
+  ];
+  const matched = [];
+  dict.forEach(([regex, en]) => {
+    if (regex.test(raw)) matched.push(en);
+  });
+  return matched.length ? `${matched.join(', ')} (User direction: ${raw})` : raw;
+}
+
+function getFlowImageAssets() {
+  return state.assets.filter((a) => a.type !== 'video');
+}
+
+function getSelectedFlowAsset() {
+  if (flowDirectorState.isTextOnly) return null;
+  const imgs = getFlowImageAssets();
+  if (!imgs.length) return null;
+  const found = imgs.find((a) => a.id === flowDirectorState.selectedAssetId);
+  if (found) return found;
+  flowDirectorState.selectedAssetId = imgs[0].id;
+  return imgs[0];
+}
+
+function getFlowRecsForCurrentContext(asset) {
+  if (asset && flowDirectorState.visionRecsByAsset.has(asset.id)) {
+    return flowDirectorState.visionRecsByAsset.get(asset.id);
+  }
+  const tid = state.topicId || 'travel-vlog';
+  return FLOW_CATEGORY_RECS[tid] || FLOW_CATEGORY_RECS['travel-vlog'];
+}
+
+function buildLiveFlowPrompt() {
+  const asset = getSelectedFlowAsset();
+  const topic = getTopicById(state.topicId) || CREATOR_TOPICS[0];
+  const recs = getFlowRecsForCurrentContext(asset);
+  const rec = recs[Math.min(flowDirectorState.selectedRecIdx, recs.length - 1)] || recs[0];
+  const customWish = ($('flowCustomWishInput')?.value || '').trim();
+  const wishEn = translateKoreanWishToFlowEn(customWish);
+  const ratio = state.design.aspectRatio || '9:16';
+
+  // Grab linked cut subtitle/headline if available for extra scene context
+  const linkedScene = asset ? state.scenes.find((s) => s.assetId === asset.id) : null;
+  const cutHint = (linkedScene?.headline || state.product.name || '').replace(/[\[\]\n]+/g, ' ').trim();
+
+  if (asset) {
+    const mood = analyzePhotoMoodLocal(asset);
+    const visionSummary = flowDirectorState.visionSummaryByAsset.get(asset.id);
+    const lines = [
+      `[Google Flow · Image-to-Video (Frames to Video) · ${ratio}]`,
+      `Start seamlessly from this exact uploaded reference photo (${topic.name}${visionSummary ? ` · ${visionSummary}` : ''}).`,
+      `Motion: ${rec.motionEn}.`,
+      `Camera: ${rec.cameraEn}.`,
+      mood ? `Lighting & Mood: ${mood.moodEn}.` : '',
+      wishEn ? `Custom Request: ${wishEn}.` : '',
+      `Rules: Preserve the original subject, identity, colors and composition 100% faithfully. Single continuous realistic smooth shot. Strictly NO added text, NO subtitles, NO logos, NO watermarks.`,
+    ].filter(Boolean);
+    return lines.join('\n');
+  }
+
+  // Text-only fallback mode
+  const subjectText = customWish || cutHint || `${topic.name} 감성 숏폼 장면`;
+  const lines = [
+    `[Google Flow · Text-to-Video · ${ratio}]`,
+    `Scene: ${subjectText}`,
+    `Motion & Style (${topic.name}): ${rec.motionEn}.`,
+    `Camera: ${rec.cameraEn}.`,
+    wishEn && customWish ? `Directed Details: ${wishEn}.` : '',
+    `Rules: Single continuous smooth shot, lifelike 4K cinematic motion, strictly NO text, NO subtitles, NO logos, NO watermarks.`,
+  ].filter(Boolean);
+  return lines.join('\n');
+}
+
+function syncFlowPromptBox(force = false) {
+  const box = $('flowPromptPreview');
+  if (!box) return;
+  if (!force && flowDirectorState.userEditedPrompt) return;
+  box.value = buildLiveFlowPrompt();
+  flowDirectorState.userEditedPrompt = false;
+}
+
+function renderFlowDirector() {
+  const picker = $('flowPhotoPicker');
+  const badge = $('flowAnalysisBadge');
+  const recWrap = $('flowRecCards');
+  const replaceRow = $('flowReplaceRow');
+  if (!picker || !recWrap) return;
+
+  const imgs = getFlowImageAssets();
+  const selectedAsset = getSelectedFlowAsset();
+  const topic = getTopicById(state.topicId) || CREATOR_TOPICS[0];
+
+  // 1. Render Photo Picker Strip
+  picker.innerHTML = '';
+  imgs.forEach((asset, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `flow-photo-chip${!flowDirectorState.isTextOnly && selectedAsset?.id === asset.id ? ' active' : ''}`;
+    btn.title = `${idx + 1}번 사진 선택 — 이 사진에 맞춤 Flow 프롬프트 추천`;
+    btn.innerHTML = `<img src="${asset.dataUrl}" alt="${asset.name || `사진 ${idx + 1}`}" /><span class="flow-photo-num">${idx + 1}컷</span>`;
+    btn.addEventListener('click', () => {
+      flowDirectorState.isTextOnly = false;
+      flowDirectorState.selectedAssetId = asset.id;
+      flowDirectorState.selectedRecIdx = 0;
+      flowDirectorState.userEditedPrompt = false;
+      setAiFlowStatus('', '');
+      renderFlowDirector();
+    });
+    picker.appendChild(btn);
+  });
+
+  const textBtn = document.createElement('button');
+  textBtn.type = 'button';
+  textBtn.className = `flow-photo-chip is-text-only${flowDirectorState.isTextOnly || !imgs.length ? ' active' : ''}`;
+  textBtn.title = '사진 없이 글 설명만으로 새 AI 영상 프롬프트 만들기';
+  textBtn.innerHTML = `<span>✍️</span><span>글로만</span>`;
+  textBtn.addEventListener('click', () => {
+    flowDirectorState.isTextOnly = true;
+    flowDirectorState.selectedRecIdx = 0;
+    flowDirectorState.userEditedPrompt = false;
     setAiFlowStatus('', '');
-    showToast(`🎬 [${btn.textContent}] 영상 컨셉과 2단계 제목이 자동 입력되었습니다!`);
+    renderFlowDirector();
+  });
+  picker.appendChild(textBtn);
+
+  // 2. Render Analysis Badge
+  if (badge) {
+    if (selectedAsset) {
+      const idx = imgs.findIndex((a) => a.id === selectedAsset.id) + 1;
+      const mood = analyzePhotoMoodLocal(selectedAsset);
+      const visionNote = flowDirectorState.visionSummaryByAsset.get(selectedAsset.id);
+      const demoNote = state.isDemoMode ? ' (샘플 · 내 사진 올리면 즉시 교체)' : '';
+      badge.innerHTML = visionNote
+        ? `🔍 <strong>AI 정밀 분석 (${idx}번 컷 · ${topic.name}):</strong> ${visionNote}`
+        : `✨ <strong>${idx}번 사진 + [${topic.name}] 분석:</strong> ${mood.moodKo} · ${mood.orientKo}${demoNote}`;
+    } else {
+      badge.innerHTML = `✍️ <strong>글로만 영상 만들기 ([${topic.name}]):</strong> 아래 ③번 칸에 원하는 장면을 적으면 프롬프트가 완성됩니다.`;
+    }
+  }
+
+  // 3. Render 3 Category + Photo Matched Recommendations
+  const recs = getFlowRecsForCurrentContext(selectedAsset);
+  if (flowDirectorState.selectedRecIdx >= recs.length) flowDirectorState.selectedRecIdx = 0;
+  recWrap.innerHTML = '';
+  recs.forEach((rec, i) => {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `flow-rec-card${flowDirectorState.selectedRecIdx === i ? ' active' : ''}`;
+    card.innerHTML = `<strong>${rec.title}</strong><span>${rec.desc}</span>`;
+    card.addEventListener('click', () => {
+      flowDirectorState.selectedRecIdx = i;
+      flowDirectorState.userEditedPrompt = false;
+      renderFlowDirector();
+    });
+    recWrap.appendChild(card);
+  });
+
+  // 4. Toggle Cut-Replace button visibility & label
+  if (replaceRow) {
+    replaceRow.classList.toggle('hidden', !selectedAsset);
+    const replaceBtn = $('btnReplaceCutWithFlowMp4');
+    if (replaceBtn && selectedAsset) {
+      const idx = imgs.findIndex((a) => a.id === selectedAsset.id) + 1;
+      replaceBtn.textContent = `🔄 완성된 Flow MP4로 ${idx}번 사진 컷 교체하기`;
+    }
+  }
+
+  // 5. Update live prompt preview
+  syncFlowPromptBox(false);
+}
+
+function openFlowDirectorForAsset(assetId) {
+  document.querySelector('.tab[data-tab="product"]')?.click();
+  flowDirectorState.isTextOnly = false;
+  flowDirectorState.selectedAssetId = assetId;
+  flowDirectorState.selectedRecIdx = 0;
+  flowDirectorState.userEditedPrompt = false;
+  setStep1SourceMode('flow');
+  setAiFlowStatus('', '');
+  const leftPanel = document.querySelector('.panel-left');
+  if (leftPanel) leftPanel.scrollTop = 0;
+  showToast('🎬 선택한 사진과 현재 카테고리에 맞는 Flow 영상 프롬프트 3안을 추천했습니다!');
+}
+
+// Live custom wish input -> instantly updates Flow prompt!
+$('flowCustomWishInput')?.addEventListener('input', () => {
+  flowDirectorState.userEditedPrompt = false;
+  syncFlowPromptBox(true);
+});
+
+// Quick modifier chips -> append cleanly to custom wish & update prompt live!
+if ($('flowWishChips')) {
+  $('flowWishChips').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-wish]');
+    if (!btn) return;
+    const input = $('flowCustomWishInput');
+    if (!input) return;
+    const wish = btn.dataset.wish || '';
+    const cur = input.value.trim();
+    if (!cur) {
+      input.value = wish;
+    } else if (!cur.includes(wish)) {
+      input.value = `${cur}, ${wish}`;
+    }
+    flowDirectorState.userEditedPrompt = false;
+    syncFlowPromptBox(true);
+    input.focus();
   });
 }
 
+$('flowPromptPreview')?.addEventListener('input', () => {
+  flowDirectorState.userEditedPrompt = true;
+});
+
+$('btnFlowResetPrompt')?.addEventListener('click', () => {
+  flowDirectorState.userEditedPrompt = false;
+  syncFlowPromptBox(true);
+  showToast('↻ 사진·카테고리 추천과 원하는 점에 맞춰 프롬프트를 새로 구성했습니다.');
+});
+
+// Upload a photo right inside the Flow tab and select it immediately!
+$('inputFlowPhotoFile')?.addEventListener('change', async (e) => {
+  const files = e.target.files;
+  if (!files || !files.length) return;
+  const prevIds = new Set(state.assets.map((a) => a.id));
+  await handleFiles(files, false);
+  e.target.value = '';
+  const addedImg = state.assets.find((a) => a.type !== 'video' && !prevIds.has(a.id)) || getFlowImageAssets().slice(-1)[0];
+  if (addedImg) {
+    flowDirectorState.isTextOnly = false;
+    flowDirectorState.selectedAssetId = addedImg.id;
+    flowDirectorState.selectedRecIdx = 0;
+    flowDirectorState.userEditedPrompt = false;
+    renderFlowDirector();
+    showToast('📸 사진 추가 완료! 이 사진과 카테고리에 맞는 움직임 3안을 바로 추천했습니다.');
+  }
+});
+
+// Optional Gemini Vision Deep Analysis (works with free-tier Gemini API key; free local analysis works without key!)
+$('btnFlowVisionAnalyze')?.addEventListener('click', async () => {
+  const asset = getSelectedFlowAsset();
+  if (!asset) {
+    showToast('먼저 분석할 기준 사진을 선택하거나 [+ 사진 추가]로 올려주세요!');
+    return;
+  }
+  const apiKey = (state.settings.geminiKey || '').trim();
+  if (!apiKey) {
+    flowDirectorState.analysisCache.delete(asset.id);
+    flowDirectorState.userEditedPrompt = false;
+    renderFlowDirector();
+    showToast('✨ 무료 사진 색감·비율 + 카테고리 자동 분석 완료! (원하는 점을 ③번에 적으면 바로 반영됩니다)', 4200);
+    return;
+  }
+  const btn = $('btnFlowVisionAnalyze');
+  const origText = btn?.textContent || '🔍 정밀분석';
+  if (btn) { btn.disabled = true; btn.textContent = '분석 중…'; }
+  try {
+    // Downscale image to 512px JPEG for super-fast Gemini Vision call
+    const c = document.createElement('canvas');
+    const srcW = asset.img?.naturalWidth || asset.width || 512;
+    const srcH = asset.img?.naturalHeight || asset.height || 512;
+    const scale = Math.min(1, 512 / Math.max(srcW, srcH));
+    c.width = Math.max(64, Math.round(srcW * scale));
+    c.height = Math.max(64, Math.round(srcH * scale));
+    c.getContext('2d').drawImage(asset.img, 0, 0, c.width, c.height);
+    const b64 = c.toDataURL('image/jpeg', 0.82).split(',')[1];
+    const topic = getTopicById(state.topicId) || CREATOR_TOPICS[0];
+
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                {
+                  text: `You are an expert Google Flow (Veo) Image-to-Video director. Look carefully at this photo (category: "${topic.name}"). Return ONLY valid JSON with this exact schema:
+{"sceneSummaryKo":"사진 속 핵심 피사체/장면 18자 이내 한글 요약","recs":[{"title":"이모지 포함 짧은 추천명 (16자 이내)","desc":"한글 1줄 설명 (32자 이내)","motionEn":"concise realistic English motion prompt referencing the exact objects in this photo","cameraEn":"concise smooth English camera direction"}]}
+Provide exactly 3 distinct, natural, morph-free Image-to-Video recommendations.`,
+                },
+                { inlineData: { mimeType: 'image/jpeg', data: b64 } },
+              ],
+            },
+          ],
+          generationConfig: { responseMimeType: 'application/json', temperature: 0.5 },
+        }),
+      }
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const parsed = JSON.parse(txt);
+    if (Array.isArray(parsed?.recs) && parsed.recs.length >= 2) {
+      flowDirectorState.visionRecsByAsset.set(asset.id, parsed.recs.slice(0, 3));
+      if (parsed.sceneSummaryKo) flowDirectorState.visionSummaryByAsset.set(asset.id, parsed.sceneSummaryKo);
+      flowDirectorState.selectedRecIdx = 0;
+      flowDirectorState.userEditedPrompt = false;
+      renderFlowDirector();
+      showToast('🔍 AI가 사진 속 장면을 직접 보고 초정밀 움직임 3안을 새로 추천했습니다!', 4500);
+    } else {
+      throw new Error('응답 형식 오류');
+    }
+  } catch (err) {
+    console.warn('Flow vision analyze fallback:', err);
+    showToast('기본 사진·카테고리 자동 추천으로 유지합니다. (③번 칸에 원하는 움직임을 직접 추가해 보세요!)', 4000);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = origText; }
+  }
+});
+
+// Copy finalized prompt & open Google Flow!
 if ($('btnCopyPromptToFlow')) {
   $('btnCopyPromptToFlow').addEventListener('click', async () => {
-    const concept = ($('aiVideoConceptInput')?.value || '').trim();
-    if (!concept && !state.product.name?.trim()) {
-      setAiFlowStatus('error', '⚠️ 위 <strong>[어떤 움직이는 영상을 만들까요?]</strong> 칸에 장면을 적거나 예시 버튼을 눌러주세요.');
-      $('aiVideoConceptInput')?.focus();
+    const promptText = ($('flowPromptPreview')?.value || '').trim() || buildLiveFlowPrompt();
+    if (!promptText) {
+      setAiFlowStatus('error', '⚠️ 추천 움직임을 선택하거나 원하는 장면을 입력해 주세요.');
       return;
     }
-    const vStyleKey = $('aiVideoStyleSelect')?.value || 'cinematic-zoom';
-    const cameraKey = $('aiVideoCameraSelect')?.value || 'smooth-push';
-    const styleLabel = $('aiVideoStyleSelect')?.selectedOptions?.[0]?.textContent || '시네마틱 영화';
-    const cameraLabel = $('aiVideoCameraSelect')?.selectedOptions?.[0]?.textContent || '부드러운 줌인';
-    const ratio = state.design.aspectRatio || '9:16';
+    const asset = getSelectedFlowAsset();
+    const imgs = getFlowImageAssets();
+    const cutIdx = asset ? imgs.findIndex((a) => a.id === asset.id) + 1 : 0;
 
-    const styleMap = {
-      'cinematic-zoom': 'Cinematic film look, soft natural golden-hour lighting, shallow depth of field, rich lifelike textures, 4K realistic motion',
-      'cute-3d-motion': 'Adorable stylized 3D animated character / cartoon illustration look, expressive gentle motion, warm cozy lighting, crisp smooth animation',
-      'cozy-vlog': 'Authentic aesthetic lifestyle vlog footage, natural sunlight, gentle breeze and ambient movement, clean organic colors',
-      'product-orbit': 'Premium commercial studio showcase, crisp rim lighting, clean minimalist luxury backdrop, glossy realistic reflections',
-    };
-    const cameraMap = {
-      'smooth-push': 'Slow, silky smooth dolly-in camera movement toward the main subject',
-      'slow-pan': 'Gentle, steady horizontal panning shot revealing the scene smoothly',
-      'gentle-orbit': 'Smooth 180-degree orbital camera glide around the centered subject',
-      'static-vivid': 'Locked steady tripod camera while natural motion unfolds vividly inside the frame',
-    };
-
-    const sceneText = concept || state.product.name;
-    if (concept) {
-      const presetTitle = ($('aiVideoConceptInput')?.dataset?.presetTitle || '').trim();
-      const cleanTitle =
-        presetTitle && $('aiVideoConceptInput')?.value?.trim() === concept
-          ? presetTitle
-          : makeCleanKoreanTitle(concept);
-      state.product.name = cleanTitle;
-      state.product.features = concept;
-      if ($('prodName')) $('prodName').value = cleanTitle;
-      if ($('prodFeatures')) $('prodFeatures').value = concept;
-    }
-
-    const flowPrompt = [
-      `[Google Flow AI Video Prompt · ${ratio} Vertical/Short-Form Ready]`,
-      `Scene: ${sceneText}`,
-      `Visual Style: ${styleMap[vStyleKey] || styleMap['cinematic-zoom']} (${styleLabel})`,
-      `Camera Motion: ${cameraMap[cameraKey] || cameraMap['smooth-push']} (${cameraLabel})`,
-      `Technical Rules: Single continuous smooth shot, natural realistic motion, vibrant clean composition, strictly NO text, NO subtitles, NO logos, NO watermarks.`,
-    ].join('\n');
-
-    await copyTextSafe(flowPrompt);
+    await copyTextSafe(promptText);
     window.open('https://flow.google', '_blank', 'noopener,noreferrer');
     setAiFlowStatus(
       'success',
-      '✅ <strong>영상 프롬프트 복사 + Google Flow 열기 완료!</strong><br/>① 열린 Flow 창에서 <strong>무료 구글 계정 로그인</strong> → ② 입력창에 <code>Ctrl+V</code> 붙여넣어 영상 생성 → ③ 다운받은 <strong>MP4 파일</strong>을 찰킵 화면에 끌어다 놓은 뒤 맨 아래 <strong>[3단계 원클릭 자동 완성]</strong>을 눌러주세요!'
+      asset
+        ? `✅ <strong>${cutIdx}번 사진 맞춤 프롬프트 복사 + Google Flow 열기 완료!</strong><br/>① 열린 Flow 창에서 <strong>무료 구글 로그인</strong> → ② <code>Frames to Video(이미지→영상)</code>에 ${cutIdx}번 사진 첨부 후 <code>Ctrl+V</code> 붙여넣기 → ③ 다운받은 MP4를 아래 <strong>[🔄 완성된 Flow MP4로 ${cutIdx}번 사진 컷 교체]</strong>로 불러오세요!`
+        : '✅ <strong>영상 프롬프트 복사 + Google Flow 열기 완료!</strong><br/>① 열린 Flow 창에서 <strong>무료 구글 로그인</strong> → ② 입력창에 <code>Ctrl+V</code> 붙여넣어 영상 생성 → ③ 다운받은 <strong>MP4 파일</strong>을 찰킵 화면에 끌어다 놓으세요!'
     );
-    showToast('🎬 Google Flow 프롬프트가 복사되고 flow.google 창이 열렸습니다! 로그인 후 Ctrl+V로 영상을 만들어 끌어다 놓으세요.', 6000);
+    showToast('🎬 맞춤 Flow 프롬프트 복사 + flow.google 열기 완료! 로그인 후 붙여넣기(Ctrl+V)하세요.', 6000);
   });
 }
+
+// Replace ONLY the selected photo cut with the finished Flow MP4 — preserving subtitles, order & BGM!
+$('btnReplaceCutWithFlowMp4')?.addEventListener('click', () => {
+  const asset = getSelectedFlowAsset();
+  if (!asset) {
+    showToast('교체할 기준 사진을 먼저 선택해 주세요.');
+    return;
+  }
+  $('inputFlowReplaceMp4')?.click();
+});
+
+$('inputFlowReplaceMp4')?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  const targetAsset = getSelectedFlowAsset();
+  if (!targetAsset) return;
+  try {
+    pushHistory('Flow AI 영상으로 컷 교체');
+    const url = URL.createObjectURL(file);
+    const loaded = await loadVideoFromUrl(url, file.name);
+    const idx = state.assets.findIndex((a) => a.id === targetAsset.id);
+    if (idx === -1) return;
+
+    // Keep exact same asset.id so every scene keeps its subtitle, stickers, order & BGM!
+    const preservedId = targetAsset.id;
+    const preservedAngle = targetAsset.angle;
+    const swappedAsset = {
+      ...loaded,
+      id: preservedId,
+      angle: preservedAngle,
+      isFlowVideo: true,
+    };
+    state.assets[idx] = swappedAsset;
+    state.isDemoMode = false;
+
+    const vidDur = Math.max(1.2, Number(loaded.duration || 4));
+    state.scenes.forEach((s) => {
+      if (s.assetId === preservedId) {
+        s.clipStart = 0;
+        s.clipEnd = vidDur;
+        s.duration = Math.min(8, Math.max(1.5, Math.round(vidDur * 10) / 10));
+      }
+    });
+
+    flowDirectorState.selectedAssetId = null;
+    renderAssetList();
+    renderSceneTimeline();
+    renderSceneInspector();
+    drawCurrent();
+    setAiFlowStatus(
+      'success',
+      `🎉 <strong>Flow AI 영상(${file.name})으로 컷 교체가 완료되었습니다!</strong> 자막·음악·순서가 그대로 유지되었으니 재생 버튼으로 확인해 보세요.`
+    );
+    showToast(`🎉 [${file.name}] Flow 영상으로 컷이 교체되었습니다! 자막과 순서가 그대로 유지됐어요.`, 5000);
+  } catch (err) {
+    console.error('Flow MP4 replace error:', err);
+    showToast('MP4 영상을 불러오지 못했습니다. 파일 형식을 확인해 주세요.');
+  }
+});
 
 if ($('aiConceptChips')) {
   $('aiConceptChips').addEventListener('click', (e) => {

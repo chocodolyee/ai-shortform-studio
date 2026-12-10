@@ -289,45 +289,62 @@
               </div>
             </div>
 
-            <!-- MODE C: Google Flow AI Video Prompt Studio (Free Google Account Login Flow!) -->
+            <!-- MODE C: Photo + Category Matched Google Flow AI Video Director (Free Google Account Login Flow!) -->
             <div id="sourcePaneFlow" class="ai-concept-pane hidden">
               <div class="form-grid" style="gap:8px;">
-                <div class="field-row">
-                  <div class="field" style="flex:1.35;">
-                    <label for="aiVideoStyleSelect">영상 분위기 · 스타일</label>
-                    <select id="aiVideoStyleSelect">
-                      <option value="cinematic-zoom" selected>시네마틱 영화 · 감성 무드</option>
-                      <option value="cute-3d-motion">귀여운 카툰 · 3D 애니메이션</option>
-                      <option value="cozy-vlog">감성 브이로그 · 자연 풍경·카페</option>
-                      <option value="product-orbit">제품 회전 · 프리미엄 광고 컷</option>
-                    </select>
-                  </div>
-                  <div class="field" style="flex:0.85;">
-                    <label for="aiVideoCameraSelect">카메라 움직임</label>
-                    <select id="aiVideoCameraSelect">
-                      <option value="smooth-push" selected>부드러운 줌인</option>
-                      <option value="slow-pan">천천히 패닝</option>
-                      <option value="gentle-orbit">부드러운 회전</option>
-                      <option value="static-vivid">고정 컷 생동감</option>
-                    </select>
-                  </div>
-                </div>
                 <div class="field">
-                  <label for="aiVideoConceptInput">어떤 움직이는 영상을 만들까요? (한글로 적으면 Flow 프롬프트 자동 완성!)</label>
-                  <textarea id="aiVideoConceptInput" rows="3" placeholder="예: 귀여운 치즈 고양이가 햇살 드는 창가에서 하품하고 기지개 켜는 장면"></textarea>
+                  <div class="flow-subhead">
+                    <label>① 영상으로 만들 기준 사진 (선택 시 사진·카테고리 맞춤 추천!)</label>
+                    <label class="flow-mini-upload-btn" title="내 사진 1장을 바로 올려 맞춤 영상 프롬프트를 추천받습니다">
+                      + 사진 추가
+                      <input type="file" id="inputFlowPhotoFile" accept="image/*,.heic,.heif" hidden />
+                    </label>
+                  </div>
+                  <div id="flowPhotoPicker" class="flow-photo-picker" role="listbox" aria-label="영상화할 기준 사진 선택"></div>
+                  <div id="flowAnalysisBadge" class="flow-analysis-badge"></div>
                 </div>
-                <div class="ai-concept-chips" id="aiFlowConceptChips" aria-label="AI 영상 컨셉 예시 1클릭 입력">
-                  <button type="button" class="micro-toggle" data-vstyle="cute-3d-motion" data-camera="smooth-push" data-title="치즈 고양이의 행복한 하루" data-concept="귀여운 카툰 스타일 아기 치즈 고양이가 햇살 드는 창가에서 하품하고 기지개 켜는 장면">카툰 고양이</button>
-                  <button type="button" class="micro-toggle" data-vstyle="cozy-vlog" data-camera="slow-pan" data-title="제주 바다 노을 산책" data-concept="노을 지는 제주 바닷가에서 잔잔한 파도가 반짝이며 천천히 밀려오는 감성 풍경">제주 노을 바다</button>
-                  <button type="button" class="micro-toggle" data-vstyle="cinematic-zoom" data-camera="static-vivid" data-title="성수동 감성 라떼 한 잔" data-concept="따뜻한 햇살이 드는 카페 테이블 위 유리잔에 부드러운 라떼와 우유 거품이 천천히 부어지는 장면">라떼 붓기</button>
-                  <button type="button" class="micro-toggle" data-vstyle="product-orbit" data-camera="gentle-orbit" data-title="프리미엄 신제품 360도 소개" data-concept="은은한 스튜디오 조명 아래 프리미엄 제품이 고급스럽게 회전하며 디테일이 빛나는 광고 장면">제품 회전 광고</button>
+
+                <div class="field" id="flowRecSection">
+                  <div class="flow-subhead">
+                    <label id="flowRecHeading">② 사진 · 카테고리 맞춤 움직임 추천 (1클릭 선택)</label>
+                    <button id="btnFlowVisionAnalyze" type="button" class="flow-mini-link" title="Gemini API 키 연결 시 AI가 사진 속 물체·배경을 직접 보고 초정밀 추천을 생성합니다">🔍 정밀분석</button>
+                  </div>
+                  <div id="flowRecCards" class="flow-rec-cards"></div>
                 </div>
-                <button id="btnCopyPromptToFlow" type="button" class="btn btn-primary full-width" title="Google Flow 전용 영상 프롬프트를 복사하고 flow.google 창을 바로 엽니다">
+
+                <div class="field">
+                  <label for="flowCustomWishInput">③ 원하는 움직임 · 느낌 추가 (입력하면 아래 프롬프트가 바로 바뀝니다!)</label>
+                  <input id="flowCustomWishInput" type="text" placeholder="예: 고양이가 하품하게 / 김이 모락모락 / 더 천천히 줌인 / 벚꽃 잎 날리게" />
+                  <div class="ai-concept-chips" id="flowWishChips" aria-label="원하는 움직임 빠른 추가">
+                    <button type="button" class="micro-toggle" data-wish="더 천천히 부드러운 슬로우모션">+ 천천히</button>
+                    <button type="button" class="micro-toggle" data-wish="따뜻한 햇살이 반짝이게">+ 햇살 반짝</button>
+                    <button type="button" class="micro-toggle" data-wish="바람에 자연스럽게 살랑이게">+ 바람 살랑</button>
+                    <button type="button" class="micro-toggle" data-wish="눈 깜빡이며 자연스럽게 미소">+ 눈깜빡·미소</button>
+                    <button type="button" class="micro-toggle" data-wish="모락모락 김이 피어오르게">+ 김 모락모락</button>
+                    <button type="button" class="micro-toggle" data-wish="카메라가 부드럽게 줌인">+ 줌인</button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <div class="flow-subhead">
+                    <label for="flowPromptPreview">④ 완성된 Google Flow 프롬프트 (직접 수정 가능)</label>
+                    <button id="btnFlowResetPrompt" type="button" class="flow-mini-link" title="추천 프롬프트로 다시 맞춤 생성">↻ 다시 생성</button>
+                  </div>
+                  <textarea id="flowPromptPreview" class="flow-prompt-preview" rows="4" placeholder="사진과 추천 움직임을 고르면 Google Flow에 바로 붙여넣을 프롬프트가 자동 완성됩니다."></textarea>
+                </div>
+
+                <button id="btnCopyPromptToFlow" type="button" class="btn btn-primary full-width" title="위 프롬프트를 복사하고 Google Flow(flow.google) 창을 바로 엽니다">
                   🎬 프롬프트 복사 → Google Flow 열기 ↗
                 </button>
+                <div id="flowReplaceRow" class="flow-replace-row">
+                  <button id="btnReplaceCutWithFlowMp4" type="button" class="btn btn-accent btn-sm full-width" title="Google Flow에서 완성한 MP4를 선택하면 자막·순서는 유지한 채 이 사진 컷만 영상으로 자동 교체합니다">
+                    🔄 완성된 Flow MP4로 이 사진 컷 교체하기
+                  </button>
+                  <input type="file" id="inputFlowReplaceMp4" accept="video/*,.mp4,.mov,.webm" hidden />
+                </div>
                 <div id="aiFlowStatusBox" class="ai-gen-status-box hidden" role="status" aria-live="polite"></div>
                 <p class="hint" id="aiFlowHint" style="margin:0;">
-                  <strong>무료 구글 계정 OK!</strong> 열린 Google Flow 창에서 로그인 → <code>Ctrl+V</code>로 영상 생성 후 MP4를 찰킵 화면에 끌어다 놓으면 <strong>2·3단계</strong>에서 자막·BGM이 자동 완성됩니다.
+                  <strong>무료 구글 계정 OK!</strong> Flow에서 <code>Frames to Video(이미지→영상)</code>에 이 사진을 넣고 복사된 프롬프트를 <code>Ctrl+V</code>한 뒤, 완성 MP4로 위 버튼에서 컷만 교체하세요.
                 </p>
               </div>
             </div>
