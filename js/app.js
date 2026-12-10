@@ -9124,6 +9124,7 @@ function openVisualGuideModal(startSlide = 0) {
   $('visualGuideModal')?.classList.remove('hidden');
 }
 
+$('btnOpenStep1Guide')?.addEventListener('click', () => openVisualGuideModal(0));
 $('btnOpenVisualGuideBanner')?.addEventListener('click', () => openVisualGuideModal(0));
 $('btnOpenVisualGuideFromFaq')?.addEventListener('click', () => openVisualGuideModal(0));
 $('btnOpenFlowVisualGuide')?.addEventListener('click', () => openVisualGuideModal(1));
