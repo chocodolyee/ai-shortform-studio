@@ -1508,6 +1508,12 @@ function renderSceneInspector() {
   const defaultEnd = isVideoScene ? Number((clipAsset.duration || 3).toFixed(1)) : Number(scene.duration || 3);
   if ($('sceneClipEnd')) $('sceneClipEnd').value = Number(scene.clipEnd != null ? scene.clipEnd : defaultEnd).toFixed(1);
   if ($('sceneSpeedMode')) $('sceneSpeedMode').value = scene.speedMode || 'normal';
+  if ($('easySpeedPills')) {
+    const curSpd = scene.speedMode || 'normal';
+    $('easySpeedPills').querySelectorAll('.speed-pill-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.speed === curSpd);
+    });
+  }
   $('sceneBadge').value = scene.badge || '';
   $('sceneHeadline').value = scene.headline || '';
   $('sceneSubtext').value = scene.subtext || '';
@@ -3331,8 +3337,149 @@ if ($('sceneClipEnd')) {
     drawSceneWaveform(scene, null);
   });
 }
+const CONST_SPEED_FACTORS = { '0.5x': 0.5, '0.75x': 0.75, normal: 1.0, '1.5x': 1.5, '2.0x': 2.0 };
+
+function applySpeedModeToSelectedScene(newSpeedMode) {
+  const scene = state.scenes.find((s) => s.id === state.selectedSceneId);
+  if (!scene) return;
+  pushSceneEditHistory('영상 배속 변경');
+  scene.speedMode = newSpeedMode || 'normal';
+  const asset = state.assets.find((a) => a.id === scene.assetId);
+  const factor = CONST_SPEED_FACTORS[scene.speedMode];
+  if (asset?.type === 'video' && factor) {
+    const cStart = Number(scene.clipStart) || 0;
+    const cEnd = scene.clipEnd != null && Number(scene.clipEnd) > cStart ? Number(scene.clipEnd) : Number(asset.duration || scene.duration || 3);
+    const span = Math.max(0.2, cEnd - cStart);
+    scene.duration = Number(Math.max(0.2, Math.min(3600, span / factor)).toFixed(2));
+    if ($('sceneDuration')) $('sceneDuration').value = scene.duration;
+  }
+  if ($('sceneSpeedMode')) $('sceneSpeedMode').value = scene.speedMode;
+  if ($('easySpeedPills')) {
+    $('easySpeedPills').querySelectorAll('.speed-pill-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.speed === scene.speedMode);
+    });
+  }
+  renderSceneTimeline();
+  drawCurrent();
+  drawSceneWaveform(scene, null);
+  const labelMap = { '0.5x': '0.5배 슬로우', '0.75x': '0.75배 슬로우', normal: '1.0배 정속', '1.5x': '1.5배 빠르게', '2.0x': '2.0배 빠르게' };
+  showToast(`⚡ 재생 배속: ${labelMap[scene.speedMode] || scene.speedMode} 적용 완료 (컷 길이 ${scene.duration}초)`);
+}
+
 if ($('sceneSpeedMode')) {
-  $('sceneSpeedMode').addEventListener('change', (e) => updateSelectedScene('speedMode', e.target.value));
+  $('sceneSpeedMode').addEventListener('change', (e) => applySpeedModeToSelectedScene(e.target.value));
+}
+if ($('easySpeedPills')) {
+  $('easySpeedPills').addEventListener('click', (e) => {
+    const btn = e.target.closest('.speed-pill-btn[data-speed]');
+    if (!btn) return;
+    applySpeedModeToSelectedScene(btn.dataset.speed);
+  });
+}
+
+// CapCut-Grade Freeze Frame (Capture exact current video/photo moment as a 2.0s still cut!)
+async function insertFreezeFrameForSelectedScene() {
+  stopPlayback();
+  const idx = state.scenes.findIndex((s) => s.id === state.selectedSceneId);
+  const scene = idx >= 0 ? state.scenes[idx] : state.scenes[0];
+  if (!scene) {
+    showToast('정지화면을 만들 컷을 먼저 선택해 주세요.');
+    return;
+  }
+  const asset = state.assets.find((a) => a.id === scene.assetId);
+  if (!asset) {
+    showToast('선택된 컷에 연결된 사진·영상이 없습니다.');
+    return;
+  }
+  try {
+    let dataUrl = asset.dataUrl;
+    let width = asset.width || 1080;
+    let height = asset.height || 1920;
+    if (asset.type === 'video' && asset.videoEl && asset.videoEl.videoWidth > 0) {
+      const c = document.createElement('canvas');
+      width = asset.videoEl.videoWidth;
+      height = asset.videoEl.videoHeight;
+      c.width = width;
+      c.height = height;
+      c.getContext('2d').drawImage(asset.videoEl, 0, 0, width, height);
+      dataUrl = c.toDataURL('image/jpeg', 0.92);
+    } else if (asset.img && asset.img.naturalWidth > 0) {
+      width = asset.img.naturalWidth;
+      height = asset.img.naturalHeight;
+    }
+    const img = await loadImageFromDataUrl(dataUrl);
+    pushHistory('정지화면(Freeze Frame) 컷 삽입');
+    const freezeAsset = {
+      id: `freeze_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      type: 'image',
+      name: `❄️ 정지화면_${state.assets.length + 1}.jpg`,
+      dataUrl,
+      img,
+      width,
+      height,
+    };
+    state.assets.push(freezeAsset);
+    const insertIdx = idx >= 0 ? idx + 1 : state.scenes.length;
+    const freezeScene = {
+      ...JSON.parse(JSON.stringify({ ...scene, _voiceClip: undefined })),
+      id: `scene_freeze_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      assetId: freezeAsset.id,
+      duration: 2.0,
+      clipStart: 0,
+      clipEnd: null,
+      speedMode: 'normal',
+      motion: 'static',
+      sfx: 'camera-shutter',
+      subCues: [],
+    };
+    state.scenes.splice(insertIdx, 0, freezeScene);
+    state.selectedSceneId = freezeScene.id;
+    renderAssetList();
+    renderSceneTimeline();
+    renderSceneInspector();
+    drawCurrent();
+    showToast('❄️ 현재 장면을 2.0초 정지화면 컷으로 바로 뒤에 삽입했습니다!', 4500, { label: '되돌리기', onClick: undoHistory });
+  } catch (err) {
+    console.error('Freeze frame error:', err);
+    showToast('정지화면을 추출하지 못했습니다. 재생 막대를 영상 위로 옮긴 뒤 다시 눌러주세요.');
+  }
+}
+
+$('btnFreezeFrameBottom')?.addEventListener('click', insertFreezeFrameForSelectedScene);
+$('btnFreezeFrameEasy')?.addEventListener('click', insertFreezeFrameForSelectedScene);
+$('btnDupSceneBottom')?.addEventListener('click', () => $('btnDupScene')?.click());
+$('btnDelSceneBottom')?.addEventListener('click', () => $('btnDeleteScene')?.click());
+$('btnEasyMicVideo')?.addEventListener('click', () => $('btnMicRecordScene')?.click());
+
+// 1-Click Apply Current Transition to ALL Scenes
+$('btnApplyTransitionAll')?.addEventListener('click', () => {
+  if (!state.scenes.length) return;
+  const tr = $('sceneTransition')?.value || 'fade';
+  pushHistory('전체 컷 전환 효과 통일');
+  state.scenes.forEach((s) => {
+    s.transition = tr;
+  });
+  renderSceneTimeline();
+  drawCurrent();
+  const label = $('sceneTransition')?.selectedOptions?.[0]?.textContent || tr;
+  showToast(`✨ 모든 컷(${state.scenes.length}개)에 [${label}] 전환을 일괄 적용했습니다!`, 4000, { label: '되돌리기', onClick: undoHistory });
+});
+
+// 1-Click 6 Cinema Color Filter Presets
+if ($('sceneColorFilterChips')) {
+  $('sceneColorFilterChips').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-b]');
+    if (!btn) return;
+    const scene = state.scenes.find((s) => s.id === state.selectedSceneId);
+    if (!scene) return;
+    pushSceneEditHistory('원클릭 색감 필터');
+    scene.brightness = Number(btn.dataset.b || 100);
+    scene.contrast = Number(btn.dataset.c || 100);
+    scene.saturation = Number(btn.dataset.s || 100);
+    renderSceneInspector();
+    drawCurrent();
+    showToast(`🎨 [${btn.textContent.trim()}] 색감 필터를 이 컷에 적용했습니다!`);
+  });
 }
 $('sceneBadge').addEventListener('input', (e) => updateSelectedScene('badge', e.target.value));
 $('sceneHeadline').addEventListener('input', (e) => updateSelectedScene('headline', e.target.value));
@@ -7281,7 +7428,10 @@ function applyTopicLabelsAndMode(topic) {
   document.body.dataset.topicMode = topic.isCommerce ? 'commerce' : 'personal';
   if ($('currentTopicLabel')) $('currentTopicLabel').textContent = topic.shortName;
   if ($('currentTopicDot')) $('currentTopicDot').style.background = topic.accentSwatch;
-  if ($('step2CardTitle')) $('step2CardTitle').textContent = topic.form.sectionTitle;
+  if ($('step2CardTitle')) {
+    const rawStep2 = String(topic.form.sectionTitle || '제목 · 자막 내용').replace(/^2단계\.?\s*/, '');
+    $('step2CardTitle').innerHTML = `<span class="step-num-pill">2단계</span> <span class="step-title-text">${rawStep2}</span>`;
+  }
   if ($('step2TopicPill')) $('step2TopicPill').textContent = topic.shortName;
   if ($('labelProdName')) $('labelProdName').textContent = topic.form.nameLabel;
   if ($('prodName')) $('prodName').placeholder = topic.form.namePlaceholder;
@@ -8289,7 +8439,9 @@ $('flowPromptPreview')?.addEventListener('input', () => {
   flowDirectorState.userEditedPrompt = true;
 });
 
-$('btnFlowResetPrompt')?.addEventListener('click', () => {
+$('btnFlowResetPrompt')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
   flowDirectorState.userEditedPrompt = false;
   syncFlowPromptBox(true);
   showToast('↻ 사진·카테고리 추천과 원하는 점에 맞춰 프롬프트를 새로 구성했습니다.');

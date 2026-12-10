@@ -4945,3 +4945,137 @@ body.easy-mode .easy-quick-next {
 .tpl-docu {
   background: linear-gradient(135deg, #0d1626, #284b7a);
 }
+
+/* ============================================================================
+   v2.7: EDITORIAL VISUAL HIERARCHY (BOLD + GOLD UNDERLINE) & CAPCUT VIDEO BAR
+   ============================================================================ */
+.hl-em {
+  color: var(--text-main) !important;
+  font-weight: 800 !important;
+  border-bottom: 2px solid var(--gold);
+  box-shadow: inset 0 -5px 0 var(--gold-soft);
+  padding: 0 2px;
+  border-radius: 2px;
+}
+.step-card-header {
+  padding-bottom: 7px;
+  border-bottom: 1.5px solid var(--border);
+  margin-bottom: 10px !important;
+}
+.step-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.02em;
+  color: var(--text-main) !important;
+}
+.step-title-text {
+  border-bottom: 2px solid var(--gold);
+  padding-bottom: 1px;
+}
+.step-num-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--primary);
+  color: var(--primary-text);
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  letter-spacing: -0.01em;
+  flex-shrink: 0;
+}
+.step-num-pill.is-gold {
+  background: var(--gold);
+  color: #14151a;
+}
+.btn-hero-cta {
+  height: 38px !important;
+  font-size: 12.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.015em;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+}
+.inspector-key-label {
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  color: var(--text-main) !important;
+  border-bottom: 2px solid var(--gold);
+  padding-bottom: 1px;
+  display: inline-block;
+}
+.inspector-fold-title {
+  font-weight: 800 !important;
+  color: var(--text-main);
+}
+.video-edit-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 7px;
+}
+.easy-video-vol-box {
+  background: linear-gradient(180deg, var(--accent-soft), var(--bg-surface)) !important;
+  border: 1.5px solid var(--accent-border) !important;
+  border-radius: 10px !important;
+  padding: 10px !important;
+}
+.speed-pill-bar {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+.speed-pill-btn {
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-sub);
+  border-radius: 6px;
+  padding: 5px 2px;
+  font-size: 11px;
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.13s ease;
+}
+.speed-pill-btn:hover {
+  border-color: var(--accent);
+  color: var(--text-main);
+}
+.speed-pill-btn.active {
+  background: var(--primary);
+  color: var(--primary-text);
+  border-color: var(--primary);
+}
+.color-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.flow-prompt-fold {
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+.flow-prompt-fold-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-sub);
+  list-style: none;
+}
+.flow-prompt-fold-summary::-webkit-details-marker {
+  display: none;
+}
+.flow-prompt-fold-summary:hover {
+  color: var(--text-main);
+}

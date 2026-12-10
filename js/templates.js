@@ -656,13 +656,15 @@ function drawImageWithMotion(ctx, imgObjOrAssets, sceneOrAssetId, progress, loca
     const sceneDur = Math.max(0.2, Number(sceneObj?.duration) || span);
 
     const speedMode = sceneObj?.speedMode || 'normal';
-    const isNormalSpeed = speedMode === 'normal';
+    const CONST_SPEED_MUL = { '0.5x': 0.5, '0.75x': 0.75, normal: 1.0, '1.5x': 1.5, '2.0x': 2.0 };
+    const constMul = CONST_SPEED_MUL[speedMode];
+    const isConstSpeed = constMul != null;
     const { mappedP, rate } = computeSpeedRamp(speedMode, progress);
 
-    // CRITICAL FIX: In 'normal' (1.0x) mode, ALWAYS play at true 1.0x speed relative to localTime!
-    // Never stretch/compress playbackRate via (span / sceneDur) — prevents split cuts from randomly speeding up or slowing down!
-    const targetT = isNormalSpeed
-      ? clamp(clipStart + localTime, clipStart, Math.max(clipStart, Math.min(vidDur - 0.03, clipEnd - 0.02)))
+    // CRITICAL FIX: For constant speeds (0.5x ~ 2.0x including 1.0x), play smoothly at exact speedMul
+    // without looping or stretching via (span / sceneDur) — matches CapCut / Premiere behavior!
+    const targetT = isConstSpeed
+      ? clamp(clipStart + localTime * constMul, clipStart, Math.max(clipStart, Math.min(vidDur - 0.03, clipEnd - 0.02)))
       : clamp(clipStart + mappedP * span, clipStart, Math.max(clipStart, clipEnd - 0.03));
 
     if (!isPlaying) {
@@ -672,8 +674,8 @@ function drawImageWithMotion(ctx, imgObjOrAssets, sceneOrAssetId, progress, loca
       if (!mediaEl.paused) mediaEl.pause();
     } else {
       const safePreviewRate = clamp(Number(previewRate) || 1.0, 0.25, 2.5);
-      const targetRate = isNormalSpeed
-        ? safePreviewRate
+      const targetRate = isConstSpeed
+        ? clamp(constMul * safePreviewRate, 0.25, 3.5)
         : clamp(rate * (span / sceneDur) * safePreviewRate, 0.25, 3.5);
       try {
         if (Math.abs((mediaEl.playbackRate || 1) - targetRate) > 0.04) {
