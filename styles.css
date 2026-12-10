@@ -5428,3 +5428,292 @@ body.easy-mode .easy-quick-next {
   font-weight: 800;
   color: var(--text-main);
 }
+
+/* ============================================================================
+   v2.10: INTERACTIVE LICENSE MODAL (LIVE GRAPHIC STAGE + 4 PLAN CARDS + TABLE)
+   ============================================================================ */
+.modal-card-license {
+  width: min(860px, 95vw) !important;
+  max-width: 95vw !important;
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 20px 22px 16px !important;
+}
+.pro-tag.is-free {
+  background: var(--bg-surface);
+  color: var(--text-sub);
+  border-color: var(--border);
+}
+.license-visual-stage {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  padding: 13px 14px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border);
+  margin: 10px 0 12px;
+  transition: background 0.28s ease, border-color 0.28s ease, box-shadow 0.28s ease;
+}
+.license-visual-stage.plan-free {
+  background: linear-gradient(135deg, rgba(148, 163, 184, 0.14), var(--bg-surface));
+  border-color: var(--border-light);
+}
+.license-visual-stage.plan-monthly {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), var(--bg-surface));
+  border-color: rgba(56, 189, 248, 0.55);
+  box-shadow: 0 8px 24px rgba(56, 189, 248, 0.12);
+}
+.license-visual-stage.plan-lifetime {
+  background: linear-gradient(135deg, rgba(212, 175, 55, 0.22), var(--gold-soft));
+  border-color: var(--gold);
+  box-shadow: 0 10px 28px rgba(198, 147, 52, 0.18);
+}
+.license-visual-stage.plan-team {
+  background: linear-gradient(135deg, rgba(167, 139, 250, 0.18), var(--bg-surface));
+  border-color: rgba(167, 139, 250, 0.65);
+  box-shadow: 0 10px 26px rgba(139, 92, 246, 0.14);
+}
+.lv-preview-screen {
+  border-radius: 11px;
+  background: #11131a;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow: hidden;
+  position: relative;
+}
+.lv-screen-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.lv-badge-res {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+  transition: all 0.25s ease;
+}
+.license-visual-stage.plan-lifetime .lv-badge-res,
+.license-visual-stage.plan-monthly .lv-badge-res,
+.license-visual-stage.plan-team .lv-badge-res {
+  background: linear-gradient(90deg, #f4d37d, #d4af37);
+  color: #14151a;
+}
+.lv-badge-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+.lv-screen-canvas {
+  height: 82px;
+  border-radius: 8px;
+  background: radial-gradient(circle at 30% 30%, #2a2f42, #12141c 80%);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  text-align: center;
+  overflow: hidden;
+  transition: background 0.3s ease;
+}
+.license-visual-stage.plan-lifetime .lv-screen-canvas {
+  background: radial-gradient(circle at 28% 24%, #4e3b17, #15141a 78%);
+}
+.license-visual-stage.plan-monthly .lv-screen-canvas {
+  background: radial-gradient(circle at 28% 24%, #163b52, #111622 78%);
+}
+.license-visual-stage.plan-team .lv-screen-canvas {
+  background: radial-gradient(circle at 28% 24%, #312352, #12131f 78%);
+}
+.lv-glow-orb {
+  position: absolute;
+  width: 90px;
+  height: 90px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(244, 211, 125, 0.35), transparent 70%);
+  top: -28px;
+  right: -20px;
+  pointer-events: none;
+  transition: transform 0.35s ease, opacity 0.35s ease;
+}
+.license-visual-stage.plan-free .lv-glow-orb {
+  opacity: 0.25;
+  transform: scale(0.75);
+}
+.lv-mock-sub {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1.3;
+  z-index: 1;
+}
+.lv-mock-wm {
+  margin-top: 7px;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  z-index: 1;
+  transition: all 0.25s ease;
+}
+.license-visual-stage.plan-free .lv-mock-wm {
+  background: rgba(255, 255, 255, 0.14);
+  color: #cbd5e1;
+  border: 1px dashed rgba(255, 255, 255, 0.35);
+}
+.license-visual-stage:not(.plan-free) .lv-mock-wm {
+  background: rgba(34, 197, 94, 0.22);
+  color: #86efac;
+  border: 1px solid rgba(34, 197, 94, 0.5);
+}
+.lv-info-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.lv-eyebrow {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--gold);
+}
+.lv-info-col h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text-main);
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+.lv-info-col p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-sub);
+  line-height: 1.45;
+}
+.lv-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+.lv-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+}
+.pricing-grid-4 {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  margin-bottom: 12px;
+}
+.pricing-grid-4 .pricing-card {
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  position: relative;
+  padding: 10px 10px !important;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+.pricing-grid-4 .p-price {
+  font-size: 16px !important;
+  white-space: nowrap;
+  letter-spacing: -0.03em;
+}
+.pricing-grid-4 .p-price del {
+  font-size: 10.5px !important;
+}
+.pricing-grid-4 .pricing-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--gold);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+}
+.pricing-grid-4 .pricing-card.active {
+  border-color: var(--gold) !important;
+  background: var(--gold-soft) !important;
+  box-shadow: 0 0 0 2px var(--gold), 0 8px 20px rgba(198, 147, 52, 0.18);
+}
+.pricing-grid-4 .pricing-card.active::after {
+  content: '✓ 선택됨';
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  font-size: 9.5px;
+  font-weight: 800;
+  background: var(--gold);
+  color: #14151a;
+  padding: 1.5px 6px;
+  border-radius: 999px;
+}
+.license-compare-wrap {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  margin-bottom: 11px;
+  background: var(--bg-card);
+}
+.license-compare-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+.license-compare-table th,
+.license-compare-table td {
+  padding: 6.5px 9px;
+  border-bottom: 1px solid var(--border);
+  text-align: center;
+  color: var(--text-sub);
+  transition: background 0.2s ease, color 0.2s ease;
+}
+.license-compare-table th:first-child,
+.license-compare-table td:first-child {
+  text-align: left;
+  color: var(--text-main);
+}
+.license-compare-table thead th {
+  background: var(--bg-surface);
+  font-weight: 800;
+  color: var(--text-main);
+  font-size: 11.5px;
+}
+.license-compare-table tr:last-child td {
+  border-bottom: none;
+}
+.license-compare-table .col-active {
+  background: var(--gold-soft);
+  color: var(--text-main);
+  font-weight: 700;
+}
+.license-key-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 5px;
+}
+.license-key-head label {
+  margin-bottom: 0 !important;
+}
+@media (max-width: 720px) {
+  .license-visual-stage {
+    grid-template-columns: 1fr;
+  }
+  .pricing-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}

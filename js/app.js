@@ -209,20 +209,24 @@ function requireProFeature(featureLabel) {
 
 function refreshLicenseUi() {
   state._isPro = activeLicense.isPro;
+  if ($('brandTierTag')) {
+    $('brandTierTag').textContent = activeLicense.isPro ? 'PRO' : 'FREE';
+    $('brandTierTag').classList.toggle('is-free', !activeLicense.isPro);
+  }
   if ($('btnLicenseStatus')) {
-    $('btnLicenseStatus').textContent = activeLicense.isPro ? '👑 PRO ✓' : '👑 무료 · PRO';
+    $('btnLicenseStatus').textContent = activeLicense.isPro ? '👑 PRO ✓' : '👑 이용권 (무료)';
     $('btnLicenseStatus').classList.toggle('btn-accent', !activeLicense.isPro);
     $('btnLicenseStatus').classList.toggle('btn-ghost', activeLicense.isPro);
   }
   if ($('licenseCurrentLabel')) {
     $('licenseCurrentLabel').textContent = activeLicense.isPro
       ? `${activeLicense.label} 활성화됨 (${activeLicense.expiresLabel})`
-      : '🆓 무료 체험판 사용 중';
+      : '🆓 무료판 이용 중';
   }
   if ($('licenseCurrentSub')) {
     $('licenseCurrentSub').textContent = activeLicense.isPro
-      ? `활성 키: ${activeLicense.key} · 워터마크 제거 · 1080p 60fps · 전 기능 무제한 사용 가능`
-      : '간편 모드 · 720p(워터마크 포함) · 기본 4종 템플릿 무료 이용 가능';
+      ? `활성 키: ${activeLicense.key} · 워터마크 제거 · 1080p 60fps · AI 썸네일 8종 전체 해금`
+      : '초간단 화면·전체 도구 무료 · Gemini/Flow AI 연동 · 720p(미니 워터마크 포함) 이용 가능';
   }
   if ($('btnDeactivateLicense')) {
     $('btnDeactivateLicense').classList.toggle('hidden', !activeLicense.isPro);
@@ -10289,6 +10293,108 @@ window.addEventListener('beforeunload', (e) => {
     e.returnValue = '';
   }
 });
+
+// Interactive Free vs PRO Visual Stage & Hover/Click Plan Selector
+const LICENSE_PLAN_VISUALS = {
+  free: {
+    col: 'free',
+    res: '720p HD · 30fps',
+    tag: '무료 기본 출력',
+    mockSub: '초간단·전체 도구 + AI 연동 무료!',
+    mockWm: '✦ CHALKIP · 찰킵 (미니 워터마크)',
+    eyebrow: '🆓 가입·결제 없이 0원 시작',
+    title: '무료판 — 기본 영상 편집·AI 이미지/영상 연동·무료 성우까지 전부 0원!',
+    desc: '초간단 화면과 전체 도구 모두 무료로 쓸 수 있습니다. 720p 30fps로 저장되며 우측 하단에 작은 CHALKIP 미니 워터마크가 포함됩니다.',
+    pills: ['기본 편집·배속·무음컷 무료', 'Gemini · Flow AI 연동', '720p 30fps · 워터마크 포함'],
+    hintHtml: '선택 플랜: <strong>🆓 무료판 (₩0)</strong> — 키 없이 바로 무료 이용 가능',
+  },
+  monthly: {
+    col: 'pro',
+    res: '1080p Full HD · 60fps',
+    tag: 'PRO 선명 고화질',
+    mockSub: '워터마크 0% · 초부드러운 60fps!',
+    mockWm: '✨ 워터마크 완전 제거됨',
+    eyebrow: '📅 부담 없는 월간 시작',
+    title: '월간 PRO — ₩9,900으로 워터마크 제거 + 1080p 60fps 풀화질 즉시 해금!',
+    desc: '상업용 인스타 릴스·유튜브 쇼츠에 바로 올릴 수 있도록 워터마크가 완전히 사라지고, 1080p 60fps 초선명 화질과 8종 AI 썸네일이 열립니다.',
+    pills: ['워터마크 100% 제거', '1080p 60fps 풀화질', 'AI 썸네일 8종 전체 해금'],
+    hintHtml: '선택 플랜: <strong>📅 월간 PRO (₩9,900/월)</strong> — MON 키 입력 시 즉시 활성화',
+  },
+  lifetime: {
+    col: 'pro',
+    res: '1080p Full HD · 60fps',
+    tag: 'PRO 평생 소장',
+    mockSub: '구독료 0원 · 평생 무제한 60fps!',
+    mockWm: '👑 워터마크 완전 제거 + 평생 이용',
+    eyebrow: '🔥 가장 인기 · 런칭 특가 (₩89,000 → ₩59,000)',
+    title: '평생 소장 PRO — 월 구독료 0원으로 워터마크·화질 제한 평생 해제!',
+    desc: '6개월만 써도 월간 요금보다 훨씬 이득입니다. 단 1회 결제로 워터마크 없는 1080p 60fps 화질, 프리미엄 8종 썸네일, 1년 무료 업데이트를 평생 소장하세요.',
+    pills: ['월 구독료 ₩0 평생 소장', '워터마크 100% 제거', '1080p 60fps · 1년 업데이트'],
+    hintHtml: '선택 플랜: <strong>👑 평생 소장 PRO (₩59,000)</strong> — PRO 키 입력 시 즉시 활성화',
+  },
+  team: {
+    col: 'team',
+    res: '1080p Full HD · 60fps',
+    tag: '5PC 화이트라벨',
+    mockSub: '우리 회사 로고 · 5대 PC 동시 제작!',
+    mockWm: '🏢 자체 브랜드 로고 화이트라벨 ✓',
+    eyebrow: '🏢 기업 · 쇼핑몰 팀 · 학원/강의용',
+    title: '비즈니스 팀 — 5대 PC 동시 라이선스 + 우리 회사 전용 로고 세팅!',
+    desc: '사내 마케팅팀·직원 5명이 각자 PC에서 동시에 워터마크 없는 1080p 60fps 영상을 제작하고, 1:1 온보딩 교육까지 지원받으실 수 있습니다.',
+    pills: ['5대 PC 동시 라이선스', '자체 브랜드 화이트라벨', '1:1 직원 온보딩 교육'],
+    hintHtml: '선택 플랜: <strong>🏢 비즈니스 팀 (₩290,000/5PC)</strong> — TEAM 키 입력 시 즉시 활성화',
+  },
+};
+
+let lockedLicensePlan = 'lifetime';
+
+function renderLicenseVisualPreview(planKey) {
+  const key = LICENSE_PLAN_VISUALS[planKey] ? planKey : 'lifetime';
+  const cfg = LICENSE_PLAN_VISUALS[key];
+  const stage = $('licenseVisualStage');
+  if (stage) {
+    stage.className = `license-visual-stage plan-${key}`;
+  }
+  if ($('lvResBadge')) $('lvResBadge').textContent = cfg.res;
+  if ($('lvQualityTag')) $('lvQualityTag').textContent = cfg.tag;
+  if ($('lvMockSub')) $('lvMockSub').textContent = cfg.mockSub;
+  if ($('lvMockWm')) $('lvMockWm').textContent = cfg.mockWm;
+  if ($('lvStageEyebrow')) $('lvStageEyebrow').textContent = cfg.eyebrow;
+  if ($('lvStageTitle')) $('lvStageTitle').textContent = cfg.title;
+  if ($('lvStageDesc')) $('lvStageDesc').textContent = cfg.desc;
+  if ($('lvStagePills')) {
+    $('lvStagePills').innerHTML = cfg.pills.map((p) => `<span class="lv-pill">✓ ${p}</span>`).join('');
+  }
+  if ($('licenseSelectedPlanHint')) {
+    $('licenseSelectedPlanHint').innerHTML = cfg.hintHtml;
+  }
+  document.querySelectorAll('#licenseCompareTable [data-col]').forEach((cell) => {
+    cell.classList.toggle('col-active', cell.dataset.col === cfg.col);
+  });
+}
+
+function selectLicensePlanCard(planKey, focusKeyInput = false) {
+  lockedLicensePlan = LICENSE_PLAN_VISUALS[planKey] ? planKey : 'lifetime';
+  document.querySelectorAll('#licensePlanCards .pricing-card').forEach((card) => {
+    const isAct = card.dataset.plan === lockedLicensePlan;
+    card.classList.toggle('active', isAct);
+    card.setAttribute('aria-checked', isAct ? 'true' : 'false');
+  });
+  renderLicenseVisualPreview(lockedLicensePlan);
+  if (focusKeyInput && lockedLicensePlan !== 'free' && !activeLicense.isPro) {
+    $('inputLicenseKey')?.focus();
+  }
+}
+
+if ($('licensePlanCards')) {
+  $('licensePlanCards').querySelectorAll('.pricing-card[data-plan]').forEach((card) => {
+    card.addEventListener('mouseenter', () => renderLicenseVisualPreview(card.dataset.plan));
+    card.addEventListener('focus', () => renderLicenseVisualPreview(card.dataset.plan));
+    card.addEventListener('click', () => selectLicensePlanCard(card.dataset.plan, true));
+  });
+  $('licensePlanCards').addEventListener('mouseleave', () => renderLicenseVisualPreview(lockedLicensePlan));
+  renderLicenseVisualPreview(lockedLicensePlan);
+}
 
 // Initial Boot — Universal Creator Studio + Calm Topic Picker Start Screen!
 applyStudioThemeAndBrand();
