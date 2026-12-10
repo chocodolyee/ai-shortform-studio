@@ -9240,58 +9240,64 @@ async function generateAiImageForScene(scene, index, total) {
 if ($('btnCopyPromptToGemini')) {
   $('btnCopyPromptToGemini').addEventListener('click', async () => {
     const rawConcept = ($('aiImageConceptInput')?.value || '').trim();
-    if (!rawConcept && !state.product.name?.trim()) {
-      setAiGenStatus('error', '⚠️ 위 <strong>[어떤 그림·장면을 만들까요?]</strong> 칸에 컨셉을 적거나 예시 버튼을 눌러주세요.');
+    if (!rawConcept) {
+      setAiGenStatus(
+        'error',
+        '⚠️ 먼저 위 <strong>[어떤 그림·장면을 만들까요?]</strong> 칸에 만들고 싶은 그림을 직접 적거나, 예시 버튼(<code>카툰 고양이</code> 등)을 눌러주세요!'
+      );
       $('aiImageConceptInput')?.focus();
+      showToast('⚠️ [어떤 그림·장면을 만들까요?] 칸에 컨셉을 먼저 입력해 주세요!', 3500);
       return;
     }
     const styleLabel = $('aiImageStyleSelect')?.selectedOptions?.[0]?.textContent || '실사 사진';
     const desiredCount = Math.max(4, Math.min(6, Number($('aiImageCountSelect')?.value || 4)));
-    const concept = rawConcept || state.product.name || '감성 숏폼 스토리';
+    const concept = rawConcept;
     const ratio = state.design.aspectRatio || '9:16';
 
-    if (rawConcept) {
-      const presetTitle = ($('aiImageConceptInput')?.dataset?.presetTitle || '').trim();
-      const cleanTitle =
-        presetTitle && $('aiImageConceptInput')?.value?.trim() === rawConcept
-          ? presetTitle
-          : makeCleanKoreanTitle(rawConcept);
-      state.product.name = cleanTitle;
-      state.product.features = rawConcept;
-      if ($('prodName')) $('prodName').value = cleanTitle;
-      if ($('prodFeatures')) $('prodFeatures').value = rawConcept;
-    }
+    const presetTitle = ($('aiImageConceptInput')?.dataset?.presetTitle || '').trim();
+    const cleanTitle =
+      presetTitle && $('aiImageConceptInput')?.value?.trim() === rawConcept
+        ? presetTitle
+        : makeCleanKoreanTitle(rawConcept);
+    state.product.name = cleanTitle;
+    state.product.features = rawConcept;
+    if ($('prodName')) $('prodName').value = cleanTitle;
+    if ($('prodFeatures')) $('prodFeatures').value = rawConcept;
 
     const shotLines =
       desiredCount >= 6
         ? [
-            '1장: 시선을 끄는 오프닝 전체 샷',
-            '2장: 주인공/핵심 장면 미디엄 샷',
-            '3장: 행동·스토리가 전개되는 역동적인 샷',
-            '4장: 감정이 돋보이는 클로즈업 디테일 샷',
-            '5장: 분위기가 절정에 이르는 하이라이트 샷',
-            '6장: 여운이 남는 따뜻한 엔딩 샷',
+            `1장 (오프닝 전체 샷): "${concept}"의 전체 분위기가 한눈에 보이는 시선 강탈 오프닝 장면`,
+            `2장 (핵심 미디엄 샷): "${concept}"의 주인공/핵심 대상이 또렷하게 드러나는 장면`,
+            `3장 (스토리 전개 샷): "${concept}" 속 생동감 있는 행동·움직임이 느껴지는 장면`,
+            `4장 (감성 클로즈업): "${concept}"의 표정·질감·디테일이 돋보이는 클로즈업 장면`,
+            `5장 (하이라이트 샷): "${concept}"의 가장 인상적이고 빛나는 절정 장면`,
+            `6장 (따뜻한 엔딩 샷): "${concept}"의 여운이 남는 깔끔한 마무리 장면`,
           ]
         : [
-            '1장: 시선을 끄는 오프닝 전체 샷',
-            '2장: 주인공/핵심 장면 미디엄 샷',
-            '3장: 감정이 돋보이는 클로즈업 디테일 샷',
-            '4장: 여운이 남는 따뜻한 엔딩 샷',
+            `1장 (오프닝 전체 샷): "${concept}"의 전체 분위기가 한눈에 보이는 시선 강탈 오프닝 장면`,
+            `2장 (핵심 미디엄 샷): "${concept}"의 주인공/핵심 대상이 또렷하게 드러나는 장면`,
+            `3장 (감성 클로즈업): "${concept}"의 표정·질감·디테일이 돋보이는 클로즈업 장면`,
+            `4장 (따뜻한 엔딩 샷): "${concept}"의 여운이 남는 깔끔한 마무리 장면`,
           ];
 
     const promptPack = [
-      `아래 컨셉으로 ${ratio} 숏폼 영상용 고화질 이미지 ${desiredCount}장을 한 장씩 만들어줘. (글자·로고·워터마크 절대 넣지 말 것!)`,
-      `- 그림체: ${styleLabel}`,
-      `- 컨셉: ${concept}`,
+      `아래 컨셉과 그림체로 ${ratio} 숏폼 영상용 고화질 이미지 ${desiredCount}장을 1장씩 차례대로 생성해줘. (이미지 안에 글자·로고·워터마크는 절대 넣지 말 것!)`,
+      `- 원하는 그림체: ${styleLabel}`,
+      `- 핵심 컨셉: ${concept}`,
       ...shotLines,
     ].join('\n');
-    await copyTextSafe(promptPack);
+
+    const copied = await copyTextSafe(promptPack);
     window.open('https://gemini.google.com/app', '_blank', 'noopener,noreferrer');
+    const escapedPreview = promptPack.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     setAiGenStatus(
       'success',
-      `✅ <strong>${desiredCount}컷 프롬프트 복사 + Gemini 열기 완료!</strong><br/>① 열린 Gemini 창에서 <strong>무료 구글 계정 로그인</strong> → ② <code>Ctrl+V</code>로 이미지 생성·다운로드 → ③ 이 화면에 끌어다 놓은 뒤 맨 아래 <strong>[3단계 원클릭 자동 완성]</strong>을 눌러주세요!`
+      `✅ <strong>[${cleanTitle}] ${desiredCount}컷 프롬프트 ${copied ? '복사' : '생성'} + Gemini 열기 완료!</strong><br/>` +
+        `① 열린 Gemini 창에서 <strong>무료 구글 로그인</strong> → ② <code>Ctrl+V</code> 붙여넣어 이미지 생성 → ③ 다운받은 이미지를 찰킵 화면에 끌어다 놓으세요!` +
+        `<details style="margin-top:6px;"><summary style="cursor:pointer;font-weight:700;">📋 방금 복사된 프롬프트 확인하기</summary><pre style="white-space:pre-wrap;font-size:10.5px;margin:5px 0 0;padding:6px;border-radius:6px;background:rgba(0,0,0,0.06);max-height:140px;overflow:auto;">${escapedPreview}</pre></details>`
     );
-    showToast(`📋 ${desiredCount}컷 프롬프트 복사 + Gemini 열기 완료! 로그인 후 Ctrl+V로 이미지를 뽑아 끌어다 놓으세요.`, 5500);
+    showToast(`📋 [${cleanTitle}] ${desiredCount}컷 프롬프트 복사 + Gemini 열기 완료!`, 5500);
   });
 }
 
@@ -9325,7 +9331,7 @@ if ($('btnAiGenAllScenes')) {
     const conceptText = ($('aiImageConceptInput')?.value || '').trim();
     const desiredCount = Math.max(1, Math.min(6, Number($('aiImageCountSelect')?.value || 4)));
 
-    if (!conceptText && !state.product.name?.trim()) {
+    if (!conceptText) {
       setAiGenStatus('error', '⚠️ 위 <strong>[어떤 그림·장면을 만들까요?]</strong> 칸에 컨셉을 적거나 예시 버튼을 눌러주세요.');
       $('aiImageConceptInput')?.focus();
       return;
