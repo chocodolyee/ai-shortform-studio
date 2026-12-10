@@ -1378,16 +1378,10 @@ function drawTemplateOverlay(ctx, state, scene, sceneIndex, localTime) {
   if (subCues.length > 0) {
     const matched = subCues.find(
       (c) => localTime >= (Number(c.start) || 0) && localTime <= (Number(c.end) || sceneDur)
-    );
-    if (!matched) {
-      if (scene.role === 'cta' && tpl !== 'luxury-dark') {
-        drawCtaButton(ctx, product.cta || '프로필 링크에서 확인 👉', accent, fonts, localTime, enterT);
-      }
-      return;
-    }
-    activeHeadline = matched.text || '';
-    activeSubtext = matched.subtext != null ? matched.subtext : '';
-    cueAnimLocalTime = Math.max(0, localTime - (Number(matched.start) || 0));
+    ) || subCues[subCues.length - 1];
+    activeHeadline = (matched?.text || '').trim() || scene.headline || '';
+    activeSubtext = (matched?.subtext && String(matched.subtext).trim()) ? matched.subtext : (scene.subtext || '');
+    cueAnimLocalTime = Math.max(0, localTime - (Number(matched?.start) || 0));
   }
   const activeSceneForSub = { ...scene, headline: activeHeadline, subtext: activeSubtext };
 

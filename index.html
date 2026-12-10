@@ -139,7 +139,6 @@
     <div id="easyModeBanner" class="easy-mode-banner">
       <span><strong class="hl-em">3단계 초간단 완성</strong> — ① <strong class="hl-em">사진·영상 올리기</strong> (없으면 Gemini·Flow AI) → ② 제목 쓰고 <strong class="hl-em">원클릭 자동 완성</strong> → ③ 우측 상단 <strong class="hl-em">내보내기</strong></span>
       <div style="display:flex;align-items:center;gap:6px;">
-        <button id="btnOpenVisualGuideBanner" type="button" class="btn btn-accent btn-xs" title="어르신·초보자도 10초 만에 따라하는 그림·영상식 사용설명서">📖 그림 설명서</button>
         <button id="btnChangeTopicBanner" type="button" class="btn btn-outline btn-xs">주제 바꾸기 (9종)</button>
         <button id="btnSwitchToProBanner" type="button" class="btn btn-ghost btn-xs">전문가 기능 모두 보기</button>
       </div>
@@ -288,8 +287,12 @@
                 </button>
                 <div id="aiGenStatusBox" class="ai-gen-status-box hidden" role="status" aria-live="polite"></div>
                 <p class="hint" id="aiImageGenHint" style="margin:0;">
-                  <strong>무료 구글 계정만으로 0원 완성!</strong> 열린 Gemini 창에서 로그인 후 이미지를 다운받아 화면에 끌어다 놓으세요. (무료판 저장 시 <code>✦ CHALKIP · 찰킵</code> 미니 워터마크 포함)
+                  <strong>무료 구글 계정만으로 0원 완성!</strong> 열린 Gemini 창에서 로그인 후 이미지를 다운받아 끌어다 놓으세요.
                 </p>
+                <div class="ai-watermark-tip">
+                  <strong>💡 AI 워터마크 없이 깔끔하게 뽑는 팁</strong>
+                  <p>무료 Gemini 이미지 우측 하단에 작은 별표 워터마크가 신경 쓰인다면 <strong>ChatGPT(무료)</strong>로 이미지를 만들거나 <strong>Gemini Ultra</strong>를 활용해 보세요. (아래 자동 크롭으로도 가릴 수 있어요!)</p>
+                </div>
               </div>
             </div>
 
@@ -299,15 +302,13 @@
                 <div class="field">
                   <div class="flow-subhead">
                     <label class="inspector-key-label">기준 사진 선택</label>
-                    <div style="display:flex;align-items:center;gap:4px;">
-                      <button id="btnOpenFlowVisualGuide" type="button" class="flow-mini-link" title="실제 Google Flow 한글 화면으로 보는 10초 따라하기 그림 설명서">📖 따라하기</button>
-                      <label class="flow-mini-upload-btn" title="내 사진을 올려 맞춤 영상 프롬프트를 추천받습니다">
-                        + 사진 추가
-                        <input type="file" id="inputFlowPhotoFile" accept="image/*,.heic,.heif" multiple hidden />
-                      </label>
-                    </div>
+                    <label class="flow-mini-upload-btn" title="내 사진을 올려 맞춤 영상 프롬프트를 추천받습니다">
+                      + 사진 추가
+                      <input type="file" id="inputFlowPhotoFile" accept="image/*,.heic,.heif" multiple hidden />
+                    </label>
                   </div>
                   <div id="flowPhotoPicker" class="flow-photo-picker" role="listbox" aria-label="영상화할 기준 사진 선택"></div>
+                  <div id="flowSelectedCard" class="flow-selected-card hidden"></div>
                   <div id="flowAnalysisBadge" class="flow-analysis-badge"></div>
                 </div>
 
@@ -355,6 +356,14 @@
                 <p class="hint" id="aiFlowHint" style="margin:0;">
                   <strong class="hl-em">Flow 사용법:</strong> <strong class="hl-em">[동영상] → [프레임] → [시작]</strong>에 사진 넣고 <strong class="hl-em">Ctrl+V</strong> → 완성 MP4 불러오기!
                 </p>
+                <div class="ai-watermark-tip">
+                  <strong>💡 우측 하단 워터마크 깔끔 처리 팁</strong>
+                  <p>무료 AI 생성물 우측 하단에 워터마크가 붙는다면 <strong>ChatGPT(이미지)</strong> 또는 <strong>Gemini Ultra</strong>를 쓰시거나, 아래 체크를 켜면 자동으로 깔끔하게 가려집니다.</p>
+                  <label class="checkbox-label" style="margin-top:4px;font-size:11px;">
+                    <input type="checkbox" id="chkFlowAutoCropWm" />
+                    <span>✂️ 우측 하단 AI 워터마크 자동 가리기 (1.07x 확대)</span>
+                  </label>
+                </div>
               </div>
             </div>
 
@@ -451,6 +460,11 @@
             <div class="field-row">
               <button id="btnOneClickMagic" type="button" class="btn btn-primary full-width btn-hero-cta" title="1단계 소재와 2단계 제목·메모를 바탕으로 자막·음악·전환·효과음까지 한 번에 완성합니다!">
                 ✨ 1·2단계 내용으로 원클릭 자동 완성
+              </button>
+            </div>
+            <div class="field-row" style="margin-top:6px;">
+              <button id="btnDynamicPhotoMotionAll" type="button" class="btn btn-accent btn-sm full-width" title="멈춰있는 사진 컷들에 줌인·패닝·리빌 등 살아 움직이는 시네마 카메라 모션과 전환을 한 번에 입힙니다!">
+                🎞️ 정지 사진 전체 → 움직이는 영상 모션 입히기
               </button>
             </div>
             <div class="field-row pro-only" style="margin-top:6px;">
@@ -867,12 +881,11 @@
                 </div>
               </details>
               <div class="field" style="margin-top:6px;">
-                <label>🏆 유명 브랜드 연출 1클릭 프리셋 (자막·BGM·전환 자동 세팅)</label>
-                <div class="drop-actions" style="justify-content:flex-start;">
-                  <button type="button" class="btn btn-secondary btn-xs brand-preset-btn" data-preset="chanel">🖤 샤넬/디올 럭셔리 CF</button>
-                  <button type="button" class="btn btn-secondary btn-xs brand-preset-btn" data-preset="nike">⚡ 나이키 다크 퍼포먼스</button>
-                  <button type="button" class="btn btn-secondary btn-xs brand-preset-btn" data-preset="apple">✨ 애플 미니멀 오브제</button>
+                <div class="field-label-row">
+                  <label id="brandPresetHeading">🏆 카테고리 맞춤 유명 브랜드·감성 연출 (1클릭)</label>
+                  <button id="btnToggleAllBrandPresets" type="button" class="micro-toggle" title="다른 카테고리 연출 프리셋도 모두 보기">전체 보기</button>
                 </div>
+                <div id="brandPresetGrid" class="brand-preset-grid"></div>
               </div>
             </div>
           </div>
@@ -961,52 +974,73 @@
           <div class="card">
             <div class="card-header">
               <h2>AI 성우 (나레이션)</h2>
-              <span class="pill">TTS</span>
+              <span class="pill">무료 · 무제한</span>
             </div>
             <p class="hint" style="margin-bottom: 10px;">
-              각 씬의 나레이션 대본을 음성으로 입힙니다. Gemini API 키를 설정하면 고품질 AI 성우 음성이 영상에 직접 합성됩니다.
+              <strong class="hl-em">과금·API 키 없이도</strong> 고퀄리티 한국어 AI 성우를 영상에 바로 입힐 수 있습니다!
             </p>
             <div class="form-grid">
-              <div class="field">
-                <label for="ttsVoice">성우 톤 (Gemini 3.8 AI 성우 · 씬별 자동 싱크)</label>
-                <select id="ttsVoice">
-                  <option value="Algenib">🎙️ 저음·두꺼운 남자 (Algenib — 묵직한 중저음 CF 추천)</option>
-                  <option value="Charon">🎙️ 묵직한 저음 아나운서 남자 (Charon — 신뢰감)</option>
-                  <option value="Leda">✨ 20대 발랄한 여자 (Leda — 상큼·생기발랄 릴스 추천)</option>
-                  <option value="Zephyr">✨ 20대 맑고 화사한 여자 (Zephyr — 트렌디·세련)</option>
-                  <option value="Kore" selected>🖤 차분·고급 여자 (Kore — 명품 화장품 CF)</option>
-                  <option value="Aoede">💎 부드럽고 세련된 여자 (Aoede — 감성 룩북)</option>
-                  <option value="Puck">⚡ 경쾌한 젊은 남자 (Puck — 스포츠 에너지)</option>
-                  <option value="Fenrir">🔥 강렬·박력 있는 남자 (Fenrir — 퍼포먼스)</option>
-                </select>
+              <!-- #1 Recommended 0-Cost Unlimited High-Quality Korean Neural Voice Workflow -->
+              <div class="free-tts-box">
+                <div class="free-tts-title">🔥 무료 무제한 고퀄 한국어 AI 성우 (추천 · 로그인 불필요)</div>
+                <div class="field-row" style="margin-top:6px;">
+                  <button id="btnCopyScriptToFreeTts" type="button" class="btn btn-primary btn-sm full-width" title="모든 컷의 자막·대본을 복사하고 무료 무제한 고퀄 한국어 성우(TTSMaker) 창을 엽니다">
+                    📋 대본 복사 → 무료 고퀄 성우 (TTSMaker ↗)
+                  </button>
+                </div>
+                <div class="field-row" style="margin-top:5px;">
+                  <button id="btnFreeInstantTts" type="button" class="btn btn-accent btn-sm full-width" title="API 키 없이 1클릭으로 무료 한국어 음성을 즉시 합성해 타임라인에 입힙니다">
+                    ⚡ 앱 내 1클릭 무료 성우 즉시 입히기
+                  </button>
+                  <button id="btnBrowserTtsPreview" type="button" class="btn btn-outline btn-sm" style="white-space:nowrap;" title="Edge/Chrome 자연 한국어 음성으로 대본 즉시 미리듣기">
+                    🔊 미리듣기
+                  </button>
+                </div>
+                <div class="field" style="margin-top:7px;">
+                  <label class="btn btn-outline btn-sm file-btn full-width" title="TTSMaker·클로바더빙 등에서 다운받은 MP3/WAV 파일을 올리면 타임라인에 자동 싱크됩니다">
+                    📥 다운받은 성우 파일 (MP3 / WAV) 바로 입히기
+                    <input type="file" id="inputVoiceFile" accept="audio/*" hidden />
+                  </label>
+                  <span class="hint" id="voiceStatus" style="margin-top:4px;">나레이션 미적용 (위 버튼으로 무료 생성하거나 파일을 올려주세요)</span>
+                </div>
               </div>
-              <div class="field">
-                <label for="ttsSyncMode">⏱️ 성우 · 영상 싱크 맞춤 방식</label>
-                <select id="ttsSyncMode">
-                  <option value="fit-speed" selected>⚡ 영상 컷 길이에 맞춰 성우 속도 자동 맞춤 (음정 유지 · 추천)</option>
-                  <option value="fit-duration">📏 성우 길이에 맞춰 컷 재생 시간 자동 늘리기 (1.0x 원속)</option>
-                </select>
-              </div>
-              <div class="field-row">
-                <button id="btnGenerateTts" class="btn btn-secondary full-width">
-                  🎙️ AI 성우 생성
-                </button>
-                <button id="btnBrowserTtsPreview" class="btn btn-ghost full-width" title="API 키 없이 브라우저 음성으로 대본 미리듣기">
-                  🔊 대본 미리듣기
-                </button>
-              </div>
+
+              <!-- Optional Gemini API TTS (Collapsible so free users aren't confused by daily limits) -->
+              <details class="pro-fold-box" id="foldGeminiApiTts">
+                <summary class="pro-fold-summary">
+                  <span>Gemini API 성우 설정 (개인 API 키 보유 시)</span>
+                  <span class="pro-fold-badge">선택</span>
+                </summary>
+                <div class="pro-fold-body form-grid">
+                  <div class="field">
+                    <label for="ttsVoice">성우 톤 (Gemini AI 성우)</label>
+                    <select id="ttsVoice">
+                      <option value="Algenib">🎙️ 저음·두꺼운 남자 (Algenib — 묵직한 중저음 CF 추천)</option>
+                      <option value="Charon">🎙️ 묵직한 저음 아나운서 남자 (Charon — 신뢰감)</option>
+                      <option value="Leda">✨ 20대 발랄한 여자 (Leda — 상큼·생기발랄 릴스 추천)</option>
+                      <option value="Zephyr">✨ 20대 맑고 화사한 여자 (Zephyr — 트렌디·세련)</option>
+                      <option value="Kore" selected>🖤 차분·고급 여자 (Kore — 명품 화장품 CF)</option>
+                      <option value="Aoede">💎 부드럽고 세련된 여자 (Aoede — 감성 룩북)</option>
+                      <option value="Puck">⚡ 경쾌한 젊은 남자 (Puck — 스포츠 에너지)</option>
+                      <option value="Fenrir">🔥 강렬·박력 있는 남자 (Fenrir — 퍼포먼스)</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="ttsSyncMode">⏱️ 성우 · 영상 싱크 맞춤 방식</label>
+                    <select id="ttsSyncMode">
+                      <option value="fit-speed" selected>⚡ 영상 컷 길이에 맞춰 성우 속도 자동 맞춤 (추천)</option>
+                      <option value="fit-duration">📏 성우 길이에 맞춰 컷 재생 시간 자동 늘리기</option>
+                    </select>
+                  </div>
+                  <button id="btnGenerateTts" type="button" class="btn btn-secondary btn-sm full-width">
+                    🎙️ Gemini API 성우 생성 (일 10회 무료 한도)
+                  </button>
+                </div>
+              </details>
+
               <button id="btnClearTtsVoice" type="button" class="btn btn-danger btn-sm full-width">
-                🗑️ 생성·업로드된 AI 성우 음성 완전 삭제
+                🗑️ 적용된 성우 음성 삭제
               </button>
-              <div class="field">
-                <label>또는 직접 녹음/음성 파일 업로드 (MP3/WAV)</label>
-                <input type="file" id="inputVoiceFile" accept="audio/*" />
-                <span class="hint" id="voiceStatus">나레이션 미생성</span>
-                <span class="hint" style="margin-top:4px;">
-                  💡 무료 API 일일 한도(10회) 초과 시:
-                  <a href="https://aistudio.google.com/generate-speech" target="_blank" rel="noopener" style="color:#7dd3fc;text-decoration:underline;">Google AI Studio 무료 성우 웹</a>에서 WAV 다운받아 위 버튼에 올리거나, 오른쪽 씬 편집기의 <strong>🎤 마이크 녹음</strong>을 사용하세요!
-                </span>
-              </div>
             </div>
           </div>
         </section>
@@ -1489,14 +1523,16 @@
       <aside class="panel panel-right">
         <div class="card scene-inspector">
           <div class="card-header">
-            <h2 style="white-space:nowrap;">씬 편집</h2>
-            <div class="header-actions" style="gap:3px;">
-              <button id="btnMoveScenePrev" class="btn btn-ghost btn-xs" title="이 컷을 앞으로 이동">◀</button>
-              <button id="btnMoveSceneNext" class="btn btn-ghost btn-xs" title="이 컷을 뒤로 이동">▶</button>
-              <button id="btnSplitScene" class="btn btn-secondary btn-xs" title="플레이헤드 위치에서 정밀 분할 (단축키 S)">✂️ 분할</button>
-              <button id="btnDupScene" class="btn btn-ghost btn-xs" title="현재 컷 복제">복제</button>
-              <button id="btnAddScene" class="btn btn-ghost btn-xs" title="새 씬 추가">+</button>
-              <button id="btnDeleteScene" class="btn btn-danger btn-xs" title="현재 씬 삭제 (Del)">삭제</button>
+            <h2 style="white-space:nowrap;">자막 · 컷 꾸미기</h2>
+            <div class="header-actions" style="gap:5px;">
+              <span id="inspectorSceneBadge" class="pill">1번 컷</span>
+              <button id="btnAddScene" class="btn btn-outline btn-xs" title="새 컷 추가">+ 컷 추가</button>
+              <!-- Hidden legacy proxies so existing keyboard/timeline shortcuts keep working without duplicate visible buttons -->
+              <button id="btnMoveScenePrev" class="hidden" aria-hidden="true" tabindex="-1"></button>
+              <button id="btnMoveSceneNext" class="hidden" aria-hidden="true" tabindex="-1"></button>
+              <button id="btnSplitScene" class="hidden" aria-hidden="true" tabindex="-1"></button>
+              <button id="btnDupScene" class="hidden" aria-hidden="true" tabindex="-1"></button>
+              <button id="btnDeleteScene" class="hidden" aria-hidden="true" tabindex="-1"></button>
             </div>
           </div>
 
@@ -1523,11 +1559,23 @@
                 <label for="sceneHeadline" class="inspector-key-label">메인 자막</label>
                 <div style="display:flex;align-items:center;gap:4px;margin-left:auto;">
                   <button id="btnHighlightSelection" type="button" class="micro-toggle accent-micro" title="자막에서 단어를 드래그한 뒤 누르면 강조 색상이 입혀집니다 ([대괄호] 자동 적용)">강조 색칠</button>
+                  <button id="btnAutoSplitSubCues" type="button" class="micro-toggle" title="긴 자막을 말하는 속도에 맞춰 2~3구간으로 자동 분할합니다">⚡ 속도 분할</button>
                   <button id="btnOpenBulkSubModal" type="button" class="micro-toggle" title="모든 컷의 자막을 한 화면에서 메모장처럼 한 번에 수정합니다">전체 자막</button>
                   <button id="btnClearSubtitleText" type="button" class="micro-toggle" title="이 컷의 자막 글자를 모두 지웁니다">비우기</button>
                 </div>
               </div>
               <textarea id="sceneHeadline" rows="2" placeholder="예: 꿈만 같았던 [발리 신혼여행]"></textarea>
+              <!-- Unified Inline Multi-Cue Bar (Only appears when split cues exist — editing 메인 자막 ALWAYS updates live!) -->
+              <div id="sceneSubCueInlineBox" class="unified-subcue-box hidden">
+                <div class="unified-subcue-head">
+                  <span id="sceneSubCueCountBadge">⏱️ 분할 자막 활성</span>
+                  <div style="display:flex;gap:4px;">
+                    <button id="btnAddSubCue" type="button" class="micro-toggle">+ 구간 추가</button>
+                    <button id="btnClearSubCues" type="button" class="micro-toggle">하나로 합치기</button>
+                  </div>
+                </div>
+                <div id="sceneSubCueList" class="overlay-item-list"></div>
+              </div>
               <div class="quick-emoji-bar" id="quickEmojiBar" aria-label="자주 쓰는 이모티콘 1클릭 삽입">
                 <button type="button" class="emoji-chip" data-emoji="✨">✨</button>
                 <button type="button" class="emoji-chip" data-emoji="🔥">🔥</button>
@@ -1705,24 +1753,6 @@
                     <label for="subtitleAnimSpeed">등장 모션 속도: <span id="subtitleAnimSpeedVal">1.0x</span></label>
                     <input id="subtitleAnimSpeed" type="range" min="0.4" max="2.0" step="0.1" value="1.0" />
                   </div>
-                </div>
-              </div>
-            </details>
-
-            <!-- Package C: Multi-Cue Timed Subtitles inside 1 Scene (Now unlocked in Easy Mode too!) -->
-            <details class="pro-fold-box" id="foldSceneSubCues">
-              <summary class="pro-fold-summary">
-                <span>💬 1컷 다중 자막 (말하는 속도별 나누기)</span>
-                <span class="pro-fold-badge" id="sceneSubCueCountBadge">단일 자막</span>
-              </summary>
-              <div class="pro-fold-body">
-                <div class="pro-fold-actions">
-                  <button id="btnAddSubCue" type="button" class="btn btn-secondary btn-xs">+ 현재 시점 추가</button>
-                  <button id="btnAutoSplitSubCues" type="button" class="btn btn-ghost btn-xs" title="현재 대본/자막을 2~3마디로 자동 분배">⚡ 자동 분배</button>
-                  <button id="btnClearSubCues" type="button" class="btn btn-ghost btn-xs">🧹 비우기</button>
-                </div>
-                <div id="sceneSubCueList" class="overlay-item-list">
-                  <div class="wave-hint">1개 컷 안에서 여러 번 자막을 바꾸고 싶을 때 사용하세요. (AI 자동자막 실행 시 자동 채워집니다)</div>
                 </div>
               </div>
             </details>

@@ -466,6 +466,7 @@ async function restoreProjectFromData(data) {
   syncAllControlsFromState();
   if (typeof syncAvatarPipUiFromState === 'function') syncAvatarPipUiFromState();
   applyAudioAndFxState();
+  if (typeof renderCategoryBrandPresets === 'function') renderCategoryBrandPresets();
   if (typeof flowDirectorState !== 'undefined') {
     flowDirectorState.selectedRecIdx = 0;
     flowDirectorState.userEditedPrompt = false;
@@ -1608,25 +1609,53 @@ function renderSceneInspector() {
   if ($('sceneSaturation')) $('sceneSaturation').value = sSat;
   if ($('sceneSaturationVal')) $('sceneSaturationVal').textContent = `${Math.round(sSat)}%`;
 
+  const scIdx = state.scenes.findIndex((s) => s.id === scene.id);
+  if ($('inspectorSceneBadge')) $('inspectorSceneBadge').textContent = `${scIdx + 1}번 컷`;
+  if ($('chkFlowAutoCropWm')) $('chkFlowAutoCropWm').checked = Boolean(state.design.cropWatermark);
   renderSceneOverlayList(scene);
   renderSceneSubCueList(scene);
   if (typeof renderSceneAutoSubRecs === 'function') renderSceneAutoSubRecs(scene);
   drawSceneWaveform(scene, null);
 }
 
-// Package C: Per-Scene Multi-Cue Timed Subtitle List Renderer
+function getActiveSubCueForScene(scene) {
+  const cues = Array.isArray(scene?.subCues) ? scene.subCues : [];
+  if (!cues.length) return null;
+  let scStart = 0;
+  for (const s of state.scenes) {
+    if (s.id === scene.id) break;
+    scStart += Math.max(0.2, Number(s.duration) || 2.5);
+  }
+  const localT = Math.max(0, (state.playback.currentTime || 0) - scStart);
+  return (
+    cues.find((c) => localT >= (Number(c.start) || 0) && localT <= (Number(c.end) || 9999)) ||
+    cues[0]
+  );
+}
+
+function syncActiveCueFromHeadline(scene, newText) {
+  if (!scene) return;
+  scene.headline = newText;
+  if (Array.isArray(scene.subCues) && scene.subCues.length > 0) {
+    const activeCue = getActiveSubCueForScene(scene);
+    if (activeCue) activeCue.text = newText;
+    renderSceneSubCueList(scene);
+  }
+}
+
+// Unified Inline Multi-Cue Timed Subtitle List Renderer (Merged right under 메인 자막!)
 function renderSceneSubCueList(scene) {
   const list = $('sceneSubCueList');
   const badge = $('sceneSubCueCountBadge');
+  const box = $('sceneSubCueInlineBox');
   if (!list || !scene) return;
   const cues = Array.isArray(scene.subCues) ? scene.subCues : [];
+  if (box) box.classList.toggle('hidden', cues.length === 0);
   if (badge) {
-    badge.textContent = cues.length ? `${cues.length}개 큐` : '단일 자막';
-    badge.classList.toggle('modified', cues.length > 0);
+    badge.textContent = cues.length ? `⏱️ 분할 자막 ${cues.length}구간 (위 입력창 수정 시 즉시 반영)` : '단일 자막';
   }
   if (!cues.length) {
-    list.innerHTML =
-      '<div class="wave-hint">1개 컷 안에서 여러 번 자막을 바꾸고 싶을 때 사용하세요. (AI 자동자막 실행 시 자동 채워집니다)</div>';
+    list.innerHTML = '';
     return;
   }
   list.innerHTML = '';
@@ -1662,6 +1691,10 @@ function renderSceneSubCueList(scene) {
     textInp.addEventListener('input', (e) => {
       pushSceneEditHistory('다중 자막 텍스트');
       cue.text = e.target.value;
+      if (idx === 0) {
+        scene.headline = e.target.value;
+        if ($('sceneHeadline')) $('sceneHeadline').value = e.target.value;
+      }
       drawCurrent();
     });
     delBtn.addEventListener('click', () => {
@@ -2332,48 +2365,140 @@ if ($('btnClearTtsVoice')) {
   });
 }
 
-// 1-Click Luxury Brand Commercial Presets (Chanel / Nike / Apple)
-document.querySelectorAll('.brand-preset-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    pushHistory('브랜드 프리셋 적용');
-    const p = btn.dataset.preset;
-    if (p === 'chanel') {
-      state.design.template = 'luxury-dark';
-      state.design.accentColor = '#D4AF37';
-      state.design.transitionStyle = 'fade';
-      state.design.subtitleStyle = 'editorial';
-      state.design.subtitleAnim = 'fade-up';
-      state.design.showSubtitles = true;
-      state.design.cropWatermark = true;
-      state.audio.bgmPreset = 'chanel-minimal';
-      state.audio.bgmVolume = 28;
-      showToast('🖤 샤넬/디올 럭셔리 CF 프리셋 적용 (미니멀 피아노 + 샴페인 골드 자막)');
-    } else if (p === 'nike') {
-      state.design.template = 'luxury-dark';
-      state.design.accentColor = '#E2E8F0';
-      state.design.transitionStyle = 'whip-blur';
-      state.design.subtitleStyle = 'bold-stroke';
-      state.design.subtitleAnim = 'pop';
-      state.design.showSubtitles = true;
-      state.design.cropWatermark = true;
-      state.audio.bgmPreset = 'nike-dark';
-      state.audio.bgmVolume = 36;
-      showToast('⚡ 나이키 다크 퍼포먼스 프리셋 적용 (딥 펄스 + 고속 휩 팬)');
-    } else if (p === 'apple') {
-      state.design.template = 'luxury-dark';
-      state.design.accentColor = '#FFFFFF';
-      state.design.transitionStyle = 'fade';
-      state.design.subtitleStyle = 'editorial';
-      state.design.subtitleAnim = 'fade-up';
-      state.design.showSubtitles = true;
-      state.design.cropWatermark = true;
-      state.audio.bgmPreset = 'luxury';
-      state.audio.bgmVolume = 24;
-      showToast('✨ 애플 미니멀 오브제 프리셋 적용 (절제된 여백 + 화이트 타이포)');
-    }
-    syncAllControlsFromState();
-    drawCurrent();
+// Dynamic Category-Adaptive Iconic Brand & Directing Presets (36 presets across all 9 categories!)
+const CATEGORY_BRAND_PRESETS = {
+  'travel-vlog': [
+    { id: 'kodak-film', label: '🎞️ 코닥 필름 브이로그', desc: '따뜻한 필름 색감 · 로파이 · 페이드', template: 'youtube-vlog', accent: '#f5d08a', font: 'gowun-batang', subStyle: 'editorial', anim: 'fade-up', tr: 'fade', grade: 'gold-warm', bgm: 'vlog-lofi', vol: 34 },
+    { id: 'natgeo-docu', label: '🌍 네셔널지오그래픽', desc: '시네마틱 다큐 · 딥 톤 · 웅장한 연출', template: 'cinema-film', accent: '#facc15', font: 'noto-sans', subStyle: 'cinema-box', anim: 'fade-up', tr: 'dip-black', grade: 'cinema-teal', bgm: 'luxury', vol: 30 },
+    { id: 'kinfolk-mag', label: '📖 킨포크 감성 매거진', desc: '미니멀 여백 · 명조 타이틀 · 잔잔함', template: 'clean-lookbook', accent: '#e7d5b8', font: 'noto-serif', subStyle: 'editorial', anim: 'fade-up', tr: 'fade', grade: 'clean', bgm: 'chanel-minimal', vol: 26 },
+    { id: 'a24-cinema', label: '🎬 A24 시네마틱 무드', desc: '영화 같은 색감 · 슬로우 돌리 · 감성', template: 'cinema-film', accent: '#f8fafc', font: 'song-myung', subStyle: 'editorial', anim: 'fade-up', tr: 'fade', grade: 'moody-dark', bgm: 'vlog-lofi', vol: 32 },
+  ],
+  'food-cafe': [
+    { id: 'bluebottle', label: '☕ 블루보틀 미니멀', desc: '깨끗한 카페 톤 · 어쿠스틱 · 감성 자막', template: 'clean-lookbook', accent: '#7dd3fc', font: 'sunflower', subStyle: 'editorial', anim: 'fade-up', tr: 'fade', grade: 'clean', bgm: 'cafe-bossa', vol: 32 },
+    { id: 'michelin', label: '🍽️ 미슐랭 다큐 톤', desc: '고급 레스토랑 · 딥 골드 · 시네마 컷', template: 'luxury-dark', accent: '#d4af37', font: 'noto-serif', subStyle: 'editorial', anim: 'fade-up', tr: 'dip-black', grade: 'gold-warm', bgm: 'chanel-minimal', vol: 28 },
+    { id: 'seongsu-reels', label: '🥐 성수동 핫플 릴스', desc: '따뜻한 식욕 컬러 · 글래스 카드 · 팝업', template: 'food-menu', accent: '#fb923c', font: 'modern-trend', subStyle: 'glass-pill', anim: 'pop', tr: 'zoom', grade: 'gold-warm', bgm: 'cafe-bossa', vol: 36 },
+    { id: 'mukbang-pop', label: '🔥 먹방 임팩트 쇼츠', desc: '선명한 색감 · 굵은 외곽선 · 빠른 전환', template: 'food-menu', accent: '#facc15', font: 'sport-impact', subStyle: 'bold-stroke', anim: 'pop', tr: 'whip-blur', grade: 'vivid', bgm: 'pet-bouncy', vol: 38 },
+  ],
+  'baby-family': [
+    { id: 'ghibli-warm', label: '🧸 지브리 따뜻한 동화', desc: '포근한 파스텔 · 마림바 · 손글씨 감성', template: 'cute-diary', accent: '#fbbf24', font: 'gamja-flower', subStyle: 'glass-pill', anim: 'fade-up', tr: 'fade', grade: 'gold-warm', bgm: 'cute-marimba', vol: 32 },
+    { id: 'polaroid-diary', label: '📷 폴라로이드 성장일기', desc: '추억 필름 톤 · 따뜻한 명조 · 잔잔함', template: 'youtube-vlog', accent: '#fde68a', font: 'nanum-myeongjo', subStyle: 'editorial', anim: 'fade-up', tr: 'fade', grade: 'gold-warm', bgm: 'vlog-lofi', vol: 30 },
+    { id: 'kinfolk-family', label: '☀️ 킨포크 패밀리 룩북', desc: '화사한 데이라이트 · 깔끔 미니멀 자막', template: 'clean-lookbook', accent: '#fb7185', font: 'soft-friendly', subStyle: 'editorial', anim: 'fade-up', tr: 'fade', grade: 'clean', bgm: 'cute-marimba', vol: 28 },
+    { id: 'kids-pop', label: '🎈 키즈 팝 발랄 숏폼', desc: '통통 튀는 폰트 · 탄력 팝업 · 밝은 색감', template: 'cute-diary', accent: '#f472b6', font: 'bagel-fat', subStyle: 'bold-stroke', anim: 'pop', tr: 'zoom', grade: 'vivid', bgm: 'pet-bouncy', vol: 36 },
+  ],
+  'pet-animal': [
+    { id: 'cat-butler', label: '🐾 냥집사 감성 브이로그', desc: '포근한 햇살 · 톡톡 피치카토 · 주아체', template: 'pet-bubble', accent: '#fbbf24', font: 'soft-friendly', subStyle: 'glass-pill', anim: 'pop', tr: 'fade', grade: 'gold-warm', bgm: 'pet-bouncy', vol: 32 },
+    { id: 'pixar-cute', label: '🎬 픽사 3D 귀염 톤', desc: '생동감 컬러 · 손글씨 개구체 · 팝업', template: 'pet-bubble', accent: '#f472b6', font: 'gaegu', subStyle: 'bold-stroke', anim: 'pop', tr: 'zoom', grade: 'vivid', bgm: 'cute-marimba', vol: 34 },
+    { id: 'pet-meme', label: '⚡ 숏폼 밈 톡톡 예능', desc: '굵은 예능 자막 · 빠른 컷 · 시선강탈', template: 'pet-bubble', accent: '#fde047', font: 'sport-impact', subStyle: 'bold-stroke', anim: 'pop', tr: 'whip-blur', grade: 'vivid', bgm: 'pet-bouncy', vol: 38 },
+    { id: 'pet-healing', label: '🌿 힐링 숲속 펫 필름', desc: '잔잔한 로파이 · 담백한 돋움 · 감성', template: 'youtube-vlog', accent: '#86efac', font: 'gowun-dodum', subStyle: 'editorial', anim: 'fade-up', tr: 'fade', grade: 'clean', bgm: 'vlog-lofi', vol: 28 },
+  ],
+  'beauty-ootd': [
+    { id: 'chanel', label: '🖤 샤넬 · 디올 럭셔리 CF', desc: '다크 옵시디언 · 샴페인 골드 · 피아노', template: 'luxury-dark', accent: '#d4af37', font: 'noto-serif', subStyle: 'editorial', anim: 'fade-up', tr: 'fade', grade: 'moody-dark', bgm: 'chanel-minimal', vol: 28 },
+    { id: 'vogue-edit', label: '💄 보그(VOGUE) 화보', desc: '하이패션 매거진 · 에디토리얼 · 신스', template: 'clean-lookbook', accent: '#f43f5e', font: 'ibm-plex', subStyle: 'editorial', anim: 'slide-left', tr: 'whip-blur', grade: 'clean', bgm: 'lookbook', vol: 34 },
+    { id: 'tamburins', label: '✨ 탬버린즈 미니멀', desc: '절제된 화이트 여백 · 고급 감성 무드', template: 'cinema-film', accent: '#f8fafc', font: 'gowun-batang', subStyle: 'editorial', anim: 'fade-up', tr: 'fade', grade: 'clean', bgm: 'chanel-minimal', vol: 26 },
+    { id: 'pinterest-ootd', label: '🌷 핀터레스트 데일리룩', desc: '화사한 파스텔 · 글래스 카드 · 트렌디', template: 'clean-lookbook', accent: '#f472b6', font: 'modern-trend', subStyle: 'glass-pill', anim: 'pop', tr: 'zoom', grade: 'gold-warm', bgm: 'lookbook', vol: 34 },
+  ],
+  'info-review': [
+    { id: 'apple', label: '✨ 애플 키노트 미니멀', desc: '군더더기 없는 깔끔 타이포 · 신뢰감', template: 'clean-lookbook', accent: '#38bdf8', font: 'modern-trend', subStyle: 'editorial', anim: 'fade-up', tr: 'fade', grade: 'clean', bgm: 'info-clean', vol: 26 },
+    { id: 'tech-review', label: '🔍 잇섭 스타일 테크 리뷰', desc: '선명한 좌측 바 자막 · 빠른 정보 전달', template: 'longform-docu', accent: '#22d3ee', font: 'noto-sans', subStyle: 'neon-bar', anim: 'slide-left', tr: 'zoom', grade: 'clean', bgm: 'info-clean', vol: 30 },
+    { id: 'fact-check', label: '⚡ 1분 꿀팁 임팩트', desc: '고대비 옐로우 강조 · 핵심 집중 컷', template: 'flash-promo', accent: '#facc15', font: 'bold-poster', subStyle: 'bold-stroke', anim: 'pop', tr: 'whip-blur', grade: 'vivid', bgm: 'energy', vol: 32 },
+    { id: 'clean-guide', label: '📘 카드뉴스형 정리 톤', desc: '반투명 자막 카드 · 차분한 설명 무드', template: 'youtube-vlog', accent: '#60a5fa', font: 'nanum-gothic', subStyle: 'glass-pill', anim: 'fade-up', tr: 'fade', grade: 'clean', bgm: 'info-clean', vol: 28 },
+  ],
+  'fitness-diet': [
+    { id: 'nike', label: '⚡ 나이키 다크 퍼포먼스', desc: '강렬한 딥 펄스 · 고속 휩 팬 · 굵은 타이틀', template: 'luxury-dark', accent: '#e2e8f0', font: 'sport-impact', subStyle: 'bold-stroke', anim: 'pop', tr: 'whip-blur', grade: 'moody-dark', bgm: 'nike-dark', vol: 38 },
+    { id: 'lululemon', label: '🧘 룰루레몬 웰니스 톤', desc: '깨끗한 데이라이트 · 미니멀 필라테스', template: 'clean-lookbook', accent: '#34d399', font: 'modern-trend', subStyle: 'editorial', anim: 'fade-up', tr: 'fade', grade: 'clean', bgm: 'lookbook', vol: 30 },
+    { id: 'crossfit-energy', label: '🔥 오운완 에너지 부스트', desc: '네온 라임 포인트 · 126BPM 에너지 비트', template: 'dynamic-sport', accent: '#c8ff00', font: 'bold-poster', subStyle: 'neon-bar', anim: 'pop', tr: 'zoom', grade: 'vivid', bgm: 'energy', vol: 40 },
+    { id: 'diet-routine', label: '🥗 건강한 식단 브이로그', desc: '화사한 아침 햇살 · 깔끔한 루틴 자막', template: 'food-menu', accent: '#4ade80', font: 'sunflower', subStyle: 'glass-pill', anim: 'fade-up', tr: 'fade', grade: 'clean', bgm: 'cafe-bossa', vol: 32 },
+  ],
+  'commerce-ad': [
+    { id: 'apple', label: '✨ 애플 미니멀 오브제', desc: '제품 본질 강조 · 화이트 타이포 · 고급', template: 'luxury-dark', accent: '#ffffff', font: 'modern-trend', subStyle: 'editorial', anim: 'fade-up', tr: 'fade', grade: 'clean', bgm: 'luxury', vol: 26 },
+    { id: 'chanel', label: '🖤 샤넬 · 디올 럭셔리 CF', desc: '샴페인 골드 · 미니멀 피아노 · 명품 무드', template: 'luxury-dark', accent: '#d4af37', font: 'noto-serif', subStyle: 'editorial', anim: 'fade-up', tr: 'fade', grade: 'moody-dark', bgm: 'chanel-minimal', vol: 28 },
+    { id: 'coupang-hot', label: '🔥 쿠팡 · 스마트스토어 특가', desc: '구매 전환 극대화 · 굵은 가격 강조 자막', template: 'flash-promo', accent: '#facc15', font: 'sport-impact', subStyle: 'bold-stroke', anim: 'pop', tr: 'zoom', grade: 'vivid', bgm: 'energy', vol: 36 },
+    { id: 'today-house', label: '🏡 오늘의집 감성 리빙', desc: '따뜻한 홈리빙 톤 · 부드러운 어쿠스틱', template: 'clean-lookbook', accent: '#f59e0b', font: 'gowun-dodum', subStyle: 'glass-pill', anim: 'fade-up', tr: 'fade', grade: 'gold-warm', bgm: 'cafe-bossa', vol: 32 },
+  ],
+  'longform-youtube': [
+    { id: 'ebs-docu', label: '🎬 시네마 다큐멘터리', desc: '16:9 하단 영화 자막 바 · 차분한 몰입', template: 'longform-docu', accent: '#f5d08a', font: 'noto-sans', subStyle: 'cinema-box', anim: 'fade-up', tr: 'dip-black', grade: 'cinema-teal', bgm: 'luxury', vol: 24 },
+    { id: 'youtube-vlog-pro', label: '📹 감성 유튜브 브이로그', desc: '따뜻한 로파이 · 담백한 에세이 톤', template: 'youtube-vlog', accent: '#fde68a', font: 'gowun-dodum', subStyle: 'editorial', anim: 'fade-up', tr: 'fade', grade: 'gold-warm', bgm: 'vlog-lofi', vol: 28 },
+    { id: 'lecture-clean', label: '🎓 강의 · 정보 전달 프로', desc: '선명한 포인트 바 · 고가독성 산세리프', template: 'longform-docu', accent: '#38bdf8', font: 'ibm-plex', subStyle: 'neon-bar', anim: 'slide-left', tr: 'fade', grade: 'clean', bgm: 'info-clean', vol: 22 },
+    { id: 'variety-show', label: '⚡ 유튜브 예능 임팩트', desc: '굵은 외곽선 자막 · 빠른 리듬 · 팝업', template: 'dynamic-sport', accent: '#facc15', font: 'sport-impact', subStyle: 'bold-stroke', anim: 'pop', tr: 'whip-blur', grade: 'vivid', bgm: 'pet-bouncy', vol: 30 },
+  ],
+};
+
+let showAllBrandPresets = false;
+
+function applyBrandPresetConfig(p) {
+  if (!p) return;
+  pushHistory(`연출 프리셋: ${p.label}`);
+  state.design.template = p.template || 'youtube-vlog';
+  state.design.accentColor = p.accent || '#f5d08a';
+  if (p.font) state.design.fontPreset = p.font;
+  state.design.subtitleStyle = p.subStyle || 'editorial';
+  state.design.subtitleAnim = p.anim || 'fade-up';
+  state.design.transitionStyle = p.tr || 'fade';
+  if (p.grade) state.design.colorGrade = p.grade;
+  state.design.showSubtitles = true;
+  if (p.bgm) state.audio.bgmPreset = p.bgm;
+  if (p.vol != null) state.audio.bgmVolume = p.vol;
+  syncAllControlsFromState();
+  applyAudioAndFxState();
+  drawCurrent();
+  showToast(`${p.label} 연출 프리셋 적용 완료! (${p.desc})`);
+}
+
+function renderCategoryBrandPresets() {
+  const grid = $('brandPresetGrid');
+  if (!grid) return;
+  const topic = getTopicById(state.topicId) || CREATOR_TOPICS[0];
+  if ($('brandPresetHeading')) {
+    $('brandPresetHeading').textContent = showAllBrandPresets
+      ? '🏆 전체 카테고리 유명 연출 프리셋 (1클릭)'
+      : `🏆 [${topic.name}] 맞춤 연출 프리셋 (1클릭)`;
+  }
+  const list = showAllBrandPresets
+    ? Object.values(CATEGORY_BRAND_PRESETS).flat().filter((v, i, arr) => arr.findIndex((x) => x.id === v.id) === i).slice(0, 12)
+    : (CATEGORY_BRAND_PRESETS[state.topicId] || CATEGORY_BRAND_PRESETS['commerce-ad']);
+
+  grid.innerHTML = '';
+  list.forEach((p) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'brand-preset-card-btn';
+    btn.innerHTML = `<strong>${p.label}</strong><span>${p.desc}</span>`;
+    btn.addEventListener('click', () => applyBrandPresetConfig(p));
+    grid.appendChild(btn);
   });
+}
+
+$('btnToggleAllBrandPresets')?.addEventListener('click', () => {
+  showAllBrandPresets = !showAllBrandPresets;
+  if ($('btnToggleAllBrandPresets')) {
+    $('btnToggleAllBrandPresets').textContent = showAllBrandPresets ? '내 카테고리만' : '전체 보기';
+  }
+  renderCategoryBrandPresets();
+});
+
+// 1-Click Dynamic Living Video Motion Across ALL Photo Cuts (Fixes "Static Screenshot" feel!)
+$('btnDynamicPhotoMotionAll')?.addEventListener('click', () => {
+  if (!state.scenes.length) {
+    showToast('먼저 사진이나 영상을 올려주세요!');
+    return;
+  }
+  pushHistory('사진 전체 시네마 움직임 모션 입히기');
+  const motionCycle = ['slow-dolly-in', 'pan-right', 'luxury-reveal', 'pan-left', 'zoom-in', 'zoom-out'];
+  const transCycle = ['fade', 'zoom', 'fade', 'slide'];
+  let updated = 0;
+  state.scenes.forEach((sc, idx) => {
+    const asset = state.assets.find((a) => a.id === sc.assetId);
+    if (!asset || asset.type !== 'video') {
+      sc.motion = motionCycle[idx % motionCycle.length];
+      sc.transition = idx === 0 ? 'none' : transCycle[idx % transCycle.length];
+      updated++;
+    }
+  });
+  state.design.transitionStyle = 'fade';
+  renderSceneTimeline();
+  renderSceneInspector();
+  drawCurrent();
+  showToast(`🎞️ 사진 ${updated}장에 줌인·패닝·리빌 시네마 카메라 움직임과 전환을 입혔습니다! ▶ 재생으로 확인해 보세요.`, 4800, { label: '되돌리기', onClick: undoHistory });
 });
 
 // --- Multi-Brand Kit Manager (Save / Apply / Delete in localStorage) ---
@@ -3483,7 +3608,11 @@ if ($('sceneColorFilterChips')) {
   });
 }
 $('sceneBadge').addEventListener('input', (e) => updateSelectedScene('badge', e.target.value));
-$('sceneHeadline').addEventListener('input', (e) => updateSelectedScene('headline', e.target.value));
+$('sceneHeadline').addEventListener('input', (e) => {
+  const scene = state.scenes.find((s) => s.id === state.selectedSceneId);
+  if (scene) syncActiveCueFromHeadline(scene, e.target.value);
+  updateSelectedScene('headline', e.target.value);
+});
 $('sceneSubtext').addEventListener('input', (e) => updateSelectedScene('subtext', e.target.value));
 $('sceneNarration').addEventListener('input', (e) => updateSelectedScene('narration', e.target.value));
 $('sceneMotion').addEventListener('change', (e) => updateSelectedScene('motion', e.target.value));
@@ -5023,9 +5152,71 @@ $('btnBrowserTtsPreview').addEventListener('click', () => {
   window.speechSynthesis.cancel();
   const utter = new SpeechSynthesisUtterance(script);
   utter.lang = 'ko-KR';
-  utter.rate = 1.04;
+  utter.rate = 1.03;
+  const voices = window.speechSynthesis.getVoices() || [];
+  const bestKr =
+    voices.find((v) => /ko/i.test(v.lang) && /SunHi|InJoon|Hyunsu|Natural|Neural/i.test(v.name)) ||
+    voices.find((v) => /ko/i.test(v.lang) && /Google|Heami/i.test(v.name)) ||
+    voices.find((v) => /ko/i.test(v.lang));
+  if (bestKr) utter.voice = bestKr;
   window.speechSynthesis.speak(utter);
-  showToast('🔊 브라우저 음성으로 나레이션 대본을 미리듣는 중...');
+  showToast(`🔊 무료 자연 음성(${bestKr?.name || '한국어'})으로 대본을 미리듣는 중...`);
+});
+
+// Unlimited 0-Cost High-Quality Korean AI Voiceover (TTSMaker — No Login, No Billing, Unlimited!)
+$('btnCopyScriptToFreeTts')?.addEventListener('click', async () => {
+  const script = buildNarrationScriptFromScenes();
+  if (!script) {
+    showToast('먼저 각 컷의 자막이나 대본을 입력해 주세요!');
+    return;
+  }
+  await copyTextSafe(script);
+  window.open('https://ttsmaker.com/ko', '_blank', 'noopener,noreferrer');
+  if ($('voiceStatus')) {
+    $('voiceStatus').innerHTML =
+      '✅ <strong>대본 복사 + 무료 고퀄 성우(TTSMaker) 열기 완료!</strong><br/>① 열린 창에서 <code>Ctrl+V</code> 붙여넣고 한국어 성우 선택 → ② MP3 다운로드 → ③ 위 <strong>[📥 다운받은 성우 파일 바로 입히기]</strong>로 불러오세요!';
+  }
+  showToast('📋 전체 대본이 복사되고 무료 무제한 성우(TTSMaker) 창이 열렸습니다! MP3 받아서 바로 입혀보세요.', 6000);
+});
+
+// 1-Click Zero-Key Built-in Instant Free Korean TTS (Uses /api/free-tts locally; auto-launches TTSMaker on static web!)
+$('btnFreeInstantTts')?.addEventListener('click', async () => {
+  const script = buildNarrationScriptFromScenes();
+  if (!script) {
+    showToast('먼저 자막이나 나레이션 대본을 입력해 주세요.');
+    return;
+  }
+  const btn = $('btnFreeInstantTts');
+  const origLabel = btn?.textContent || '⚡ 앱 내 1클릭 무료 성우 즉시 입히기';
+  if (btn) { btn.disabled = true; btn.textContent = '⚡ 무료 성우 즉시 합성 중...'; }
+  try {
+    const res = await fetch('/api/free-tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: script, rate: 1 }),
+    });
+    if (!res.ok) throw new Error('STATIC_HOST');
+    const wavBuf = await res.arrayBuffer();
+    if (!wavBuf || wavBuf.byteLength < 1000) throw new Error('EMPTY_WAV');
+    const sceneIndices = state.scenes.map((_, i) => i);
+    const syncMode = state.audio.ttsSyncMode || 'fit-speed';
+    const splitRes = await audioEngine.splitSingleWavIntoSyncedScenes(wavBuf, state.scenes, sceneIndices, syncMode);
+    state.audio.enableTtsVoice = true;
+    state.audio.keepClipAudio = false;
+    applyAudioAndFxState();
+    renderSceneTimeline();
+    renderSceneInspector();
+    drawCurrent();
+    if ($('voiceStatus')) {
+      $('voiceStatus').textContent = `✅ 무료 무제한 성우 즉시 적용 완료! (${splitRes.duration.toFixed(1)}초 · 과금 0원 · 재생 버튼으로 들어보세요)`;
+    }
+    showToast(`🎙️ API 키·과금 없이 1클릭 무료 성우 적용 완료! (${splitRes.duration.toFixed(1)}초)`, 5000);
+  } catch {
+    // On static GitHub Pages (no local server), smoothly guide into 1-click free TTSMaker!
+    $('btnCopyScriptToFreeTts')?.click();
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = origLabel; }
+  }
 });
 
 $('btnGenerateTts').addEventListener('click', async () => {
@@ -6328,6 +6519,7 @@ async function loadBf1002rProject() {
 
   syncAllControlsFromState();
   applyAudioAndFxState();
+  if (typeof renderCategoryBrandPresets === 'function') renderCategoryBrandPresets();
   if (typeof flowDirectorState !== 'undefined') {
     flowDirectorState.selectedRecIdx = 0;
     flowDirectorState.userEditedPrompt = false;
@@ -6569,6 +6761,7 @@ async function loadForceBumperProject() {
   updateUndoRedoButtons();
   syncAllControlsFromState();
   applyAudioAndFxState();
+  if (typeof renderCategoryBrandPresets === 'function') renderCategoryBrandPresets();
   if (typeof flowDirectorState !== 'undefined') {
     flowDirectorState.selectedRecIdx = 0;
     flowDirectorState.userEditedPrompt = false;
@@ -7529,6 +7722,7 @@ async function selectCreatorTopic(topicId, { loadSample = false, closeWizard = t
   if ($('igCaption')) $('igCaption').value = state.caption || '';
   if ($('igHashtags')) $('igHashtags').value = state.hashtags || '';
   applyAudioAndFxState();
+  if (typeof renderCategoryBrandPresets === 'function') renderCategoryBrandPresets();
   if (typeof flowDirectorState !== 'undefined') {
     flowDirectorState.selectedRecIdx = 0;
     flowDirectorState.userEditedPrompt = false;
@@ -8261,7 +8455,102 @@ function getFlowRecsForCurrentContext(asset) {
     return flowDirectorState.visionRecsByAsset.get(asset.id);
   }
   const tid = state.topicId || 'travel-vlog';
-  return FLOW_CATEGORY_RECS[tid] || FLOW_CATEGORY_RECS['travel-vlog'];
+  const base = FLOW_CATEGORY_RECS[tid] || FLOW_CATEGORY_RECS['travel-vlog'];
+  if (!asset) return base;
+
+  // Differentiate recommendations uniquely per photo (cut role + visual brightness/warmth analysis!)
+  const imgs = getFlowImageAssets();
+  const cutIdx = Math.max(0, imgs.findIndex((a) => a.id === asset.id));
+  const mood = analyzePhotoMoodLocal(asset);
+  const moodTag = mood?.moodKo || '자연 톤';
+  const linkedScene = state.scenes.find((s) => s.assetId === asset.id);
+  const cutLabel = (linkedScene?.headline || '').replace(/[\[\]\n]+/g, ' ').trim().slice(0, 14);
+  const cutTag = cutLabel ? `· "${cutLabel}"` : '';
+
+  const roleVariants = [
+    [
+      {
+        title: `🎬 [사진 ${cutIdx + 1} 오프닝] 시선강탈 줌인`,
+        desc: `${moodTag} 첫인상 컷 ${cutTag} — 0.5초 만에 눈길 끄는 부드러운 전진 무빙`,
+        motionEn: `${base[0].motionEn}, engaging opening energy tailored for hook frame #${cutIdx + 1}`,
+        cameraEn: 'confident slow cinematic dolly-in drawing immediate viewer focus',
+      },
+      {
+        title: `✨ [사진 ${cutIdx + 1}] ${moodTag} 빛결 리빌`,
+        desc: `이 사진의 ${moodTag} 분위기를 극대화하는 감성 조명·공기감 연출`,
+        motionEn: `${base[1].motionEn}, highlighting ${mood?.moodEn || 'natural lighting'}`,
+        cameraEn: base[1].cameraEn,
+      },
+      {
+        title: `🎥 [사진 ${cutIdx + 1}] 살아있는 스틸 무드`,
+        desc: `원본 구도를 100% 지키며 피사체와 배경만 은은히 살아 움직이는 컷`,
+        motionEn: base[2].motionEn,
+        cameraEn: 'ultra-steady cinema tripod with organic micro-motion',
+      },
+    ],
+    [
+      {
+        title: `🔥 [사진 ${cutIdx + 1} 핵심] 입체감 부드러운 패닝`,
+        desc: `${moodTag} 중간 전개 컷 ${cutTag} — 옆으로 부드럽게 훑으며 공간감 강조`,
+        motionEn: `${base[1].motionEn}, dynamic mid-story continuity for shot #${cutIdx + 1}`,
+        cameraEn: 'silky smooth horizontal slider pan revealing subject depth',
+      },
+      {
+        title: `💫 [사진 ${cutIdx + 1}] 주인공 중심 궤도 무빙`,
+        desc: `피사체 주변을 은은하게 감싸 돌며 고급 영상미를 만드는 추천`,
+        motionEn: `${base[0].motionEn}, rich lifelike parallax depth`,
+        cameraEn: 'gentle 30-degree orbital camera arc keeping main subject centered',
+      },
+      {
+        title: `☀️ [사진 ${cutIdx + 1}] ${moodTag} 생동감 줌`,
+        desc: `자연스러운 숨결·바람·빛 반사가 어우러진 매끄러운 줌인`,
+        motionEn: base[2].motionEn,
+        cameraEn: 'gradual smooth push-in with creamy shallow depth of field',
+      },
+    ],
+    [
+      {
+        title: `🔍 [사진 ${cutIdx + 1} 디테일] 질감 클로즈업 줌`,
+        desc: `${moodTag} 강조 컷 ${cutTag} — 핵심 질감과 표정이 또렷하게 다가오는 컷`,
+        motionEn: `${base[2].motionEn}, crisp macro detail clarity and subtle highlights`,
+        cameraEn: 'slow precision macro push-in highlighting fine textures',
+      },
+      {
+        title: `✨ [사진 ${cutIdx + 1}] 반짝임·빛 스윕 연출`,
+        desc: `표면과 배경에 고급스러운 빛결이 천천히 스쳐 지나가는 연출`,
+        motionEn: `${base[0].motionEn}, delicate specular light sweeping across the subject`,
+        cameraEn: 'steady subtle diagonal glide with cinematic bokeh',
+      },
+      {
+        title: `🌿 [사진 ${cutIdx + 1}] 자연 공기감 슬로우모션`,
+        desc: `잔잔한 슬로우모션으로 감성 여운을 깊게 만드는 디테일 컷`,
+        motionEn: `${base[1].motionEn}, dreamy subtle slow-motion ambience`,
+        cameraEn: 'ultra-gentle floating camera drift',
+      },
+    ],
+    [
+      {
+        title: `🌅 [사진 ${cutIdx + 1} 엔딩] 여운 남는 풀백 마무리`,
+        desc: `${moodTag} 마지막 컷 ${cutTag} — 천천히 멀어지며 깔끔하게 여운을 남기는 엔딩`,
+        motionEn: `${base[0].motionEn}, warm memorable closing atmosphere for final shot #${cutIdx + 1}`,
+        cameraEn: 'graceful slow pull-back reveal finishing with calm balance',
+      },
+      {
+        title: `🎞️ [사진 ${cutIdx + 1}] 영화 같은 엔딩 고정 컷`,
+        desc: `구도는 차분히 유지하고 빛·바람·감정만 살아 숨 쉬는 마무리`,
+        motionEn: `${base[2].motionEn}, peaceful lingering ambient motion`,
+        cameraEn: 'calm locked cinema frame with gentle light glow',
+      },
+      {
+        title: `✨ [사진 ${cutIdx + 1}] 따뜻한 줌인 피날레`,
+        desc: `핵심 장면에 한 번 더 집중시키며 끝맺는 임팩트 엔딩`,
+        motionEn: base[1].motionEn,
+        cameraEn: 'slow emotional dolly-in finale',
+      },
+    ],
+  ];
+
+  return roleVariants[cutIdx % roleVariants.length];
 }
 
 function buildLiveFlowPrompt() {
@@ -8407,7 +8696,21 @@ function renderFlowDirector() {
   });
   picker.appendChild(textBtn);
 
-  // 2. Render Analysis Badge
+  // 2. Render Selected Photo Card & Analysis Badge
+  const selCard = $('flowSelectedCard');
+  if (selCard) {
+    if (selectedAsset && !flowDirectorState.isAllPhotos && !flowDirectorState.isTextOnly) {
+      const idx = imgs.findIndex((a) => a.id === selectedAsset.id) + 1;
+      const mood = analyzePhotoMoodLocal(selectedAsset);
+      const roleNames = ['오프닝 훅 컷', '핵심 전개 컷', '디테일 강조 컷', '감성 엔딩 컷'];
+      const roleName = roleNames[(idx - 1) % roleNames.length];
+      selCard.classList.remove('hidden');
+      selCard.innerHTML = `<img src="${selectedAsset.dataUrl}" alt="사진 ${idx}" /><div class="flow-selected-card-info"><strong>✅ [사진 ${idx}] 전용 프롬프트 모드 · ${roleName}</strong><span>${mood.moodKo} · ${mood.orientKo} 기준으로 아래 3안이 맞춤 생성됐습니다</span></div>`;
+    } else {
+      selCard.classList.add('hidden');
+      selCard.innerHTML = '';
+    }
+  }
   if (badge) {
     if (flowDirectorState.isAllPhotos && !flowDirectorState.isTextOnly && imgs.length > 0) {
       const firstMood = analyzePhotoMoodLocal(imgs[0]);
@@ -8415,16 +8718,15 @@ function renderFlowDirector() {
       badge.innerHTML = `✨ <strong>전체 사진 ${imgs.length}장 일괄 분석 ([${topic.name}]${titleTag}):</strong> ${firstMood.moodKo} · ${imgs.length}장 스토리 연결 프롬프트 준비됨!`;
     } else if (selectedAsset) {
       const idx = imgs.findIndex((a) => a.id === selectedAsset.id) + 1;
-      const mood = analyzePhotoMoodLocal(selectedAsset);
       const visionNote = flowDirectorState.visionSummaryByAsset.get(selectedAsset.id);
-      const demoNote = state.isDemoMode ? ' (샘플)' : '';
       badge.innerHTML = visionNote
         ? `🔍 <strong>AI 정밀 분석 ([사진 ${idx}] · ${topic.name}):</strong> ${visionNote}`
-        : `✨ <strong>[사진 ${idx}] + [${topic.name}] 분석:</strong> ${mood.moodKo} · ${mood.orientKo}${demoNote}`;
+        : `💡 다른 사진을 누르면 <strong>그 사진의 역할·색감에 맞춰</strong> 아래 3가지 추천이 즉시 바뀝니다!`;
     } else {
       badge.innerHTML = `✍️ <strong>글로만 영상 만들기 ([${topic.name}]):</strong> 아래 칸에 원하는 장면을 적으면 프롬프트가 완성됩니다.`;
     }
   }
+  if ($('chkFlowAutoCropWm')) $('chkFlowAutoCropWm').checked = Boolean(state.design.cropWatermark);
 
   // 3. Render 3 Category + Photo Matched Recommendations
   const recs = getFlowRecsForCurrentContext(selectedAsset);
@@ -8604,6 +8906,18 @@ Provide exactly 3 distinct, natural, morph-free Image-to-Video recommendations.`
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = origText; }
   }
+});
+
+// Sync 1-click AI Watermark Auto-Crop checkbox in Flow tab <-> Design tab!
+$('chkFlowAutoCropWm')?.addEventListener('change', (e) => {
+  state.design.cropWatermark = Boolean(e.target.checked);
+  if ($('chkCropWatermark')) $('chkCropWatermark').checked = state.design.cropWatermark;
+  drawCurrent();
+  showToast(
+    state.design.cropWatermark
+      ? '✂️ 우측 하단 AI 워터마크 자동 가리기(1.07x 확대)가 켜졌습니다!'
+      : '우측 하단 자동 크롭이 꺼졌습니다.'
+  );
 });
 
 // Copy finalized prompt & open Google Flow (Exact Korean Google Flow UI guide!)
@@ -8837,6 +9151,7 @@ function renderSceneAutoSubRecs(scene) {
     btn.addEventListener('click', () => {
       pushSceneEditHistory('추천 자막 1클릭 적용');
       scene.showSubtitle = true;
+      scene.subCues = [];
       scene.headline = rec.h;
       if (rec.s) scene.subtext = rec.s;
       renderSceneInspector();
@@ -9652,7 +9967,7 @@ if ($('btnHighlightSelection')) {
       }
     }
     ta.value = nextVal;
-    scene.headline = nextVal;
+    syncActiveCueFromHeadline(scene, nextVal);
     state._hasUserEdits = true;
     renderSceneTimeline();
     drawCurrent();
@@ -9674,7 +9989,7 @@ if ($('quickEmojiBar')) {
     const pos = ta.selectionStart ?? ta.value.length;
     const end = ta.selectionEnd ?? pos;
     ta.value = ta.value.slice(0, pos) + emoji + ta.value.slice(end);
-    scene.headline = ta.value;
+    syncActiveCueFromHeadline(scene, ta.value);
     state._hasUserEdits = true;
     ta.focus();
     const caret = pos + emoji.length;
