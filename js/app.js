@@ -1816,9 +1816,11 @@ function syncProductInputsFromState() {
 
 function updateAiHint() {
   const hasKey = Boolean(state.settings.geminiKey?.trim());
-  $('aiModeHint').textContent = hasKey
-    ? `✅ Gemini AI (${state.settings.geminiModel}) 연동됨 — 상품 이미지를 분석해 맞춤 카피를 생성합니다.`
-    : '기본 스포츠 광고 엔진 활성 (설정에서 Gemini API 키 입력 시 이미지 AI 분석 지원)';
+  const el = $('aiModeHint');
+  if (!el) return;
+  el.textContent = hasKey
+    ? `✅ 개인 Gemini API (${state.settings.geminiModel}) 연동됨 — 앱 내 이미지 분석 및 생성을 지원합니다.`
+    : '무료 자동 대본·자막 엔진 활성 · 사진이 없으면 1단계 [AI 이미지] · [AI 영상 (Flow)]에서 무료 구글 계정으로 바로 제작하세요.';
 }
 
 // --- Playback Loop ---
@@ -7408,6 +7410,23 @@ function initTopicWizard() {
       $('btnRestoreAutoSave')?.click();
     });
   }
+  const launchWizardAiMode = (mode) => {
+    $('topicWizardModal')?.classList.add('hidden');
+    document.querySelector('.tab[data-tab="product"]')?.click();
+    setStep1SourceMode(mode);
+    const leftPanel = document.querySelector('.panel-left');
+    if (leftPanel) leftPanel.scrollTop = 0;
+    const focusEl = mode === 'flow' ? $('aiVideoConceptInput') : $('aiImageConceptInput');
+    setTimeout(() => focusEl?.focus(), 60);
+    showToast(
+      mode === 'flow'
+        ? '🎬 Google Flow AI 영상 만들기 준비 완료! 장면을 적거나 예시를 누른 뒤 버튼을 클릭하세요.'
+        : '🎨 Gemini AI 이미지 만들기 준비 완료! 원하는 그림을 적거나 예시를 누른 뒤 버튼을 클릭하세요.',
+      4500
+    );
+  };
+  $('btnWizardStartAiImage')?.addEventListener('click', () => launchWizardAiMode('ai'));
+  $('btnWizardStartAiVideo')?.addEventListener('click', () => launchWizardAiMode('flow'));
 
   // Easy Mode Step-3 Quick Next-Step Tab Jumps
   document.querySelectorAll('[data-quick-tab]').forEach((btn) => {
@@ -7716,19 +7735,121 @@ $('btnSaveSettings').addEventListener('click', () => {
   showToast('채널 · 테마 & AI 설정이 저장되었습니다.');
 });
 
-// --- Step 1 Source Switcher (My Files Upload vs Nano Banana AI Image Concept Studio) ---
+// --- Step 1 3-Way Source Switcher (My Files Upload | Gemini AI Image | Google Flow AI Video) ---
 function setStep1SourceMode(mode) {
-  const isAi = mode === 'ai';
-  $('btnSourceTabUpload')?.classList.toggle('active', !isAi);
-  $('btnSourceTabUpload')?.setAttribute('aria-selected', !isAi ? 'true' : 'false');
-  $('btnSourceTabAi')?.classList.toggle('active', isAi);
-  $('btnSourceTabAi')?.setAttribute('aria-selected', isAi ? 'true' : 'false');
-  $('sourcePaneUpload')?.classList.toggle('hidden', isAi);
-  $('sourcePaneAi')?.classList.toggle('hidden', !isAi);
+  const safeMode = mode === 'ai' || mode === 'flow' ? mode : 'upload';
+  const tabs = [
+    ['upload', 'btnSourceTabUpload', 'sourcePaneUpload'],
+    ['ai', 'btnSourceTabAi', 'sourcePaneAi'],
+    ['flow', 'btnSourceTabFlow', 'sourcePaneFlow'],
+  ];
+  tabs.forEach(([key, btnId, paneId]) => {
+    const active = safeMode === key;
+    $(btnId)?.classList.toggle('active', active);
+    $(btnId)?.setAttribute('aria-selected', active ? 'true' : 'false');
+    $(paneId)?.classList.toggle('hidden', !active);
+  });
 }
 
 $('btnSourceTabUpload')?.addEventListener('click', () => setStep1SourceMode('upload'));
 $('btnSourceTabAi')?.addEventListener('click', () => setStep1SourceMode('ai'));
+$('btnSourceTabFlow')?.addEventListener('click', () => setStep1SourceMode('flow'));
+
+function setAiFlowStatus(kind, html) {
+  const box = $('aiFlowStatusBox');
+  if (!box) return;
+  if (!kind) {
+    box.className = 'ai-gen-status-box hidden';
+    box.innerHTML = '';
+    return;
+  }
+  box.className = `ai-gen-status-box is-${kind}`;
+  box.innerHTML = html;
+}
+
+if ($('aiFlowConceptChips')) {
+  $('aiFlowConceptChips').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-concept]');
+    if (!btn) return;
+    if ($('aiVideoStyleSelect') && btn.dataset.vstyle) {
+      $('aiVideoStyleSelect').value = btn.dataset.vstyle;
+    }
+    if ($('aiVideoCameraSelect') && btn.dataset.camera) {
+      $('aiVideoCameraSelect').value = btn.dataset.camera;
+    }
+    if ($('aiVideoConceptInput')) {
+      $('aiVideoConceptInput').value = btn.dataset.concept || '';
+      $('aiVideoConceptInput').dataset.presetTitle = btn.dataset.title || '';
+      $('aiVideoConceptInput').focus();
+    }
+    if (btn.dataset.title) {
+      state.product.name = btn.dataset.title;
+      state.product.features = btn.dataset.concept || '';
+      if ($('prodName')) $('prodName').value = btn.dataset.title;
+      if ($('prodFeatures')) $('prodFeatures').value = btn.dataset.concept || '';
+    }
+    setAiFlowStatus('', '');
+    showToast(`🎬 [${btn.textContent}] 영상 컨셉과 2단계 제목이 자동 입력되었습니다!`);
+  });
+}
+
+if ($('btnCopyPromptToFlow')) {
+  $('btnCopyPromptToFlow').addEventListener('click', async () => {
+    const concept = ($('aiVideoConceptInput')?.value || '').trim();
+    if (!concept && !state.product.name?.trim()) {
+      setAiFlowStatus('error', '⚠️ 위 <strong>[어떤 움직이는 영상을 만들까요?]</strong> 칸에 장면을 적거나 예시 버튼을 눌러주세요.');
+      $('aiVideoConceptInput')?.focus();
+      return;
+    }
+    const vStyleKey = $('aiVideoStyleSelect')?.value || 'cinematic-zoom';
+    const cameraKey = $('aiVideoCameraSelect')?.value || 'smooth-push';
+    const styleLabel = $('aiVideoStyleSelect')?.selectedOptions?.[0]?.textContent || '시네마틱 영화';
+    const cameraLabel = $('aiVideoCameraSelect')?.selectedOptions?.[0]?.textContent || '부드러운 줌인';
+    const ratio = state.design.aspectRatio || '9:16';
+
+    const styleMap = {
+      'cinematic-zoom': 'Cinematic film look, soft natural golden-hour lighting, shallow depth of field, rich lifelike textures, 4K realistic motion',
+      'cute-3d-motion': 'Adorable stylized 3D animated character / cartoon illustration look, expressive gentle motion, warm cozy lighting, crisp smooth animation',
+      'cozy-vlog': 'Authentic aesthetic lifestyle vlog footage, natural sunlight, gentle breeze and ambient movement, clean organic colors',
+      'product-orbit': 'Premium commercial studio showcase, crisp rim lighting, clean minimalist luxury backdrop, glossy realistic reflections',
+    };
+    const cameraMap = {
+      'smooth-push': 'Slow, silky smooth dolly-in camera movement toward the main subject',
+      'slow-pan': 'Gentle, steady horizontal panning shot revealing the scene smoothly',
+      'gentle-orbit': 'Smooth 180-degree orbital camera glide around the centered subject',
+      'static-vivid': 'Locked steady tripod camera while natural motion unfolds vividly inside the frame',
+    };
+
+    const sceneText = concept || state.product.name;
+    if (concept) {
+      const presetTitle = ($('aiVideoConceptInput')?.dataset?.presetTitle || '').trim();
+      const cleanTitle =
+        presetTitle && $('aiVideoConceptInput')?.value?.trim() === concept
+          ? presetTitle
+          : makeCleanKoreanTitle(concept);
+      state.product.name = cleanTitle;
+      state.product.features = concept;
+      if ($('prodName')) $('prodName').value = cleanTitle;
+      if ($('prodFeatures')) $('prodFeatures').value = concept;
+    }
+
+    const flowPrompt = [
+      `[Google Flow AI Video Prompt · ${ratio} Vertical/Short-Form Ready]`,
+      `Scene: ${sceneText}`,
+      `Visual Style: ${styleMap[vStyleKey] || styleMap['cinematic-zoom']} (${styleLabel})`,
+      `Camera Motion: ${cameraMap[cameraKey] || cameraMap['smooth-push']} (${cameraLabel})`,
+      `Technical Rules: Single continuous smooth shot, natural realistic motion, vibrant clean composition, strictly NO text, NO subtitles, NO logos, NO watermarks.`,
+    ].join('\n');
+
+    await copyTextSafe(flowPrompt);
+    window.open('https://flow.google', '_blank', 'noopener,noreferrer');
+    setAiFlowStatus(
+      'success',
+      '✅ <strong>영상 프롬프트 복사 + Google Flow 열기 완료!</strong><br/>① 열린 Flow 창에서 <strong>무료 구글 계정 로그인</strong> → ② 입력창에 <code>Ctrl+V</code> 붙여넣어 영상 생성 → ③ 다운받은 <strong>MP4 파일</strong>을 찰킵 화면에 끌어다 놓은 뒤 맨 아래 <strong>[3단계 원클릭 자동 완성]</strong>을 눌러주세요!'
+    );
+    showToast('🎬 Google Flow 프롬프트가 복사되고 flow.google 창이 열렸습니다! 로그인 후 Ctrl+V로 영상을 만들어 끌어다 놓으세요.', 6000);
+  });
+}
 
 if ($('aiConceptChips')) {
   $('aiConceptChips').addEventListener('click', (e) => {
@@ -7793,25 +7914,59 @@ async function generateAiImageForScene(scene, index, total) {
 
 if ($('btnCopyPromptToGemini')) {
   $('btnCopyPromptToGemini').addEventListener('click', async () => {
+    const rawConcept = ($('aiImageConceptInput')?.value || '').trim();
+    if (!rawConcept && !state.product.name?.trim()) {
+      setAiGenStatus('error', '⚠️ 위 <strong>[어떤 그림·장면을 만들까요?]</strong> 칸에 컨셉을 적거나 예시 버튼을 눌러주세요.');
+      $('aiImageConceptInput')?.focus();
+      return;
+    }
     const styleLabel = $('aiImageStyleSelect')?.selectedOptions?.[0]?.textContent || '실사 사진';
-    const concept = ($('aiImageConceptInput')?.value || '').trim() || state.product.name || '감성 숏폼 스토리';
+    const desiredCount = Math.max(4, Math.min(6, Number($('aiImageCountSelect')?.value || 4)));
+    const concept = rawConcept || state.product.name || '감성 숏폼 스토리';
     const ratio = state.design.aspectRatio || '9:16';
+
+    if (rawConcept) {
+      const presetTitle = ($('aiImageConceptInput')?.dataset?.presetTitle || '').trim();
+      const cleanTitle =
+        presetTitle && $('aiImageConceptInput')?.value?.trim() === rawConcept
+          ? presetTitle
+          : makeCleanKoreanTitle(rawConcept);
+      state.product.name = cleanTitle;
+      state.product.features = rawConcept;
+      if ($('prodName')) $('prodName').value = cleanTitle;
+      if ($('prodFeatures')) $('prodFeatures').value = rawConcept;
+    }
+
+    const shotLines =
+      desiredCount >= 6
+        ? [
+            '1장: 시선을 끄는 오프닝 전체 샷',
+            '2장: 주인공/핵심 장면 미디엄 샷',
+            '3장: 행동·스토리가 전개되는 역동적인 샷',
+            '4장: 감정이 돋보이는 클로즈업 디테일 샷',
+            '5장: 분위기가 절정에 이르는 하이라이트 샷',
+            '6장: 여운이 남는 따뜻한 엔딩 샷',
+          ]
+        : [
+            '1장: 시선을 끄는 오프닝 전체 샷',
+            '2장: 주인공/핵심 장면 미디엄 샷',
+            '3장: 감정이 돋보이는 클로즈업 디테일 샷',
+            '4장: 여운이 남는 따뜻한 엔딩 샷',
+          ];
+
     const promptPack = [
-      `아래 컨셉으로 ${ratio} 세로 영상용 고화질 이미지 4장을 한 장씩 만들어줘. (글자·워터마크 절대 넣지 말 것!)`,
+      `아래 컨셉으로 ${ratio} 숏폼 영상용 고화질 이미지 ${desiredCount}장을 한 장씩 만들어줘. (글자·로고·워터마크 절대 넣지 말 것!)`,
       `- 그림체: ${styleLabel}`,
       `- 컨셉: ${concept}`,
-      `1장: 시선을 끄는 오프닝 전체 샷`,
-      `2장: 주인공/핵심 장면 미디엄 샷`,
-      `3장: 감정이 돋보이는 클로즈업 디테일 샷`,
-      `4장: 여운이 남는 따뜻한 엔딩 샷`,
+      ...shotLines,
     ].join('\n');
     await copyTextSafe(promptPack);
     window.open('https://gemini.google.com/app', '_blank', 'noopener,noreferrer');
     setAiGenStatus(
       'success',
-      '✅ <strong>4컷 프롬프트 복사 + Gemini 열기 완료!</strong><br/>열린 Gemini 창에 <code>Ctrl+V</code>로 붙여넣어 나온 이미지를 이 화면에 끌어다 놓은 뒤, 맨 아래 <strong>[3단계 원클릭 자동 완성]</strong>을 눌러주세요!'
+      `✅ <strong>${desiredCount}컷 프롬프트 복사 + Gemini 열기 완료!</strong><br/>① 열린 Gemini 창에서 <strong>무료 구글 계정 로그인</strong> → ② <code>Ctrl+V</code>로 이미지 생성·다운로드 → ③ 이 화면에 끌어다 놓은 뒤 맨 아래 <strong>[3단계 원클릭 자동 완성]</strong>을 눌러주세요!`
     );
-    showToast('📋 4컷 프롬프트가 복사되고 Gemini 창이 열렸습니다! 붙여넣기(Ctrl+V) 후 이미지를 여기에 끌어다 놓으세요.', 5500);
+    showToast(`📋 ${desiredCount}컷 프롬프트 복사 + Gemini 열기 완료! 로그인 후 Ctrl+V로 이미지를 뽑아 끌어다 놓으세요.`, 5500);
   });
 }
 

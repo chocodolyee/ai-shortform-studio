@@ -137,7 +137,7 @@
 
     <!-- Easy Mode 3-Step Friendly Banner (visible only in Easy Mode) -->
     <div id="easyModeBanner" class="easy-mode-banner">
-      <span><strong>3단계 초간단 편집</strong> — ① 사진·영상 올리기 → ② 제목 쓰고 <strong>원클릭 자동 완성</strong> → ③ 우측 상단 <strong>내보내기</strong></span>
+      <span><strong>3단계 초간단 편집</strong> — ① 사진 올리기 (없으면 <strong>Gemini·Flow 무료 AI 생성</strong>) → ② 제목 쓰고 <strong>원클릭 자동 완성</strong> → ③ <strong>내보내기</strong></span>
       <div style="display:flex;align-items:center;gap:6px;">
         <button id="btnChangeTopicBanner" type="button" class="btn btn-outline btn-xs">주제 바꾸기 (9종)</button>
         <button id="btnSwitchToProBanner" type="button" class="btn btn-ghost btn-xs">전문가 기능 모두 보기</button>
@@ -204,10 +204,11 @@
               <span class="pill" id="assetCountBadge">0장</span>
             </div>
 
-            <!-- 2-Way Source Switcher: Upload My Files vs AI Create Images from Concept -->
+            <!-- 3-Way Source Switcher: Upload My Files | AI Image (Gemini) | AI Video (Google Flow) -->
             <div class="source-mode-tabs" role="tablist" aria-label="소재 준비 방식 선택">
               <button type="button" id="btnSourceTabUpload" class="source-mode-btn active" data-source-mode="upload" role="tab" aria-selected="true">내 사진·영상</button>
-              <button type="button" id="btnSourceTabAi" class="source-mode-btn" data-source-mode="ai" role="tab" aria-selected="false">AI 이미지 만들기</button>
+              <button type="button" id="btnSourceTabAi" class="source-mode-btn" data-source-mode="ai" role="tab" aria-selected="false">AI 이미지</button>
+              <button type="button" id="btnSourceTabFlow" class="source-mode-btn" data-source-mode="flow" role="tab" aria-selected="false">AI 영상 (Flow)</button>
             </div>
 
             <!-- MODE A: Upload Own Photos / Videos -->
@@ -275,15 +276,58 @@
                   <button type="button" class="micro-toggle" data-style="realistic" data-title="제주 감성 카페 브이로그" data-concept="따뜻한 오후 햇살이 들어오는 제주 감성 카페, 라떼와 크루아상, 잔잔한 바다 풍경">제주 카페</button>
                   <button type="button" class="micro-toggle" data-style="watercolor" data-title="봄꽃 길 가족 산책 기록" data-concept="따뜻한 수채화 동화 스타일로 그린 할머니와 손주가 손잡고 봄꽃 길을 걷는 행복한 풍경">동화 가족</button>
                 </div>
-                <button id="btnCopyPromptToGemini" type="button" class="btn btn-primary full-width" title="4컷 완성 프롬프트를 복사하고 Google Gemini(나노바나나 3 · 무료/울트라) 창을 바로 엽니다">
-                  📋 4컷 프롬프트 복사 → Gemini에서 무료 생성 ↗
+                <button id="btnCopyPromptToGemini" type="button" class="btn btn-primary full-width" title="완성 프롬프트를 복사하고 Google Gemini(무료 구글 계정 OK) 창을 바로 엽니다">
+                  📋 프롬프트 복사 → Gemini 무료 생성 ↗
                 </button>
-                <button id="btnAiGenAllScenes" type="button" class="btn btn-outline btn-sm full-width" title="유료 Gemini API 키 연결 시 4~6장 나노바나나 즉시 생성 · 미연결 시 공용 무료 AI 1장 체험">
-                  ✨ 앱 안에서 바로 생성 (API 키 / 무료 1장 체험)
+                <button id="btnAiGenAllScenes" type="button" class="btn btn-outline btn-sm full-width" title="개인 Gemini API 키 보유 시 앱 내 즉시 생성 · 미연결 시 공용 무료 1장 체험">
+                  ✨ 앱 안에서 바로 생성 (개인 API 키 · 무료 체험)
                 </button>
                 <div id="aiGenStatusBox" class="ai-gen-status-box hidden" role="status" aria-live="polite"></div>
                 <p class="hint" id="aiImageGenHint" style="margin:0;">
-                  <strong>가장 확실한 무료 방법:</strong> 위 버튼으로 Gemini에서 4장을 뽑아 왼쪽에 끌어다 놓으면, 아래 <strong>2단계·3단계</strong>에서 영상이 자동 완성됩니다!
+                  <strong>무료 구글 계정만으로 0원 완성!</strong> 열린 Gemini 창에서 로그인 후 이미지를 다운받아 화면에 끌어다 놓으세요. (무료판 저장 시 <code>✦ CHALKIP · 찰킵</code> 미니 워터마크 포함)
+                </p>
+              </div>
+            </div>
+
+            <!-- MODE C: Google Flow AI Video Prompt Studio (Free Google Account Login Flow!) -->
+            <div id="sourcePaneFlow" class="ai-concept-pane hidden">
+              <div class="form-grid" style="gap:8px;">
+                <div class="field-row">
+                  <div class="field" style="flex:1.35;">
+                    <label for="aiVideoStyleSelect">영상 분위기 · 스타일</label>
+                    <select id="aiVideoStyleSelect">
+                      <option value="cinematic-zoom" selected>시네마틱 영화 · 감성 무드</option>
+                      <option value="cute-3d-motion">귀여운 카툰 · 3D 애니메이션</option>
+                      <option value="cozy-vlog">감성 브이로그 · 자연 풍경·카페</option>
+                      <option value="product-orbit">제품 회전 · 프리미엄 광고 컷</option>
+                    </select>
+                  </div>
+                  <div class="field" style="flex:0.85;">
+                    <label for="aiVideoCameraSelect">카메라 움직임</label>
+                    <select id="aiVideoCameraSelect">
+                      <option value="smooth-push" selected>부드러운 줌인</option>
+                      <option value="slow-pan">천천히 패닝</option>
+                      <option value="gentle-orbit">부드러운 회전</option>
+                      <option value="static-vivid">고정 컷 생동감</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="aiVideoConceptInput">어떤 움직이는 영상을 만들까요? (한글로 적으면 Flow 프롬프트 자동 완성!)</label>
+                  <textarea id="aiVideoConceptInput" rows="3" placeholder="예: 귀여운 치즈 고양이가 햇살 드는 창가에서 하품하고 기지개 켜는 장면"></textarea>
+                </div>
+                <div class="ai-concept-chips" id="aiFlowConceptChips" aria-label="AI 영상 컨셉 예시 1클릭 입력">
+                  <button type="button" class="micro-toggle" data-vstyle="cute-3d-motion" data-camera="smooth-push" data-title="치즈 고양이의 행복한 하루" data-concept="귀여운 카툰 스타일 아기 치즈 고양이가 햇살 드는 창가에서 하품하고 기지개 켜는 장면">카툰 고양이</button>
+                  <button type="button" class="micro-toggle" data-vstyle="cozy-vlog" data-camera="slow-pan" data-title="제주 바다 노을 산책" data-concept="노을 지는 제주 바닷가에서 잔잔한 파도가 반짝이며 천천히 밀려오는 감성 풍경">제주 노을 바다</button>
+                  <button type="button" class="micro-toggle" data-vstyle="cinematic-zoom" data-camera="static-vivid" data-title="성수동 감성 라떼 한 잔" data-concept="따뜻한 햇살이 드는 카페 테이블 위 유리잔에 부드러운 라떼와 우유 거품이 천천히 부어지는 장면">라떼 붓기</button>
+                  <button type="button" class="micro-toggle" data-vstyle="product-orbit" data-camera="gentle-orbit" data-title="프리미엄 신제품 360도 소개" data-concept="은은한 스튜디오 조명 아래 프리미엄 제품이 고급스럽게 회전하며 디테일이 빛나는 광고 장면">제품 회전 광고</button>
+                </div>
+                <button id="btnCopyPromptToFlow" type="button" class="btn btn-primary full-width" title="Google Flow 전용 영상 프롬프트를 복사하고 flow.google 창을 바로 엽니다">
+                  🎬 프롬프트 복사 → Google Flow 열기 ↗
+                </button>
+                <div id="aiFlowStatusBox" class="ai-gen-status-box hidden" role="status" aria-live="polite"></div>
+                <p class="hint" id="aiFlowHint" style="margin:0;">
+                  <strong>무료 구글 계정 OK!</strong> 열린 Google Flow 창에서 로그인 → <code>Ctrl+V</code>로 영상 생성 후 MP4를 찰킵 화면에 끌어다 놓으면 <strong>2·3단계</strong>에서 자막·BGM이 자동 완성됩니다.
                 </p>
               </div>
             </div>
@@ -2114,7 +2158,7 @@
       <div class="license-status-banner" id="licenseStatusBanner">
         <div>
           <strong id="licenseCurrentLabel">🆓 무료 체험판 사용 중</strong>
-          <div id="licenseCurrentSub" class="hint" style="margin:2px 0 0 0;">간편 모드 · 720p(워터마크 포함) · 기본 4종 템플릿 무료 이용 가능</div>
+          <div id="licenseCurrentSub" class="hint" style="margin:2px 0 0 0;">간편 모드 · Gemini·Google Flow 무료 AI 연동 · 720p(✦ CHALKIP 미니 워터마크 포함) 무료 이용 가능</div>
         </div>
         <button id="btnDeactivateLicense" type="button" class="btn btn-ghost btn-xs hidden">무료판으로 전환</button>
       </div>
@@ -2185,9 +2229,20 @@
       <div class="topic-wizard-head">
         <div>
           <h2 id="topicWizardTitle">어떤 숏폼 영상을 만들어 볼까요?</h2>
-          <p class="topic-wizard-sub">주제를 고르면 어울리는 음악·자막·색감이 자동으로 세팅되고, 필요 없는 메뉴는 깔끔하게 숨겨집니다.</p>
+          <p class="topic-wizard-sub">주제를 고르면 어울리는 음악·자막·색감이 자동 세팅됩니다. 사진이 없어도 <strong>Gemini · Google Flow</strong>로 AI 이미지·영상을 바로 만들 수 있어요.</p>
         </div>
         <button id="btnCloseTopicWizard" type="button" class="btn btn-ghost btn-sm" aria-label="주제 선택 닫기">✕</button>
+      </div>
+      <div class="wizard-ai-strip" role="region" aria-label="Gemini와 Google Flow로 AI 소재 만들기">
+        <div class="wizard-ai-copy">
+          <span class="wizard-ai-badge">✨ Gemini · Google Flow 무료 AI 연동</span>
+          <strong>사진·영상이 없어도 OK! AI로 이미지·영상부터 바로 만들기</strong>
+          <p>무료 구글 계정으로 이미지·영상을 바로 만들어 찰킵에서 3분 만에 완성하세요.</p>
+        </div>
+        <div class="wizard-ai-actions">
+          <button id="btnWizardStartAiImage" type="button" class="btn btn-primary btn-sm">🎨 Gemini로 AI 이미지</button>
+          <button id="btnWizardStartAiVideo" type="button" class="btn btn-accent btn-sm">🎬 Google Flow로 AI 영상</button>
+        </div>
       </div>
       <div id="topicWizardGrid" class="topic-wizard-grid"></div>
       <div class="topic-wizard-footer">
@@ -2323,8 +2378,8 @@
           <p>왼쪽 <strong>[오디오]</strong> 메뉴 → 배경음악에서 <strong>[내 음악 파일(MP3/WAV) 직접 업로드]</strong>를 선택해 원하는 곡을 올리실 수 있습니다.</p>
         </div>
         <div class="faq-item-box">
-          <strong>7. 사진 없이 AI로 이미지를 자동 생성하려면?</strong>
-          <p>Google AI Studio(<code>aistudio.google.com</code>)에서 발급받은 API 키를 우측 상단 <strong>⚙️ 설정</strong>에 한 번만 붙여넣으시면 <strong>나노바나나 AI</strong>가 컷 이미지와 아바타를 원클릭으로 만들어 줍니다.</p>
+          <strong>7. 사진·영상 없이 AI로 처음부터 만들 수 있나요?</strong>
+          <p>네! 왼쪽 1단계의 <strong>[AI 이미지]</strong> 또는 <strong>[AI 영상 (Flow)]</strong> 탭에서 원하는 장면을 적고 버튼만 누르면 프롬프트가 자동 복사되고 무료 <strong>Google Gemini / Google Flow</strong> 창이 열립니다. 구글 계정으로 로그인해 <code>Ctrl+V</code>로 생성한 사진·MP4를 찰킵 화면에 끌어다 놓으면 무료로 완성됩니다. (무료 저장 시 <code>✦ CHALKIP · 찰킵</code> 미니 워터마크 포함)</p>
         </div>
       </div>
       <div class="modal-footer">
