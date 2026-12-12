@@ -191,6 +191,13 @@ const easeOutBack = (t) => {
 };
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 
+// Frame-exact export mode (WebCodecs): the exporter seeks every <video> to the exact frame time itself,
+// so the renderer must never auto-play or drift-correct videos while this is on.
+let frameExactMode = false;
+export function setFrameExactMode(on) {
+  frameExactMode = Boolean(on);
+}
+
 // --- Zero-Stall Transition Offscreen Snapshot Cache ---
 // Stores the last cleanly rendered video/image frame of the outgoing scene so transitions
 // NEVER seek or stall the outgoing <video> decoder during crossfades / slides / whip-pans!
@@ -667,7 +674,7 @@ function drawImageWithMotion(ctx, imgObjOrAssets, sceneOrAssetId, progress, loca
       ? clamp(clipStart + localTime * constMul, clipStart, Math.max(clipStart, Math.min(vidDur - 0.03, clipEnd - 0.02)))
       : clamp(clipStart + mappedP * span, clipStart, Math.max(clipStart, clipEnd - 0.03));
 
-    if (!isPlaying) {
+    if (!isPlaying || frameExactMode) {
       if (Math.abs(mediaEl.currentTime - targetT) > 0.03) {
         try { mediaEl.currentTime = targetT; } catch {}
       }
@@ -1782,7 +1789,7 @@ export function renderFrame(ctx, state, timeSec, forcePlaying = false) {
       ctx.restore();
       // Keep incoming video advancing silently so it's warm & frame-ready at 0.5!
       const incomingAsset = state.assets.find((a) => a.id === scene.assetId);
-      if (isPlaying && incomingAsset?.type === 'video' && incomingAsset.videoEl?.paused && incomingAsset.videoEl.readyState >= 2) {
+      if (!frameExactMode && isPlaying && incomingAsset?.type === 'video' && incomingAsset.videoEl?.paused && incomingAsset.videoEl.readyState >= 2) {
         incomingAsset.videoEl.play().catch(() => {});
       }
     } else {

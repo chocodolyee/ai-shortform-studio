@@ -1,6 +1,6 @@
 // High-Resolution 1080x1920 9:16 Video & Thumbnail Exporter
 
-import { getTotalDuration, getSceneAtTime, renderFrame, resetTransitionCache } from './templates.js';
+import { getTotalDuration, getSceneAtTime, renderFrame, resetTransitionCache, setFrameExactMode, computeSpeedRamp } from './templates.js';
 
 function pickSupportedMimeType() {
   const candidates = [
@@ -113,7 +113,477 @@ export async function exportCardNewsSlides({ state, includeChrome = true, onlyIn
   return { exportedCount: exported, width: 1080, height: 1350 };
 }
 
-export async function exportReelsVideo({
+// ============================================================================
+// WebCodecs Frame-Exact Zero-Stutter MP4 Engine (H.264 + AAC, fixed 30/60 fps)
+// Every frame is rendered at an exact timestamp after an exact video seek, so the
+// output never freezes at the start or stutters at cuts — even in a background tab.
+// ============================================================================
+const CONST_SPEED_MUL = { '0.5x': 0.5, '0.75x': 0.75, normal: 1.0, '1.5x': 1.5, '2.0x': 2.0 };
+const AUDIO_SAMPLE_RATE = 48000;
+const clampNum = (v, min, max) => Math.max(min, Math.min(max, v));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function canUseWebCodecs() {
+  return (
+    typeof VideoEncoder === 'function' &&
+    typeof AudioEncoder === 'function' &&
+    typeof VideoFrame === 'function' &&
+    typeof AudioData === 'function' &&
+    typeof OfflineAudioContext === 'function'
+  );
+}
+
+function seekExact(videoEl, t) {
+  return new Promise((resolve) => {
+    if (!videoEl || !Number.isFinite(t)) return resolve();
+    if (Math.abs(videoEl.currentTime - t) < 0.0005 && !videoEl.seeking && videoEl.readyState >= 2) return resolve();
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      videoEl.removeEventListener('seeked', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, 2500);
+    videoEl.addEventListener('seeked', finish);
+    try { videoEl.currentTime = t; } catch { finish(); }
+  });
+}
+
+// Mirrors templates.js drawImageWithMotion() clip-time math exactly (constant speeds + speed ramps).
+function computeClipTargetTime(scene, localTime, localProgress, vidDurIn) {
+  const vidDur = Math.max(0.2, vidDurIn || 3);
+  const clipStart = clampNum(Number(scene.clipStart) || 0, 0, Math.max(0, vidDur - 0.1));
+  const rawEnd = scene.clipEnd != null && Number(scene.clipEnd) > 0 ? Number(scene.clipEnd) : vidDur;
+  const clipEnd = clampNum(rawEnd, Math.min(vidDur, clipStart + 0.1), vidDur);
+  const span = Math.max(0.1, clipEnd - clipStart);
+  const mul = CONST_SPEED_MUL[scene.speedMode || 'normal'];
+  if (mul != null) {
+    return clampNum(clipStart + localTime * mul, clipStart, Math.max(clipStart, Math.min(vidDur - 0.03, clipEnd - 0.02)));
+  }
+  const { mappedP } = computeSpeedRamp(scene.speedMode, localProgress);
+  return clampNum(clipStart + mappedP * span, clipStart, Math.max(clipStart, clipEnd - 0.03));
+}
+
+async function pickVideoEncoderConfig(width, height, fps, bitrate) {
+  const base = {
+    width,
+    height,
+    bitrate: Math.max(3_000_000, Number(bitrate) || 14_000_000),
+    framerate: fps,
+    latencyMode: 'realtime',
+    avc: { format: 'avc' },
+  };
+  // Constrained Baseline first (0 B-frames, max compatibility), then Main/High as safety nets.
+  for (const codec of ['avc1.42002a', 'avc1.4d002a', 'avc1.640034']) {
+    const cfg = { ...base, codec };
+    try {
+      const res = await VideoEncoder.isConfigSupported(cfg);
+      if (res.supported) return cfg;
+    } catch {}
+  }
+  return null;
+}
+
+/**
+ * Offline 48kHz stereo mix of the whole timeline: clip audio (trim · speed · volume · mute range ·
+ * 45ms edge fades), preset/custom BGM (fade in/out), TTS voice and per-scene SFX.
+ * Reuses AudioEngine's own synthesis code by temporarily pointing it at an OfflineAudioContext.
+ */
+async function renderOfflineAudioMix({ state, audioEngine, totalSec }) {
+  const length = Math.max(1, Math.ceil(totalSec * AUDIO_SAMPLE_RATE));
+  const off = new OfflineAudioContext(2, length, AUDIO_SAMPLE_RATE);
+  let fakeNow = 0;
+  const ctxProxy = new Proxy(off, {
+    get(target, prop) {
+      if (prop === 'currentTime') return fakeNow;
+      const v = Reflect.get(target, prop, target);
+      return typeof v === 'function' ? v.bind(target) : v;
+    },
+  });
+
+  const master = off.createGain();
+  master.connect(off.destination);
+  const mk = () => {
+    const g = off.createGain();
+    g.connect(master);
+    return g;
+  };
+  const nodes = { bgmGain: mk(), sfxGain: mk(), ttsGain: mk(), clipAudioGain: mk() };
+
+  const savedKeys = ['ctx', 'masterGain', 'bgmGain', 'sfxGain', 'ttsGain', 'clipAudioGain', 'activeSources', 'schedulerTimer', 'isPlaying'];
+  const saved = {};
+  savedKeys.forEach((k) => { saved[k] = audioEngine[k]; });
+  const hadOwnEnsure = Object.prototype.hasOwnProperty.call(audioEngine, 'ensureContext');
+  const ownEnsure = audioEngine.ensureContext;
+
+  const audio = state.audio || {};
+  const enableBgm = audio.enableBgm !== false;
+  const enableSfx = audio.enableSfx !== false;
+  const keepClip = audio.keepClipAudio !== false;
+
+  try {
+    audioEngine.ctx = ctxProxy;
+    audioEngine.masterGain = master;
+    Object.assign(audioEngine, nodes);
+    audioEngine.activeSources = [];
+    audioEngine.schedulerTimer = null;
+    audioEngine.ensureContext = () => {}; // never resume() an offline context before rendering
+
+    fakeNow = 0;
+    audioEngine.start({
+      preset: audio.bgmPreset,
+      volume: (Number(audio.bgmVolume) || 0) / 100,
+      offsetSec: 0,
+      bgmStartOffset: Number(audio.bgmStartOffset) || 0,
+      bgmFadeIn: Number(audio.bgmFadeIn) || 0,
+      enableBgm,
+      enableTts: audio.enableTtsVoice !== false,
+      enableClipAudio: keepClip,
+      sfxVolume: (audio.sfxVolume ?? 55) / 100,
+      enableSfx,
+    });
+
+    // Procedural BGM uses a look-ahead interval scheduler: jump its clock to the end so
+    // a single tick schedules every note of the whole timeline.
+    if (audioEngine.schedulerTimer) {
+      fakeNow = totalSec + 0.5;
+      await sleep(document.hidden ? 1600 : 180);
+      clearInterval(audioEngine.schedulerTimer);
+      audioEngine.schedulerTimer = null;
+    }
+
+    // BGM fade-in / fade-out envelope
+    for (let t = 0; t <= totalSec + 0.001; t += 0.05) {
+      fakeNow = t;
+      audioEngine.updateAutoDucking({
+        globalTimeSec: t,
+        totalDurationSec: totalSec,
+        clipGain: 0,
+        baseBgmVol01: (Number(audio.bgmVolume) || 0) / 100,
+        enableBgm,
+        autoDuck: false,
+        enableTts: audio.enableTtsVoice !== false,
+        bgmFadeIn: Number(audio.bgmFadeIn) || 0,
+        bgmFadeOut: Number(audio.bgmFadeOut) || 0,
+      });
+    }
+
+    // Per-scene SFX exactly at each scene start
+    let acc = 0;
+    for (const sc of state.scenes) {
+      const dur = Math.max(0.2, Number(sc.duration) || 2.2);
+      if (enableSfx && sc.sfx && sc.sfx !== 'none') {
+        fakeNow = acc;
+        try { audioEngine.triggerSfx(sc.sfx); } catch {}
+      }
+      acc += dur;
+    }
+
+    // Original clip audio, sample-accurate per scene
+    if (keepClip) {
+      const globalVol = (audio.globalClipVolume ?? 100) / 100;
+      const decodedCache = new Map();
+      const decodeAsset = async (asset) => {
+        if (decodedCache.has(asset.id)) return decodedCache.get(asset.id);
+        let buf = null;
+        try {
+          const ab = await (await fetch(asset.dataUrl)).arrayBuffer();
+          buf = await off.decodeAudioData(ab);
+        } catch {
+          buf = null; // clip without an audio track
+        }
+        decodedCache.set(asset.id, buf);
+        return buf;
+      };
+
+      acc = 0;
+      for (const sc of state.scenes) {
+        const dur = Math.max(0.2, Number(sc.duration) || 2.2);
+        const asset = state.assets.find((a) => a.id === sc.assetId);
+        if (asset?.type === 'video' && asset.dataUrl) {
+          const buf = await decodeAsset(asset);
+          if (buf) {
+            const vidDur = asset.videoEl?.duration || buf.duration;
+            const clipStart = computeClipTargetTime(sc, 0, 0, vidDur);
+            const clipEnd = computeClipTargetTime(sc, dur, 1, vidDur);
+            const rate = clampNum((clipEnd - clipStart) / dur || 1, 0.25, 4);
+            const src = off.createBufferSource();
+            src.buffer = buf;
+            src.playbackRate.value = rate;
+            const g = off.createGain();
+            const steps = Math.max(2, Math.ceil(dur * 100));
+            for (let i = 0; i <= steps; i++) {
+              const lt = (i / steps) * dur;
+              const clipTime = computeClipTargetTime(sc, lt, lt / dur, vidDur);
+              const val = audioEngine.computeSceneClipGain(sc, clipTime, true, globalVol);
+              if (i === 0) g.gain.setValueAtTime(val, acc);
+              else g.gain.linearRampToValueAtTime(val, acc + lt);
+            }
+            src.connect(g);
+            g.connect(nodes.clipAudioGain);
+            if (clipStart < buf.duration - 0.01) {
+              src.start(acc, clipStart);
+              src.stop(acc + dur);
+            }
+          }
+        }
+        acc += dur;
+      }
+    }
+
+    // Chroma-key PIP clip audio (loops from 0 like live playback)
+    const pip = state.avatarPip;
+    const chromaVid = pip?.enabled && pip.mode === 'chromakey-pip' ? pip._chromaVideoEl : null;
+    if (chromaVid && !pip.chromaMuted && chromaVid.src) {
+      try {
+        const ab = await (await fetch(chromaVid.src)).arrayBuffer();
+        const buf = await off.decodeAudioData(ab);
+        const src = off.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        src.connect(nodes.clipAudioGain);
+        src.start(0);
+        src.stop(totalSec);
+      } catch {}
+    }
+
+    return await off.startRendering();
+  } finally {
+    savedKeys.forEach((k) => { audioEngine[k] = saved[k]; });
+    if (hadOwnEnsure) audioEngine.ensureContext = ownEnsure;
+    else delete audioEngine.ensureContext;
+  }
+}
+
+function buildVoiceLevelTrack(buffer, fps, totalFrames) {
+  const ch = buffer.getChannelData(0);
+  const win = Math.max(1, Math.floor(buffer.sampleRate / fps));
+  const levels = new Float32Array(totalFrames);
+  let smooth = 0;
+  for (let f = 0; f < totalFrames; f++) {
+    const start = Math.floor((f / fps) * buffer.sampleRate);
+    let sum = 0;
+    let n = 0;
+    for (let i = start; i < Math.min(ch.length, start + win); i += 4) {
+      sum += ch[i] * ch[i];
+      n++;
+    }
+    const rms = n ? Math.sqrt(sum / n) : 0;
+    smooth = smooth * 0.55 + Math.min(1, rms * 5) * 0.45;
+    levels[f] = smooth < 0.01 ? 0 : smooth;
+  }
+  return levels;
+}
+
+async function encodeAudioToMuxer(buffer, muxer) {
+  let encErr = null;
+  const enc = new AudioEncoder({
+    output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+    error: (e) => { encErr = e; },
+  });
+  const numberOfChannels = buffer.numberOfChannels;
+  const sampleRate = buffer.sampleRate;
+  enc.configure({ codec: 'mp4a.40.2', sampleRate, numberOfChannels, bitrate: 192_000 });
+  const chans = Array.from({ length: numberOfChannels }, (_, i) => buffer.getChannelData(i));
+  const BLOCK = 4800;
+  for (let pos = 0; pos < buffer.length; pos += BLOCK) {
+    if (encErr) break;
+    const n = Math.min(BLOCK, buffer.length - pos);
+    const data = new Float32Array(n * numberOfChannels);
+    for (let c = 0; c < numberOfChannels; c++) data.set(chans[c].subarray(pos, pos + n), c * n);
+    const ad = new AudioData({
+      format: 'f32-planar',
+      sampleRate,
+      numberOfFrames: n,
+      numberOfChannels,
+      timestamp: Math.round((pos * 1e6) / sampleRate),
+      data,
+    });
+    enc.encode(ad);
+    ad.close();
+    if (enc.encodeQueueSize > 24) await sleep(1);
+  }
+  await enc.flush();
+  enc.close();
+  if (encErr) throw encErr;
+}
+
+async function exportReelsVideoWebCodecs({
+  canvas,
+  ctx,
+  state,
+  audioEngine,
+  onProgress,
+  fps,
+  videoBitsPerSecond,
+  resolutionScale,
+  abortSignal,
+}) {
+  const totalSec = getTotalDuration(state.scenes);
+  if (totalSec <= 0) throw new Error('내보낼 씬이 없습니다.');
+  const safeFps = fps === 60 ? 60 : 30;
+  const safeScale = Math.abs(Number(resolutionScale) - 0.67) < 0.02 ? 2 / 3 : 1.0;
+
+  let targetCanvas = canvas;
+  let targetCtx = ctx;
+  if (safeScale < 0.99) {
+    targetCanvas = document.createElement('canvas');
+    targetCanvas.width = Math.max(360, Math.round((canvas.width * safeScale) / 2) * 2);
+    targetCanvas.height = Math.max(360, Math.round((canvas.height * safeScale) / 2) * 2);
+    targetCtx = targetCanvas.getContext('2d');
+  }
+  const width = targetCanvas.width;
+  const height = targetCanvas.height;
+
+  const videoConfig = await pickVideoEncoderConfig(width, height, safeFps, videoBitsPerSecond);
+  if (!videoConfig) throw new Error('H.264 VideoEncoder 미지원');
+  const audioSupport = await AudioEncoder.isConfigSupported({
+    codec: 'mp4a.40.2',
+    sampleRate: AUDIO_SAMPLE_RATE,
+    numberOfChannels: 2,
+    bitrate: 192_000,
+  });
+  if (!audioSupport.supported) throw new Error('AAC AudioEncoder 미지원');
+
+  const { Muxer, ArrayBufferTarget } = await import('./vendor/mp4-muxer.js');
+
+  const totalFrames = Math.max(1, Math.round(totalSec * safeFps));
+  const wallStart = performance.now();
+  if (onProgress) onProgress(0, 0, totalSec, NaN);
+
+  // 1) Offline audio mix (fast, sample-accurate)
+  const mixBuffer = await renderOfflineAudioMix({ state, audioEngine, totalSec });
+  if (abortSignal?.aborted) return { aborted: true };
+  const voiceLevels = buildVoiceLevelTrack(mixBuffer, safeFps, totalFrames);
+
+  const target = new ArrayBufferTarget();
+  const muxer = new Muxer({
+    target,
+    video: { codec: 'avc', width, height, frameRate: safeFps },
+    audio: { codec: 'aac', numberOfChannels: 2, sampleRate: AUDIO_SAMPLE_RATE },
+    fastStart: 'in-memory',
+    firstTimestampBehavior: 'strict',
+  });
+  await encodeAudioToMuxer(mixBuffer, muxer);
+
+  // 2) Frame-exact video render + H.264 encode
+  const videoAssets = state.assets.filter((a) => a.type === 'video' && a.videoEl);
+  const pip = state.avatarPip;
+  const chromaVid = pip?.enabled && pip.mode === 'chromakey-pip' ? pip._chromaVideoEl : null;
+  for (const a of videoAssets) {
+    a.videoEl.muted = true;
+    a.videoEl.pause();
+  }
+  if (chromaVid) {
+    chromaVid.muted = true;
+    chromaVid.pause();
+  }
+
+  let vErr = null;
+  const vEnc = new VideoEncoder({
+    output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+    error: (e) => { vErr = e; },
+  });
+  vEnc.configure(videoConfig);
+
+  const frameDurUs = 1e6 / safeFps;
+  let aborted = false;
+  state._isExporting = true;
+  setFrameExactMode(true);
+  resetTransitionCache();
+  try {
+    for (let f = 0; f < totalFrames; f++) {
+      if (abortSignal?.aborted) {
+        aborted = true;
+        break;
+      }
+      if (vErr) throw vErr;
+      const t = f / safeFps;
+      const info = getSceneAtTime(state.scenes, t);
+      if (info) {
+        const asset = state.assets.find((a) => a.id === info.scene.assetId);
+        if (asset?.type === 'video' && asset.videoEl) {
+          const vt = computeClipTargetTime(info.scene, info.localTime, info.localProgress, asset.videoEl.duration);
+          // +1.5ms bias: frame times that land exactly on a source-frame boundary (e.g. 24fps → 30fps every 5th
+          // frame) would otherwise round to the PREVIOUS source frame and cause uneven cadence (judder).
+          const vidDur = Number.isFinite(asset.videoEl.duration) ? asset.videoEl.duration : vt + 1;
+          await seekExact(asset.videoEl, Math.min(vt + 0.0015, Math.max(0, vidDur - 0.005)));
+        }
+      }
+      if (chromaVid && Number.isFinite(chromaVid.duration) && chromaVid.duration > 0.05) {
+        await seekExact(chromaVid, Math.min((t % chromaVid.duration) + 0.0015, chromaVid.duration - 0.005));
+      }
+
+      state._liveVoiceLevel = voiceLevels[f] || 0;
+      renderFrame(targetCtx, state, t, true);
+
+      const frame = new VideoFrame(targetCanvas, {
+        timestamp: Math.round(f * frameDurUs),
+        duration: Math.round(frameDurUs),
+      });
+      vEnc.encode(frame, { keyFrame: f % (safeFps * 2) === 0 });
+      frame.close();
+      while (vEnc.encodeQueueSize > 6) await sleep(1);
+
+      if (onProgress && (f % 6 === 0 || f === totalFrames - 1)) {
+        const done = (f + 1) / totalFrames;
+        const elapsedWall = (performance.now() - wallStart) / 1000;
+        const eta = done > 0.02 ? Math.max(0, Math.ceil((elapsedWall / done) * (1 - done))) : NaN;
+        onProgress(Math.min(99, Math.round(done * 100)), t, totalSec, eta);
+      }
+    }
+    if (!aborted) {
+      await vEnc.flush();
+      if (vErr) throw vErr;
+    }
+  } finally {
+    setFrameExactMode(false);
+    state._isExporting = false;
+    state._liveVoiceLevel = 0;
+    try { if (vEnc.state !== 'closed') vEnc.close(); } catch {}
+    resetTransitionCache();
+  }
+
+  if (aborted) return { aborted: true };
+
+  muxer.finalize();
+  const blob = new Blob([target.buffer], { type: 'video/mp4' });
+  const safeName = (state.product.name || 'CHALKIP_찰킵').replace(/[^\w가-힣-]+/g, '_');
+  const resTag = safeScale < 0.99 ? '720p' : `${width}x${height}`;
+  const filename = `${safeName}_${resTag}_${safeFps}fps_${new Date().toISOString().slice(0, 10)}.mp4`;
+  triggerDownload(blob, filename);
+  if (onProgress) onProgress(100, totalSec, totalSec, 0);
+  return {
+    aborted: false,
+    blob,
+    filename,
+    ext: 'mp4',
+    fps: safeFps,
+    width,
+    height,
+    tabWasHidden: false,
+    engine: 'webcodecs',
+    codec: videoConfig.codec,
+    sizeMB: (blob.size / (1024 * 1024)).toFixed(2),
+  };
+}
+
+export async function exportReelsVideo(opts) {
+  if (canUseWebCodecs()) {
+    try {
+      return await exportReelsVideoWebCodecs(opts);
+    } catch (err) {
+      if (opts.abortSignal?.aborted) return { aborted: true };
+      console.warn('[CHALKIP] WebCodecs 내보내기 실패 → 실시간 녹화 방식으로 자동 전환:', err);
+    }
+  }
+  return exportReelsVideoRealtime(opts);
+}
+
+// Legacy realtime MediaRecorder path (fallback for browsers without WebCodecs)
+async function exportReelsVideoRealtime({
   canvas,
   ctx,
   state,
