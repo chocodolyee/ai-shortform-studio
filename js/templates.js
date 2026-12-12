@@ -680,18 +680,19 @@ function drawImageWithMotion(ctx, imgObjOrAssets, sceneOrAssetId, progress, loca
       }
       if (!mediaEl.paused) mediaEl.pause();
     } else {
-      const safePreviewRate = clamp(Number(previewRate) || 1.0, 0.25, 2.5);
+      const safePreviewRate = clamp(Number(previewRate) || 1.0, 0.1, 8.0);
       const targetRate = isConstSpeed
-        ? clamp(constMul * safePreviewRate, 0.25, 3.5)
-        : clamp(rate * (span / sceneDur) * safePreviewRate, 0.25, 3.5);
+        ? clamp(constMul * safePreviewRate, 0.08, 16.0)
+        : clamp(rate * (span / sceneDur) * safePreviewRate, 0.08, 16.0);
       try {
         if (Math.abs((mediaEl.playbackRate || 1) - targetRate) > 0.04) {
           mediaEl.playbackRate = targetRate;
         }
       } catch {}
 
+      const driftLimit = safePreviewRate > 3.5 || safePreviewRate < 0.25 ? 0.22 : 0.45;
       const outOfBounds = mediaEl.currentTime < clipStart - 0.12 || mediaEl.currentTime > clipEnd + 0.12;
-      const hugeDrift = Math.abs(mediaEl.currentTime - targetT) > 0.45;
+      const hugeDrift = Math.abs(mediaEl.currentTime - targetT) > driftLimit;
       if ((outOfBounds || hugeDrift) && !mediaEl.seeking) {
         try { mediaEl.currentTime = targetT; } catch {}
       }
@@ -1782,7 +1783,9 @@ export function renderFrame(ctx, state, timeSec, forcePlaying = false) {
     scene.transition && scene.transition !== 'inherit'
       ? scene.transition
       : state.design.transitionStyle || 'fade';
-  const previewRate = forcePlaying ? 1.0 : clamp(Number(state.playback?.previewRate) || 1.0, 0.25, 2.5);
+  const previewRate = forcePlaying
+    ? clamp(Number(state._exportPlaybackRate) || 1.0, 0.1, 8.0)
+    : clamp(Number(state.playback?.previewRate) || 1.0, 0.1, 8.0);
   const customTransDur = Number(state.design.transitionDuration);
   const transDur =
     transition === 'none'

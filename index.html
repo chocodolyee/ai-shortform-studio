@@ -2321,41 +2321,111 @@
     </div>
   </div>
 
-  <!-- Package D: Pro Video Export Options Modal -->
+  <!-- Package D: Pro Video Export Options + Final Speed & Preview Modal -->
   <div id="exportModal" class="modal hidden">
     <div class="modal-backdrop" data-close-modal="exportModal"></div>
-    <div class="modal-card">
+    <div class="modal-card modal-card-export">
       <div class="modal-header">
-        <h2>💾 영상 저장하기 (MP4)</h2>
+        <h2>💾 영상 저장하기 (MP4) · 최종 배속</h2>
         <button id="btnCloseExportModal" type="button" class="btn btn-ghost btn-sm">✕</button>
       </div>
-      <div class="form-grid">
-        <div class="field-row">
-          <div class="field">
-            <label for="exportFpsSelect">화면 부드러움 (FPS)</label>
-            <select id="exportFpsSelect">
-              <option value="30" selected>30 FPS (표준 · 인스타/쇼츠 추천)</option>
-              <option value="60">60 FPS (더 부드러운 움직임)</option>
-            </select>
+      <div class="export-studio-grid">
+        <!-- Left Column: Live Speed Preview Player -->
+        <div class="export-preview-col">
+          <div class="export-preview-stage" id="exportPreviewStage">
+            <canvas id="exportPreviewCanvas" width="540" height="960"></canvas>
+            <div class="export-preview-hud">
+              <span id="exportPreviewSpeedBadge" class="export-preview-badge">⚡ 1.0x</span>
+              <span id="exportPreviewTimeBadge" class="export-preview-time">0.0초 / 0.0초</span>
+            </div>
+            <div id="exportPreviewZeroBadge" class="export-preview-zero hidden">
+              <strong>⏸ 0.0x 정지 상태</strong>
+              <span>0.1x 이상으로 올리면 재생 · 저장할 수 있습니다</span>
+            </div>
+          </div>
+          <div class="export-preview-scrub-row">
+            <input id="exportPreviewScrub" type="range" min="0" max="1000" step="1" value="0" aria-label="배속 미리보기 탐색 바" />
+          </div>
+          <div class="export-preview-controls">
+            <button id="btnExportPreviewPlay" type="button" class="btn btn-primary btn-sm">▶ 배속 미리보기</button>
+            <button id="btnExportPreviewRestart" type="button" class="btn btn-secondary btn-sm" title="처음부터 재생">⏮ 처음</button>
+            <button id="btnExportPreviewMute" type="button" class="btn btn-ghost btn-sm" title="미리보기 소리 켜기/끄기">🔊 소리</button>
+          </div>
+          <p class="export-preview-caption">💡 원본 타임라인을 변경하지 않고, 저장될 최종 배속 그대로 미리 확인합니다.</p>
+        </div>
+
+        <!-- Right Column: Speed Control (0.0x ~ 8.0x, 0.1 step) + Duration Table + Quality -->
+        <div class="export-controls-col form-grid">
+          <div class="export-speed-panel">
+            <div class="export-speed-header">
+              <div class="export-speed-title-wrap">
+                <span class="export-speed-title">⚡ 최종 배속 조절</span>
+                <span class="export-speed-sub">0.0x ~ 8.0x · 0.1 단위</span>
+              </div>
+              <button id="btnExportSpeedReset" type="button" class="btn btn-ghost btn-xs" title="1.0x 원본 속도로 초기화">↺ 1.0x 초기화</button>
+            </div>
+
+            <div id="exportSpeedDurationBanner" class="export-speed-duration-banner"></div>
+
+            <div class="export-speed-slider-row">
+              <button id="btnExportSpeedDown" type="button" class="btn btn-secondary btn-xs export-speed-step-btn" title="0.1x 느리게">-0.1</button>
+              <div class="export-speed-range-wrap">
+                <input id="exportSpeedRange" type="range" min="0" max="8" step="0.1" value="1.0" aria-label="최종 저장 배속 슬라이더 (0.0x ~ 8.0x)" />
+                <div class="export-speed-ticks" aria-hidden="true">
+                  <span>0x</span><span>1x</span><span>2x</span><span>4x</span><span>6x</span><span>8x</span>
+                </div>
+              </div>
+              <button id="btnExportSpeedUp" type="button" class="btn btn-secondary btn-xs export-speed-step-btn" title="0.1x 빠르게">+0.1</button>
+              <div class="export-speed-num-wrap">
+                <input id="exportSpeedInput" type="number" min="0" max="8" step="0.1" value="1.0" aria-label="배속 직접 입력" />
+                <span>x</span>
+              </div>
+            </div>
+
+            <div class="export-speed-table-wrap">
+              <div class="export-speed-table-label">⏱️ 속도별 영상 총 길이 <small>(클릭하면 바로 적용)</small></div>
+              <div id="exportSpeedTable" class="export-speed-table" role="group" aria-label="속도별 총 길이 빠른 선택"></div>
+            </div>
+
+            <div class="field" style="margin-top:6px;">
+              <label for="exportAudioSpeedMode">배속 시 오디오 처리</label>
+              <select id="exportAudioSpeedMode">
+                <option value="bgm-keep" selected>🎵 BGM 원속도 유지 + 영상·클립음·음성 배속 (추천)</option>
+                <option value="all-speed">⚡ 전체 오디오(BGM 포함) 함께 배속</option>
+                <option value="mute">🔇 배속 영상 무음 저장</option>
+              </select>
+            </div>
+
+            <div id="exportSpeedNotice" class="export-speed-notice hidden"></div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="exportFpsSelect">화면 부드러움 (FPS)</label>
+              <select id="exportFpsSelect">
+                <option value="30" selected>30 FPS (표준 · 인스타/쇼츠 추천)</option>
+                <option value="60">60 FPS (더 부드러운 움직임)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="exportResSelect">영상 화질 (해상도)</label>
+              <select id="exportResSelect">
+                <option value="1" selected>1080p 고화질 (선명한 원본)</option>
+                <option value="0.67">720p 표준 (빠른 저장 · 카톡 공유)</option>
+              </select>
+            </div>
           </div>
           <div class="field">
-            <label for="exportResSelect">영상 화질 (해상도)</label>
-            <select id="exportResSelect">
-              <option value="1" selected>1080p 고화질 (선명한 원본)</option>
-              <option value="0.67">720p 표준 (빠른 저장 · 카톡 공유)</option>
+            <label for="exportBitrateSelect">선명도 · 파일 용량</label>
+            <select id="exportBitrateSelect">
+              <option value="8000000">가벼운 용량 (빠른 공유 추천)</option>
+              <option value="14000000" selected>선명한 고화질 (릴스·유튜브 추천)</option>
+              <option value="20000000">최고 화질 (광고·대화면용)</option>
             </select>
           </div>
+          <div id="exportSummaryBox" class="export-summary-box"></div>
+          <span class="hint">💡 영상 저장이 끝날 때까지 이 브라우저 창을 닫지 말고 잠시만 기다려 주세요.</span>
         </div>
-        <div class="field">
-          <label for="exportBitrateSelect">선명도 · 파일 용량</label>
-          <select id="exportBitrateSelect">
-            <option value="8000000">가벼운 용량 (빠른 공유 추천)</option>
-            <option value="14000000" selected>선명한 고화질 (릴스·유튜브 추천)</option>
-            <option value="20000000">최고 화질 (광고·대화면용)</option>
-          </select>
-        </div>
-        <div id="exportSummaryBox" class="export-summary-box"></div>
-        <span class="hint">💡 영상 저장이 끝날 때까지 이 브라우저 창을 닫지 말고 잠시만 기다려 주세요.</span>
       </div>
       <div class="modal-footer">
         <button id="btnCancelExportModal" type="button" class="btn btn-ghost">닫기</button>

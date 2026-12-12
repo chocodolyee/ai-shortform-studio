@@ -6873,7 +6873,10 @@ document.addEventListener('keydown', (e) => {
     .map((id) => $(id))
     .find((el) => el && !el.classList.contains('hidden'));
   if (openModalEl) {
-    if (e.key === 'Escape') openModalEl.classList.add('hidden');
+    if (e.key === 'Escape') {
+      if (openModalEl.id === 'exportModal') closeExportModal();
+      else openModalEl.classList.add('hidden');
+    }
     return;
   }
 
@@ -7207,7 +7210,11 @@ $('btnExportThumb').addEventListener('click', () => {
 document.querySelectorAll('[data-close-modal]').forEach((el) => {
   el.addEventListener('click', () => {
     const id = el.dataset.closeModal;
-    if ($(id)) $(id).classList.add('hidden');
+    if (id === 'exportModal') {
+      closeExportModal();
+    } else if ($(id)) {
+      $(id).classList.add('hidden');
+    }
   });
 });
 
@@ -7319,27 +7326,456 @@ if ($('btnDeactivateLicense')) {
   });
 }
 
-// Package D: Pro Video Export Modal & Abort Controller
+// Package D: Pro Video Export Modal + Final Speed (0.0x ~ 8.0x, 0.1 step) & Live Preview Player
 let activeExportAbort = null;
+const EXPORT_SPEED_PRESETS = [0.5, 0.8, 1.0, 1.2, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0];
+const exportSpeedState = {
+  speed: 1.0,
+  audioMode: 'bgm-keep',
+  isPlaying: false,
+  muted: false,
+  srcTime: 0,
+  rafId: null,
+  lastFrameMs: 0,
+};
+
+function snapExportSpeed(val) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return 1.0;
+  return Math.max(0, Math.min(8.0, Math.round(n * 10) / 10));
+}
+
+function formatDurationKorean(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return '—';
+  if (sec >= 60) {
+    const m = Math.floor(sec / 60);
+    const s = sec - m * 60;
+    return `${m}분 ${s.toFixed(1)}초`;
+  }
+  return `${sec.toFixed(1)}초`;
+}
+
+function formatDurationShort(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return '—';
+  if (sec >= 60) {
+    const m = Math.floor(sec / 60);
+    const s = Math.round(sec - m * 60);
+    return s >= 60 ? `${m + 1}분 0초` : `${m}분 ${s}초`;
+  }
+  return `${sec.toFixed(1)}초`;
+}
+
+function syncExportPreviewCanvasSize() {
+  const pCanvas = $('exportPreviewCanvas');
+  if (!pCanvas) return;
+  const ratio = canvas.width && canvas.height ? canvas.width / canvas.height : 9 / 16;
+  const targetShort = 540;
+  let w;
+  let h;
+  if (ratio <= 1) {
+    w = targetShort;
+    h = Math.round((targetShort / ratio) / 2) * 2;
+  } else {
+    h = targetShort;
+    w = Math.round((targetShort * ratio) / 2) * 2;
+  }
+  if (pCanvas.width !== w || pCanvas.height !== h) {
+    pCanvas.width = w;
+    pCanvas.height = h;
+  }
+}
+
+function updateExportPreviewHud() {
+  const baseTotal = Math.max(0.1, getTotalDuration(state.scenes));
+  const spd = exportSpeedState.speed;
+  const speedBadge = $('exportPreviewSpeedBadge');
+  const timeBadge = $('exportPreviewTimeBadge');
+  const zeroBadge = $('exportPreviewZeroBadge');
+  const scrub = $('exportPreviewScrub');
+
+  if (speedBadge) {
+    speedBadge.textContent = spd <= 0 ? '⏸ 0.0x 정지' : `⚡ ${spd.toFixed(1)}x`;
+    speedBadge.classList.toggle('is-zero', spd <= 0);
+  }
+  if (zeroBadge) {
+    zeroBadge.classList.toggle('hidden', spd > 0);
+  }
+  if (timeBadge) {
+    if (spd <= 0) {
+      timeBadge.textContent = `정지 · 원본 ${formatDurationKorean(baseTotal)}`;
+    } else {
+      const outTotal = baseTotal / spd;
+      const outCur = Math.min(outTotal, exportSpeedState.srcTime / spd);
+      timeBadge.textContent = `${formatDurationKorean(outCur)} / ${formatDurationKorean(outTotal)}`;
+    }
+  }
+  if (scrub) {
+    scrub.value = String(Math.max(0, Math.min(1000, Math.round((exportSpeedState.srcTime / baseTotal) * 1000))));
+  }
+}
+
+function drawExportPreviewFrame(forcePlaying = false) {
+  const pCanvas = $('exportPreviewCanvas');
+  if (!pCanvas || !state.scenes.length) return;
+  syncExportPreviewCanvasSize();
+  const pCtx = pCanvas.getContext('2d');
+  if (!pCtx) return;
+  renderFrame(pCtx, state, exportSpeedState.srcTime, forcePlaying);
+  updateExportPreviewHud();
+}
+
+function stopExportPreview() {
+  exportSpeedState.isPlaying = false;
+  state._liveVoiceLevel = 0;
+  state._exportPlaybackRate = 1.0;
+  if (exportSpeedState.rafId) {
+    cancelAnimationFrame(exportSpeedState.rafId);
+    exportSpeedState.rafId = null;
+  }
+  for (const a of state.assets) {
+    if (a.type === 'video' && a.videoEl) {
+      a.videoEl.pause();
+      a.videoEl.muted = true;
+      try { a.videoEl.playbackRate = 1.0; } catch {}
+    }
+  }
+  if (state.avatarPip?._chromaVideoEl) {
+    state.avatarPip._chromaVideoEl.pause();
+    state.avatarPip._chromaVideoEl.muted = true;
+    try { state.avatarPip._chromaVideoEl.playbackRate = 1.0; } catch {}
+  }
+  audioEngine.stop();
+  const playBtn = $('btnExportPreviewPlay');
+  if (playBtn) playBtn.textContent = '▶ 배속 미리보기';
+}
+
+function startExportPreviewAudio() {
+  const spd = exportSpeedState.speed;
+  const audioMode = exportSpeedState.audioMode;
+  const isSilent = exportSpeedState.muted || audioMode === 'mute' || spd <= 0;
+  if (isSilent) {
+    audioEngine.stop();
+    return;
+  }
+  const keepBgmNormal = audioMode === 'bgm-keep';
+  const offsetForBgm = keepBgmNormal ? exportSpeedState.srcTime / spd : exportSpeedState.srcTime;
+  audioEngine.start({
+    preset: state.audio.bgmPreset,
+    volume: (Number(state.audio.bgmVolume) || 0) / 100,
+    offsetSec: offsetForBgm,
+    bgmStartOffset: Number(state.audio.bgmStartOffset) || 0,
+    bgmFadeIn: Number(state.audio.bgmFadeIn) || 0,
+    enableBgm: state.audio.enableBgm !== false,
+    enableTts: state.audio.enableTtsVoice !== false,
+    enableClipAudio: state.audio.keepClipAudio !== false,
+    sfxVolume: (state.audio.sfxVolume ?? 55) / 100,
+    enableSfx: state.audio.enableSfx !== false,
+    ttsPlaybackRate: spd,
+    bgmPlaybackRate: keepBgmNormal ? 1.0 : spd,
+  });
+}
+
+function startExportPreview() {
+  if (!state.scenes.length) return;
+  if (exportSpeedState.speed <= 0) {
+    showToast('⏸ 0.0x는 정지 상태입니다. 0.1x 이상으로 속도를 올려 미리보기를 재생하세요.');
+    return;
+  }
+  stopPlayback();
+  stopExportPreview();
+
+  const baseTotal = getTotalDuration(state.scenes);
+  if (exportSpeedState.srcTime >= baseTotal - 0.05) {
+    exportSpeedState.srcTime = 0;
+  }
+
+  exportSpeedState.isPlaying = true;
+  exportSpeedState.lastFrameMs = performance.now();
+  state._exportPlaybackRate = exportSpeedState.speed;
+  resetTransitionCache();
+
+  const playBtn = $('btnExportPreviewPlay');
+  if (playBtn) playBtn.textContent = '⏸ 일시정지';
+
+  for (const a of state.assets) {
+    if (a.type === 'video' && a.videoEl) {
+      audioEngine.attachVideoElementAudio(a.videoEl);
+      a.videoEl.muted = true;
+    }
+  }
+
+  const chromaVid =
+    state.avatarPip?.enabled && state.avatarPip.mode === 'chromakey-pip' && state.avatarPip._chromaVideoEl
+      ? state.avatarPip._chromaVideoEl
+      : null;
+  if (chromaVid) {
+    audioEngine.attachVideoElementAudio(chromaVid);
+    const isSilent = exportSpeedState.muted || exportSpeedState.audioMode === 'mute';
+    chromaVid.muted = isSilent || Boolean(state.avatarPip.chromaMuted);
+    if (chromaVid.duration && Number.isFinite(chromaVid.duration) && chromaVid.duration > 0.05) {
+      try {
+        chromaVid.currentTime = exportSpeedState.srcTime % chromaVid.duration;
+        chromaVid.playbackRate = Math.max(0.1, Math.min(16, exportSpeedState.speed));
+      } catch {}
+    }
+    chromaVid.play().catch(() => {});
+  }
+
+  startExportPreviewAudio();
+
+  let lastSceneId = null;
+  let prewarmedIdx = -1;
+
+  const tick = (now) => {
+    if (!exportSpeedState.isPlaying) return;
+    const spd = exportSpeedState.speed;
+    if (spd <= 0) {
+      stopExportPreview();
+      drawExportPreviewFrame(false);
+      return;
+    }
+    state._exportPlaybackRate = spd;
+    const dt = Math.min(0.1, (now - exportSpeedState.lastFrameMs) / 1000);
+    exportSpeedState.lastFrameMs = now;
+    exportSpeedState.srcTime += dt * spd;
+
+    const totalBase = getTotalDuration(state.scenes);
+    if (exportSpeedState.srcTime >= totalBase) {
+      exportSpeedState.srcTime = totalBase;
+      drawExportPreviewFrame(false);
+      stopExportPreview();
+      return;
+    }
+
+    const isSilent = exportSpeedState.muted || exportSpeedState.audioMode === 'mute';
+    const info = getSceneAtTime(state.scenes, exportSpeedState.srcTime);
+    if (info && info.scene.id !== lastSceneId) {
+      lastSceneId = info.scene.id;
+      const activeAssetId = info.scene.assetId;
+      for (const a of state.assets) {
+        if (a.type === 'video' && a.videoEl) {
+          const isActive = a.id === activeAssetId;
+          a.videoEl.muted = !(!isSilent && isActive && state.audio.keepClipAudio !== false);
+          if (isActive) {
+            const cStart = Number(info.scene.clipStart) || 0;
+            const cEnd = info.scene.clipEnd != null ? Number(info.scene.clipEnd) : (a.videoEl.duration || 3);
+            const targetStart = Math.min(cEnd - 0.05, cStart + info.localTime);
+            if (Math.abs(a.videoEl.currentTime - targetStart) > 0.12) {
+              try { a.videoEl.currentTime = targetStart; } catch {}
+            }
+            a.videoEl.play().catch(() => {});
+          } else {
+            a.videoEl.pause();
+          }
+        }
+      }
+      if (!isSilent && state.audio.enableSfx !== false && info.scene.sfx && info.scene.sfx !== 'none') {
+        audioEngine.triggerSfx(info.scene.sfx);
+      }
+    }
+
+    if (info && info.duration - info.localTime <= 0.45 * spd && info.index + 1 < state.scenes.length && prewarmedIdx !== info.index + 1) {
+      prewarmedIdx = info.index + 1;
+      const nextScene = state.scenes[prewarmedIdx];
+      if (nextScene && nextScene.assetId !== info.scene.assetId) {
+        const nextAsset = state.assets.find((a) => a.id === nextScene.assetId);
+        if (nextAsset?.type === 'video' && nextAsset.videoEl) {
+          const nextStart = Number(nextScene.clipStart) || 0;
+          if (Math.abs(nextAsset.videoEl.currentTime - nextStart) > 0.08) {
+            try { nextAsset.videoEl.currentTime = nextStart; } catch {}
+          }
+        }
+      }
+    }
+
+    if (info) {
+      const activeAsset = state.assets.find((a) => a.id === info.scene.assetId);
+      const clipTime =
+        activeAsset?.type === 'video' && activeAsset.videoEl
+          ? activeAsset.videoEl.currentTime
+          : (Number(info.scene.clipStart) || 0) + info.localTime;
+      const clipGain = isSilent
+        ? 0
+        : audioEngine.computeSceneClipGain(
+            info.scene,
+            clipTime,
+            state.audio.keepClipAudio !== false,
+            (state.audio.globalClipVolume ?? 100) / 100
+          );
+      audioEngine.setClipAudioGain(clipGain);
+      const outTotal = totalBase / spd;
+      const outNow = exportSpeedState.srcTime / spd;
+      audioEngine.updateAutoDucking({
+        globalTimeSec: outNow,
+        totalDurationSec: outTotal,
+        clipGain,
+        baseBgmVol01: (Number(state.audio.bgmVolume) || 0) / 100,
+        enableBgm: !isSilent && state.audio.enableBgm !== false,
+        autoDuck: false,
+        enableTts: !isSilent && state.audio.enableTtsVoice !== false,
+        bgmFadeIn: Number(state.audio.bgmFadeIn) || 0,
+        bgmFadeOut: Number(state.audio.bgmFadeOut) || 0,
+      });
+    }
+
+    if (chromaVid) {
+      try {
+        const targetChromaRate = Math.max(0.1, Math.min(16, spd));
+        if (Math.abs((chromaVid.playbackRate || 1) - targetChromaRate) > 0.05) {
+          chromaVid.playbackRate = targetChromaRate;
+        }
+      } catch {}
+    }
+
+    state._liveVoiceLevel = isSilent ? 0 : audioEngine.getVoiceLevel(exportSpeedState.srcTime, true);
+    drawExportPreviewFrame(true);
+    exportSpeedState.rafId = requestAnimationFrame(tick);
+  };
+
+  exportSpeedState.rafId = requestAnimationFrame(tick);
+}
+
+function closeExportModal() {
+  stopExportPreview();
+  $('exportModal')?.classList.add('hidden');
+  resetTransitionCache();
+  drawCurrent();
+}
+
+function renderExportSpeedTable() {
+  const tableEl = $('exportSpeedTable');
+  if (!tableEl) return;
+  const baseTotal = getTotalDuration(state.scenes);
+  if (tableEl.children.length !== EXPORT_SPEED_PRESETS.length) {
+    tableEl.innerHTML = EXPORT_SPEED_PRESETS.map(
+      (spd) => `
+      <button type="button" class="export-speed-chip" data-export-speed="${spd.toFixed(1)}">
+        <strong>${spd.toFixed(1)}x</strong>
+        <span></span>
+      </button>
+    `
+    ).join('');
+  }
+  EXPORT_SPEED_PRESETS.forEach((spd, idx) => {
+    const btn = tableEl.children[idx];
+    if (!btn) return;
+    const outDur = baseTotal > 0 ? baseTotal / spd : 0;
+    const isActive = Math.abs(exportSpeedState.speed - spd) < 0.04;
+    btn.classList.toggle('active', isActive);
+    btn.title = `${spd.toFixed(1)}배속 적용 (예상 길이 ${formatDurationKorean(outDur)})`;
+    const span = btn.querySelector('span');
+    if (span) span.textContent = formatDurationShort(outDur);
+  });
+}
+
+function updateExportSpeedUI(opts = {}) {
+  const { skipInputSync = false } = opts;
+  const spd = exportSpeedState.speed;
+  const baseTotal = getTotalDuration(state.scenes);
+  const isZero = spd <= 0;
+  const outTotal = isZero ? Infinity : baseTotal / spd;
+
+  if ($('exportSpeedRange')) $('exportSpeedRange').value = spd.toFixed(1);
+  if (!skipInputSync && $('exportSpeedInput')) $('exportSpeedInput').value = spd.toFixed(1);
+
+  const banner = $('exportSpeedDurationBanner');
+  if (banner) {
+    let deltaHtml = '';
+    if (isZero) {
+      deltaHtml = `<span class="export-speed-dur-delta is-zero">정지 (0.1x 이상 저장)</span>`;
+    } else if (Math.abs(spd - 1.0) < 0.04) {
+      deltaHtml = `<span class="export-speed-dur-delta">원본 속도 유지</span>`;
+    } else if (spd > 1.0) {
+      deltaHtml = `<span class="export-speed-dur-delta">-${formatDurationKorean(baseTotal - outTotal)} 단축</span>`;
+    } else {
+      deltaHtml = `<span class="export-speed-dur-delta is-slower">+${formatDurationKorean(outTotal - baseTotal)} 연장</span>`;
+    }
+    banner.innerHTML = `
+      <div class="export-speed-dur-main">
+        <span>원본 <strong>${formatDurationKorean(baseTotal)}</strong></span>
+        <span class="dur-arrow">→</span>
+        <span class="export-speed-dur-final">${isZero ? '⏸ 정지 (0.0x)' : `${spd.toFixed(1)}x · ${formatDurationKorean(outTotal)}`}</span>
+      </div>
+      ${deltaHtml}
+    `;
+  }
+
+  const notice = $('exportSpeedNotice');
+  if (notice) {
+    if (isZero) {
+      notice.textContent = '⛔ 0.0x는 정지 상태입니다. MP4 저장 및 미리보기 재생을 하려면 0.1x 이상으로 속도를 올려 주세요.';
+      notice.classList.remove('hidden');
+      notice.classList.add('is-error');
+    } else if (outTotal > 180) {
+      notice.textContent = `⚠️ 최종 길이가 ${formatDurationKorean(outTotal)}로 길어져 렌더링 시간이 늘어날 수 있습니다.`;
+      notice.classList.remove('hidden', 'is-error');
+    } else {
+      notice.classList.add('hidden');
+      notice.classList.remove('is-error');
+    }
+  }
+
+  const confirmBtn = $('btnConfirmExport');
+  if (confirmBtn) {
+    confirmBtn.disabled = isZero;
+    if (isZero) {
+      confirmBtn.textContent = '⛔ 0.1x 이상으로 설정해 저장';
+    } else if (Math.abs(spd - 1.0) < 0.04) {
+      confirmBtn.textContent = `💾 영상 저장하기 (MP4 · ${formatDurationShort(outTotal)})`;
+    } else {
+      confirmBtn.textContent = `💾 ${spd.toFixed(1)}x 배속 저장 (${formatDurationShort(outTotal)})`;
+    }
+  }
+
+  renderExportSpeedTable();
+  updateExportPreviewHud();
+  updateExportSummaryBox();
+}
+
+function setExportSpeed(rawVal, opts = {}) {
+  const next = snapExportSpeed(rawVal);
+  const prev = exportSpeedState.speed;
+  exportSpeedState.speed = next;
+  updateExportSpeedUI(opts);
+
+  if (exportSpeedState.isPlaying) {
+    if (next <= 0) {
+      stopExportPreview();
+      drawExportPreviewFrame(false);
+    } else if (Math.abs(next - prev) >= 0.05) {
+      state._exportPlaybackRate = next;
+      startExportPreviewAudio();
+    }
+  }
+}
 
 function updateExportSummaryBox() {
   const box = $('exportSummaryBox');
   if (!box) return;
-  const total = getTotalDuration(state.scenes);
+  const baseTotal = getTotalDuration(state.scenes);
+  const spd = exportSpeedState.speed;
+  const isZero = spd <= 0;
+  const finalTotal = isZero ? 0 : baseTotal / spd;
   const fps = Number($('exportFpsSelect')?.value || 30);
   const rawScale = Number($('exportResSelect')?.value || 1);
   const scale = Math.abs(rawScale - 0.67) < 0.02 ? (2 / 3) : rawScale;
   const bps = Number($('exportBitrateSelect')?.value || 14000000);
   const w = Math.round((canvas.width * scale) / 2) * 2;
   const h = Math.round((canvas.height * scale) / 2) * 2;
-  const estMB = (((bps + 192000) / 8) * total / (1024 * 1024)).toFixed(1);
+  const audioBps = exportSpeedState.audioMode === 'mute' ? 0 : 192000;
+  const estMB = isZero ? '0.0' : (((bps + audioBps) / 8) * finalTotal / (1024 * 1024)).toFixed(1);
   const cleanProLabel = String(activeLicense.label || 'PRO').replace(/^👑\s*/, '');
   const tierNote = activeLicense.isPro
     ? `<div class="export-tier-pro">👑 ${cleanProLabel} — 워터마크 없음 · 1080p 60fps 고화질 지원</div>`
     : `<div class="export-tier-free">🆓 무료판 — 720p 30fps(미니 워터마크 포함) 무료 저장 · 1080p/무워터마크는 PRO</div>`;
+  const speedSummary = isZero
+    ? `<strong style="color:#ef4444;">0.0x 정지 (저장 불가)</strong>`
+    : Math.abs(spd - 1.0) < 0.04
+    ? `<strong>${formatDurationKorean(finalTotal)}</strong> (${state.scenes.length}컷 · 1.0x)`
+    : `<strong>${formatDurationKorean(finalTotal)}</strong> <span style="opacity:.75;">(원본 ${formatDurationKorean(baseTotal)} · ⚡ ${spd.toFixed(1)}x)</span>`;
   box.innerHTML = `
     <div>📐 저장 형식: <strong>MP4</strong> · <strong>${w} × ${h}</strong> (${state.design.aspectRatio}) · <strong>${fps} FPS</strong></div>
-    <div>⏱️ 총 길이: <strong>${total.toFixed(1)}초</strong> (${state.scenes.length}컷) · 예상 용량: 약 <strong>${estMB} MB</strong></div>
+    <div>⏱️ 최종 길이: ${speedSummary} · 예상 용량: 약 <strong>${estMB} MB</strong></div>
     ${tierNote}
   `;
 }
@@ -7348,23 +7784,122 @@ function updateExportSummaryBox() {
   if ($(id)) $(id).addEventListener('change', updateExportSummaryBox);
 });
 
+if ($('exportSpeedRange')) {
+  $('exportSpeedRange').addEventListener('input', (e) => {
+    setExportSpeed(e.target.value);
+  });
+}
+
+if ($('exportSpeedInput')) {
+  $('exportSpeedInput').addEventListener('input', (e) => {
+    const raw = e.target.value;
+    if (raw === '' || raw === '.') return;
+    setExportSpeed(raw, { skipInputSync: true });
+  });
+  $('exportSpeedInput').addEventListener('blur', (e) => {
+    setExportSpeed(e.target.value);
+  });
+}
+
+if ($('btnExportSpeedDown')) {
+  $('btnExportSpeedDown').addEventListener('click', () => {
+    setExportSpeed(exportSpeedState.speed - 0.1);
+  });
+}
+
+if ($('btnExportSpeedUp')) {
+  $('btnExportSpeedUp').addEventListener('click', () => {
+    setExportSpeed(exportSpeedState.speed + 0.1);
+  });
+}
+
+if ($('btnExportSpeedReset')) {
+  $('btnExportSpeedReset').addEventListener('click', () => {
+    setExportSpeed(1.0);
+  });
+}
+
+if ($('exportSpeedTable')) {
+  $('exportSpeedTable').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-export-speed]');
+    if (!btn) return;
+    setExportSpeed(Number(btn.dataset.exportSpeed));
+  });
+}
+
+if ($('exportAudioSpeedMode')) {
+  $('exportAudioSpeedMode').addEventListener('change', (e) => {
+    exportSpeedState.audioMode = e.target.value || 'bgm-keep';
+    updateExportSummaryBox();
+    if (exportSpeedState.isPlaying) {
+      startExportPreviewAudio();
+    }
+  });
+}
+
+if ($('btnExportPreviewPlay')) {
+  $('btnExportPreviewPlay').addEventListener('click', () => {
+    if (exportSpeedState.isPlaying) stopExportPreview();
+    else startExportPreview();
+  });
+}
+
+if ($('btnExportPreviewRestart')) {
+  $('btnExportPreviewRestart').addEventListener('click', () => {
+    exportSpeedState.srcTime = 0;
+    if (exportSpeedState.speed > 0) {
+      startExportPreview();
+    } else {
+      stopExportPreview();
+      drawExportPreviewFrame(false);
+    }
+  });
+}
+
+if ($('btnExportPreviewMute')) {
+  $('btnExportPreviewMute').addEventListener('click', () => {
+    exportSpeedState.muted = !exportSpeedState.muted;
+    $('btnExportPreviewMute').textContent = exportSpeedState.muted ? '🔇 음소거' : '🔊 소리';
+    if (exportSpeedState.isPlaying) {
+      startExportPreviewAudio();
+    }
+  });
+}
+
+if ($('exportPreviewScrub')) {
+  $('exportPreviewScrub').addEventListener('input', (e) => {
+    const baseTotal = Math.max(0.1, getTotalDuration(state.scenes));
+    const wasPlaying = exportSpeedState.isPlaying;
+    if (wasPlaying) stopExportPreview();
+    exportSpeedState.srcTime = (Number(e.target.value) / 1000) * baseTotal;
+    resetTransitionCache();
+    drawExportPreviewFrame(false);
+  });
+}
+
 $('btnExportVideo').addEventListener('click', () => {
   if (!state.scenes.length) {
     showToast('먼저 상품 사진을 추가하거나 샘플 상품을 불러오세요!');
     return;
   }
   stopPlayback();
+  stopExportPreview();
   if (!activeLicense.isPro) {
     if ($('exportFpsSelect')) $('exportFpsSelect').value = '30';
     if ($('exportResSelect')) $('exportResSelect').value = '0.67';
     if ($('exportBitrateSelect')) $('exportBitrateSelect').value = '8000000';
   }
-  updateExportSummaryBox();
+  exportSpeedState.srcTime = 0;
+  if ($('exportAudioSpeedMode')) $('exportAudioSpeedMode').value = exportSpeedState.audioMode;
+  if ($('btnExportPreviewMute')) $('btnExportPreviewMute').textContent = exportSpeedState.muted ? '🔇 음소거' : '🔊 소리';
+  updateExportSpeedUI();
   if ($('exportModal')) $('exportModal').classList.remove('hidden');
+  resetTransitionCache();
+  requestAnimationFrame(() => drawExportPreviewFrame(false));
 });
 
-if ($('btnCloseExportModal')) $('btnCloseExportModal').addEventListener('click', () => $('exportModal')?.classList.add('hidden'));
-if ($('btnCancelExportModal')) $('btnCancelExportModal').addEventListener('click', () => $('exportModal')?.classList.add('hidden'));
+if ($('btnCloseExportModal')) $('btnCloseExportModal').addEventListener('click', closeExportModal);
+if ($('btnCancelExportModal')) $('btnCancelExportModal').addEventListener('click', closeExportModal);
 
 if ($('btnCancelExport')) {
   $('btnCancelExport').addEventListener('click', () => {
@@ -7377,12 +7912,19 @@ if ($('btnCancelExport')) {
 
 if ($('btnConfirmExport')) {
   $('btnConfirmExport').addEventListener('click', async () => {
+    const exportSpeed = snapExportSpeed(exportSpeedState.speed);
+    const audioSpeedMode = exportSpeedState.audioMode || 'bgm-keep';
+    if (exportSpeed <= 0) {
+      showToast('⛔ 0.0x는 정지 상태입니다. 0.1x 이상으로 속도를 설정해 주세요.');
+      return;
+    }
+
     const fps = Number($('exportFpsSelect')?.value || 30);
     const resolutionScale = Number($('exportResSelect')?.value || 1);
     const videoBitsPerSecond = Number($('exportBitrateSelect')?.value || 14000000);
 
     if (!activeLicense.isPro && (fps > 30 || resolutionScale >= 0.99 || videoBitsPerSecond > 8000000)) {
-      $('exportModal')?.classList.add('hidden');
+      closeExportModal();
       if (!requireProFeature('1080p 60fps 무워터마크 고화질 내보내기 (무료판은 720p 30fps 표준 화질 가능)')) {
         if ($('exportFpsSelect')) $('exportFpsSelect').value = '30';
         if ($('exportResSelect')) $('exportResSelect').value = '0.67';
@@ -7391,6 +7933,7 @@ if ($('btnConfirmExport')) {
       }
     }
 
+    stopExportPreview();
     $('exportModal')?.classList.add('hidden');
     if (!state.scenes.length) return;
     stopPlayback();
@@ -7400,7 +7943,8 @@ if ($('btnConfirmExport')) {
     const sub = $('exportStatusSub');
     const warn = $('exportTabWarn');
     if ($('exportStatusTitle')) {
-      $('exportStatusTitle').textContent = `고화질 영상 렌더링 중 (${fps} FPS)...`;
+      const speedLabel = Math.abs(exportSpeed - 1.0) >= 0.05 ? ` · ⚡ ${exportSpeed.toFixed(1)}x` : '';
+      $('exportStatusTitle').textContent = `고화질 영상 렌더링 중 (${fps} FPS${speedLabel})...`;
     }
     overlay.classList.remove('hidden');
     if (warn) warn.classList.add('hidden');
@@ -7418,6 +7962,8 @@ if ($('btnConfirmExport')) {
         fps,
         videoBitsPerSecond,
         resolutionScale,
+        exportSpeed,
+        audioSpeedMode,
         abortSignal: activeExportAbort,
         onVisibilityWarning: (isHidden) => {
           if (warn) warn.classList.toggle('hidden', !isHidden);
@@ -11533,9 +12079,14 @@ function openExportDoneModal(result) {
   const modal = $('exportDoneModal');
   if (!modal || !result) return;
   if ($('exportDoneFileInfo')) {
+    const spdText =
+      result.speed != null && Number.isFinite(result.durationSec)
+        ? `<div><strong>최종 배속 · 길이:</strong> ⚡ ${Number(result.speed).toFixed(1)}x · <strong>${formatDurationKorean(result.durationSec)}</strong>${result.baseDurationSec ? ` (원본 ${formatDurationKorean(result.baseDurationSec)})` : ''}</div>`
+        : '';
     $('exportDoneFileInfo').innerHTML = `
       <div><strong>저장 파일명:</strong> ${result.filename}</div>
       <div><strong>해상도 · 용량:</strong> ${result.width} × ${result.height} (${result.fps} FPS) · <strong>${result.sizeMB} MB</strong></div>
+      ${spdText}
     `;
   }
   const fmtTip = $('exportDoneFormatTip');

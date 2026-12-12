@@ -189,10 +189,10 @@ async function pickVideoEncoderConfig(width, height, fps, bitrate) {
 /**
  * Offline 48kHz stereo mix of the whole timeline: clip audio (trim · speed · volume · mute range ·
  * 45ms edge fades), preset/custom BGM (fade in/out), TTS voice and per-scene SFX.
- * Reuses AudioEngine's own synthesis code by temporarily pointing it at an OfflineAudioContext.
+ * Supports global exportSpeed (0.1x ~ 8.0x) and audioSpeedMode ('bgm-keep' | 'all-speed' | 'mute').
  */
-async function renderOfflineAudioMix({ state, audioEngine, totalSec }) {
-  const length = Math.max(1, Math.ceil(totalSec * AUDIO_SAMPLE_RATE));
+async function renderOfflineAudioMixCore({ state, audioEngine, baseTotalSec, outputTotalSec, exportSpeed = 1.0 }) {
+  const length = Math.max(1, Math.ceil(outputTotalSec * AUDIO_SAMPLE_RATE));
   const off = new OfflineAudioContext(2, length, AUDIO_SAMPLE_RATE);
   let fakeNow = 0;
   const ctxProxy = new Proxy(off, {
@@ -243,23 +243,25 @@ async function renderOfflineAudioMix({ state, audioEngine, totalSec }) {
       enableClipAudio: keepClip,
       sfxVolume: (audio.sfxVolume ?? 55) / 100,
       enableSfx,
+      ttsPlaybackRate: exportSpeed,
+      bgmPlaybackRate: 1.0,
     });
 
     // Procedural BGM uses a look-ahead interval scheduler: jump its clock to the end so
     // a single tick schedules every note of the whole timeline.
     if (audioEngine.schedulerTimer) {
-      fakeNow = totalSec + 0.5;
+      fakeNow = outputTotalSec + 0.5;
       await sleep(document.hidden ? 1600 : 180);
       clearInterval(audioEngine.schedulerTimer);
       audioEngine.schedulerTimer = null;
     }
 
-    // BGM fade-in / fade-out envelope
-    for (let t = 0; t <= totalSec + 0.001; t += 0.05) {
+    // BGM fade-in / fade-out envelope aligned to final output duration
+    for (let t = 0; t <= outputTotalSec + 0.001; t += 0.05) {
       fakeNow = t;
       audioEngine.updateAutoDucking({
         globalTimeSec: t,
-        totalDurationSec: totalSec,
+        totalDurationSec: outputTotalSec,
         clipGain: 0,
         baseBgmVol01: (Number(audio.bgmVolume) || 0) / 100,
         enableBgm,
@@ -270,18 +272,18 @@ async function renderOfflineAudioMix({ state, audioEngine, totalSec }) {
       });
     }
 
-    // Per-scene SFX exactly at each scene start
+    // Per-scene SFX exactly at each speed-scaled scene start
     let acc = 0;
     for (const sc of state.scenes) {
       const dur = Math.max(0.2, Number(sc.duration) || 2.2);
       if (enableSfx && sc.sfx && sc.sfx !== 'none') {
-        fakeNow = acc;
+        fakeNow = acc / exportSpeed;
         try { audioEngine.triggerSfx(sc.sfx); } catch {}
       }
       acc += dur;
     }
 
-    // Original clip audio, sample-accurate per scene
+    // Original clip audio, sample-accurate per scene (scaled cleanly by exportSpeed)
     if (keepClip) {
       const globalVol = (audio.globalClipVolume ?? 100) / 100;
       const decodedCache = new Map();
@@ -301,6 +303,8 @@ async function renderOfflineAudioMix({ state, audioEngine, totalSec }) {
       acc = 0;
       for (const sc of state.scenes) {
         const dur = Math.max(0.2, Number(sc.duration) || 2.2);
+        const outAcc = acc / exportSpeed;
+        const outDur = dur / exportSpeed;
         const asset = state.assets.find((a) => a.id === sc.assetId);
         if (asset?.type === 'video' && asset.dataUrl) {
           const buf = await decodeAsset(asset);
@@ -308,24 +312,27 @@ async function renderOfflineAudioMix({ state, audioEngine, totalSec }) {
             const vidDur = asset.videoEl?.duration || buf.duration;
             const clipStart = computeClipTargetTime(sc, 0, 0, vidDur);
             const clipEnd = computeClipTargetTime(sc, dur, 1, vidDur);
-            const rate = clampNum((clipEnd - clipStart) / dur || 1, 0.25, 4);
+            const baseRate = clampNum((clipEnd - clipStart) / dur || 1, 0.25, 4);
+            const rate = clampNum(baseRate * exportSpeed, 0.05, 16);
             const src = off.createBufferSource();
             src.buffer = buf;
             src.playbackRate.value = rate;
             const g = off.createGain();
-            const steps = Math.max(2, Math.ceil(dur * 100));
+            const steps = Math.max(2, Math.min(2000, Math.ceil(outDur * 100)));
             for (let i = 0; i <= steps; i++) {
-              const lt = (i / steps) * dur;
-              const clipTime = computeClipTargetTime(sc, lt, lt / dur, vidDur);
+              const frac = i / steps;
+              const srcLt = frac * dur;
+              const outLt = frac * outDur;
+              const clipTime = computeClipTargetTime(sc, srcLt, frac, vidDur);
               const val = audioEngine.computeSceneClipGain(sc, clipTime, true, globalVol);
-              if (i === 0) g.gain.setValueAtTime(val, acc);
-              else g.gain.linearRampToValueAtTime(val, acc + lt);
+              if (i === 0) g.gain.setValueAtTime(val, outAcc);
+              else g.gain.linearRampToValueAtTime(val, outAcc + outLt);
             }
             src.connect(g);
             g.connect(nodes.clipAudioGain);
             if (clipStart < buf.duration - 0.01) {
-              src.start(acc, clipStart);
-              src.stop(acc + dur);
+              src.start(outAcc, clipStart);
+              src.stop(Math.min(outputTotalSec, outAcc + outDur));
             }
           }
         }
@@ -343,9 +350,10 @@ async function renderOfflineAudioMix({ state, audioEngine, totalSec }) {
         const src = off.createBufferSource();
         src.buffer = buf;
         src.loop = true;
+        src.playbackRate.value = clampNum(exportSpeed, 0.05, 16);
         src.connect(nodes.clipAudioGain);
         src.start(0);
-        src.stop(totalSec);
+        src.stop(outputTotalSec);
       } catch {}
     }
 
@@ -355,6 +363,42 @@ async function renderOfflineAudioMix({ state, audioEngine, totalSec }) {
     if (hadOwnEnsure) audioEngine.ensureContext = ownEnsure;
     else delete audioEngine.ensureContext;
   }
+}
+
+async function renderOfflineAudioMix({ state, audioEngine, baseTotalSec, exportSpeed = 1.0, audioSpeedMode = 'bgm-keep' }) {
+  const safeSpeed = clampNum(Number(exportSpeed) || 1.0, 0.1, 8.0);
+  const outputTotalSec = baseTotalSec / safeSpeed;
+  const outLength = Math.max(1, Math.ceil(outputTotalSec * AUDIO_SAMPLE_RATE));
+
+  if (audioSpeedMode === 'mute') {
+    const silentCtx = new OfflineAudioContext(2, outLength, AUDIO_SAMPLE_RATE);
+    return silentCtx.createBuffer(2, outLength, AUDIO_SAMPLE_RATE);
+  }
+
+  if (audioSpeedMode === 'all-speed' && Math.abs(safeSpeed - 1.0) >= 0.001) {
+    const baseMix = await renderOfflineAudioMixCore({
+      state,
+      audioEngine,
+      baseTotalSec,
+      outputTotalSec: baseTotalSec,
+      exportSpeed: 1.0,
+    });
+    const reOff = new OfflineAudioContext(2, outLength, AUDIO_SAMPLE_RATE);
+    const src = reOff.createBufferSource();
+    src.buffer = baseMix;
+    src.playbackRate.value = safeSpeed;
+    src.connect(reOff.destination);
+    src.start(0);
+    return await reOff.startRendering();
+  }
+
+  return renderOfflineAudioMixCore({
+    state,
+    audioEngine,
+    baseTotalSec,
+    outputTotalSec,
+    exportSpeed: safeSpeed,
+  });
 }
 
 function buildVoiceLevelTrack(buffer, fps, totalFrames) {
@@ -419,10 +463,14 @@ async function exportReelsVideoWebCodecs({
   fps,
   videoBitsPerSecond,
   resolutionScale,
+  exportSpeed = 1.0,
+  audioSpeedMode = 'bgm-keep',
   abortSignal,
 }) {
-  const totalSec = getTotalDuration(state.scenes);
-  if (totalSec <= 0) throw new Error('내보낼 씬이 없습니다.');
+  const baseTotalSec = getTotalDuration(state.scenes);
+  if (baseTotalSec <= 0) throw new Error('내보낼 씬이 없습니다.');
+  const safeSpeed = clampNum(Math.round((Number(exportSpeed) || 1.0) * 10) / 10, 0.1, 8.0);
+  const totalSec = baseTotalSec / safeSpeed;
   const safeFps = fps === 60 ? 60 : 30;
   const safeScale = Math.abs(Number(resolutionScale) - 0.67) < 0.02 ? 2 / 3 : 1.0;
 
@@ -453,8 +501,14 @@ async function exportReelsVideoWebCodecs({
   const wallStart = performance.now();
   if (onProgress) onProgress(0, 0, totalSec, NaN);
 
-  // 1) Offline audio mix (fast, sample-accurate)
-  const mixBuffer = await renderOfflineAudioMix({ state, audioEngine, totalSec });
+  // 1) Offline audio mix (fast, sample-accurate, speed-aware)
+  const mixBuffer = await renderOfflineAudioMix({
+    state,
+    audioEngine,
+    baseTotalSec,
+    exportSpeed: safeSpeed,
+    audioSpeedMode,
+  });
   if (abortSignal?.aborted) return { aborted: true };
   const voiceLevels = buildVoiceLevelTrack(mixBuffer, safeFps, totalFrames);
 
@@ -500,8 +554,9 @@ async function exportReelsVideoWebCodecs({
         break;
       }
       if (vErr) throw vErr;
-      const t = f / safeFps;
-      const info = getSceneAtTime(state.scenes, t);
+      const outT = f / safeFps;
+      const srcT = Math.min(baseTotalSec, outT * safeSpeed);
+      const info = getSceneAtTime(state.scenes, srcT);
       if (info) {
         const asset = state.assets.find((a) => a.id === info.scene.assetId);
         if (asset?.type === 'video' && asset.videoEl) {
@@ -513,11 +568,11 @@ async function exportReelsVideoWebCodecs({
         }
       }
       if (chromaVid && Number.isFinite(chromaVid.duration) && chromaVid.duration > 0.05) {
-        await seekExact(chromaVid, Math.min((t % chromaVid.duration) + 0.0015, chromaVid.duration - 0.005));
+        await seekExact(chromaVid, Math.min((srcT % chromaVid.duration) + 0.0015, chromaVid.duration - 0.005));
       }
 
       state._liveVoiceLevel = voiceLevels[f] || 0;
-      renderFrame(targetCtx, state, t, true);
+      renderFrame(targetCtx, state, srcT, true);
 
       const frame = new VideoFrame(targetCanvas, {
         timestamp: Math.round(f * frameDurUs),
@@ -531,7 +586,7 @@ async function exportReelsVideoWebCodecs({
         const done = (f + 1) / totalFrames;
         const elapsedWall = (performance.now() - wallStart) / 1000;
         const eta = done > 0.02 ? Math.max(0, Math.ceil((elapsedWall / done) * (1 - done))) : NaN;
-        onProgress(Math.min(99, Math.round(done * 100)), t, totalSec, eta);
+        onProgress(Math.min(99, Math.round(done * 100)), outT, totalSec, eta);
       }
     }
     if (!aborted) {
@@ -552,7 +607,8 @@ async function exportReelsVideoWebCodecs({
   const blob = new Blob([target.buffer], { type: 'video/mp4' });
   const safeName = (state.product.name || 'CHALKIP_찰킵').replace(/[^\w가-힣-]+/g, '_');
   const resTag = safeScale < 0.99 ? '720p' : `${width}x${height}`;
-  const filename = `${safeName}_${resTag}_${safeFps}fps_${new Date().toISOString().slice(0, 10)}.mp4`;
+  const speedTag = Math.abs(safeSpeed - 1.0) >= 0.05 ? `_${safeSpeed.toFixed(1)}x` : '';
+  const filename = `${safeName}_${resTag}_${safeFps}fps${speedTag}_${new Date().toISOString().slice(0, 10)}.mp4`;
   triggerDownload(blob, filename);
   if (onProgress) onProgress(100, totalSec, totalSec, 0);
   return {
@@ -563,6 +619,10 @@ async function exportReelsVideoWebCodecs({
     fps: safeFps,
     width,
     height,
+    speed: safeSpeed,
+    durationSec: totalSec,
+    baseDurationSec: baseTotalSec,
+    audioSpeedMode,
     tabWasHidden: false,
     engine: 'webcodecs',
     codec: videoConfig.codec,
@@ -592,15 +652,20 @@ async function exportReelsVideoRealtime({
   fps = 30,
   videoBitsPerSecond = 10_000_000,
   resolutionScale = 1.0,
+  exportSpeed = 1.0,
+  audioSpeedMode = 'bgm-keep',
   abortSignal = null,
   onVisibilityWarning = null,
 }) {
-  const totalSec = getTotalDuration(state.scenes);
-  if (totalSec <= 0) throw new Error('내보낼 씬이 없습니다.');
+  const baseTotalSec = getTotalDuration(state.scenes);
+  if (baseTotalSec <= 0) throw new Error('내보낼 씬이 없습니다.');
+  const safeSpeed = clampNum(Math.round((Number(exportSpeed) || 1.0) * 10) / 10, 0.1, 8.0);
+  const totalSec = baseTotalSec / safeSpeed;
 
   const safeFps = fps === 60 ? 60 : 30;
   const safeScale = Math.abs(Number(resolutionScale) - 0.67) < 0.02 ? (2 / 3) : 1.0;
   state._isExporting = true;
+  state._exportPlaybackRate = safeSpeed;
 
   let targetCanvas = canvas;
   let targetCtx = ctx;
@@ -649,6 +714,7 @@ async function exportReelsVideoRealtime({
   const finishedPromise = new Promise((resolve, reject) => {
     recorder.onstop = () => {
       state._isExporting = false;
+      state._exportPlaybackRate = 1.0;
       document.removeEventListener('visibilitychange', onVisChange);
       if (wasAborted || abortSignal?.aborted) {
         resolve({ aborted: true });
@@ -657,7 +723,8 @@ async function exportReelsVideoRealtime({
       const blob = new Blob(chunks, { type: mime || 'video/webm' });
       const safeName = (state.product.name || 'CHALKIP_찰킵').replace(/[^\w가-힣-]+/g, '_');
       const resTag = safeScale < 0.99 ? '720p' : `${targetCanvas.width}x${targetCanvas.height}`;
-      const filename = `${safeName}_${resTag}_${safeFps}fps_${new Date().toISOString().slice(0, 10)}.${ext}`;
+      const speedTag = Math.abs(safeSpeed - 1.0) >= 0.05 ? `_${safeSpeed.toFixed(1)}x` : '';
+      const filename = `${safeName}_${resTag}_${safeFps}fps${speedTag}_${new Date().toISOString().slice(0, 10)}.${ext}`;
       triggerDownload(blob, filename);
       resolve({
         aborted: false,
@@ -667,6 +734,10 @@ async function exportReelsVideoRealtime({
         fps: safeFps,
         width: targetCanvas.width,
         height: targetCanvas.height,
+        speed: safeSpeed,
+        durationSec: totalSec,
+        baseDurationSec: baseTotalSec,
+        audioSpeedMode,
         tabWasHidden,
         sizeMB: (blob.size / (1024 * 1024)).toFixed(2),
       });
@@ -701,17 +772,21 @@ async function exportReelsVideoRealtime({
   state._liveVoiceLevel = 0;
   renderFrame(targetCtx, state, 0, true);
   recorder.start(250);
+  const isMuteAudio = audioSpeedMode === 'mute';
+  const keepBgmNormal = audioSpeedMode === 'bgm-keep';
   audioEngine.start({
     preset: state.audio.bgmPreset,
     volume: state.audio.bgmVolume / 100,
     offsetSec: 0,
     bgmStartOffset: Number(state.audio.bgmStartOffset) || 0,
     bgmFadeIn: Number(state.audio.bgmFadeIn) || 0,
-    enableBgm: state.audio.enableBgm !== false,
-    enableTts: state.audio.enableTtsVoice !== false,
-    enableClipAudio: state.audio.keepClipAudio !== false,
+    enableBgm: !isMuteAudio && state.audio.enableBgm !== false,
+    enableTts: !isMuteAudio && state.audio.enableTtsVoice !== false,
+    enableClipAudio: !isMuteAudio && state.audio.keepClipAudio !== false,
     sfxVolume: (state.audio.sfxVolume ?? 55) / 100,
-    enableSfx: state.audio.enableSfx !== false,
+    enableSfx: !isMuteAudio && state.audio.enableSfx !== false,
+    ttsPlaybackRate: safeSpeed,
+    bgmPlaybackRate: keepBgmNormal ? 1.0 : safeSpeed,
   });
 
   const startMs = performance.now();
@@ -726,18 +801,19 @@ async function exportReelsVideoRealtime({
         return;
       }
       const elapsedSec = (now - startMs) / 1000;
+      const srcElapsedSec = Math.min(baseTotalSec, elapsedSec * safeSpeed);
       const pct = Math.min(100, Math.round((elapsedSec / totalSec) * 100));
       const etaSec = Math.max(0, Math.ceil(totalSec - elapsedSec));
       if (onProgress) onProgress(pct, elapsedSec, totalSec, etaSec);
 
-      const info = getSceneAtTime(state.scenes, elapsedSec);
+      const info = getSceneAtTime(state.scenes, srcElapsedSec);
       if (info && info.index !== lastSceneIdx) {
         lastSceneIdx = info.index;
         const activeAssetId = info.scene.assetId;
         for (const a of state.assets) {
           if (a.type === 'video' && a.videoEl) {
             const isActive = a.id === activeAssetId;
-            a.videoEl.muted = !(isActive && state.audio.keepClipAudio !== false);
+            a.videoEl.muted = !(!isMuteAudio && isActive && state.audio.keepClipAudio !== false);
             if (isActive) {
               const cStart = Number(info.scene.clipStart) || 0;
               if (Math.abs(a.videoEl.currentTime - cStart) > 0.12) {
@@ -749,12 +825,12 @@ async function exportReelsVideoRealtime({
             }
           }
         }
-        if (state.audio.enableSfx !== false && info.scene.sfx && info.scene.sfx !== 'none') {
+        if (!isMuteAudio && state.audio.enableSfx !== false && info.scene.sfx && info.scene.sfx !== 'none') {
           audioEngine.triggerSfx(info.scene.sfx);
         }
       }
 
-      if (info && info.duration - info.localTime <= 0.45 && info.index + 1 < state.scenes.length && prewarmedIdx !== info.index + 1) {
+      if (info && info.duration - info.localTime <= 0.45 * safeSpeed && info.index + 1 < state.scenes.length && prewarmedIdx !== info.index + 1) {
         prewarmedIdx = info.index + 1;
         const nextScene = state.scenes[prewarmedIdx];
         if (nextScene && nextScene.assetId !== info.scene.assetId) {
@@ -774,41 +850,44 @@ async function exportReelsVideoRealtime({
           activeAsset?.type === 'video' && activeAsset.videoEl
             ? activeAsset.videoEl.currentTime
             : (Number(info.scene.clipStart) || 0) + info.localTime;
-        const clipGain = audioEngine.computeSceneClipGain(
-          info.scene,
-          clipTime,
-          state.audio.keepClipAudio !== false,
-          (state.audio.globalClipVolume ?? 100) / 100
-        );
+        const clipGain = isMuteAudio
+          ? 0
+          : audioEngine.computeSceneClipGain(
+              info.scene,
+              clipTime,
+              state.audio.keepClipAudio !== false,
+              (state.audio.globalClipVolume ?? 100) / 100
+            );
         audioEngine.setClipAudioGain(clipGain);
         audioEngine.updateAutoDucking({
           globalTimeSec: elapsedSec,
           totalDurationSec: totalSec,
           clipGain,
           baseBgmVol01: state.audio.bgmVolume / 100,
-          enableBgm: state.audio.enableBgm !== false,
+          enableBgm: !isMuteAudio && state.audio.enableBgm !== false,
           autoDuck: false,
-          enableTts: state.audio.enableTtsVoice !== false,
+          enableTts: !isMuteAudio && state.audio.enableTtsVoice !== false,
           bgmFadeIn: Number(state.audio.bgmFadeIn) || 0,
           bgmFadeOut: Number(state.audio.bgmFadeOut) || 0,
         });
       }
 
-      state._liveVoiceLevel = audioEngine.getVoiceLevel(elapsedSec, true);
+      state._liveVoiceLevel = isMuteAudio ? 0 : audioEngine.getVoiceLevel(srcElapsedSec, true);
 
       if (elapsedSec >= totalSec) {
-        renderFrame(targetCtx, state, totalSec, true);
+        renderFrame(targetCtx, state, baseTotalSec, true);
         resolve();
         return;
       }
 
-      renderFrame(targetCtx, state, elapsedSec, true);
+      renderFrame(targetCtx, state, srcElapsedSec, true);
       requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   });
 
   state._liveVoiceLevel = 0;
+  state._exportPlaybackRate = 1.0;
   if (chromaVid) {
     chromaVid.pause();
     chromaVid.muted = true;

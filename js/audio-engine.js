@@ -1189,6 +1189,8 @@ export class AudioEngine {
     enableClipAudio = true,
     sfxVolume = 0.55,
     enableSfx = true,
+    ttsPlaybackRate = 1.0,
+    bgmPlaybackRate = 1.0,
   }) {
     this.stop();
     this.ensureContext();
@@ -1202,6 +1204,7 @@ export class AudioEngine {
     if (enableTts && this.voiceBuffer && offsetSec < this.voiceBuffer.duration) {
       const vSrc = this.ctx.createBufferSource();
       vSrc.buffer = this.voiceBuffer;
+      vSrc.playbackRate.value = Math.max(0.05, Math.min(16, Number(ttsPlaybackRate) || 1.0));
       vSrc.connect(this.ttsGain);
       vSrc.start(0, offsetSec);
       this.activeSources.push(vSrc);
@@ -1213,6 +1216,7 @@ export class AudioEngine {
       const bSrc = this.ctx.createBufferSource();
       bSrc.buffer = this.customBgmBuffer;
       bSrc.loop = true;
+      bSrc.playbackRate.value = Math.max(0.05, Math.min(16, Number(bgmPlaybackRate) || 1.0));
       bSrc.connect(this.bgmGain);
       const startOff = Math.max(0, Number(bgmStartOffset) || 0);
       const loopOffset = (startOff + Math.max(0, offsetSec)) % Math.max(0.1, this.customBgmBuffer.duration);
