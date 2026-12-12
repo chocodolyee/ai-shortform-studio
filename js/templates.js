@@ -1754,7 +1754,10 @@ export function renderFrame(ctx, state, timeSec, forcePlaying = false) {
     ctx.fillText('CHALKIP · 찰킵', W / 2, H / 2 - 36 * u);
     ctx.fillStyle = '#94a3b8';
     ctx.font = `500 ${Math.round(30 * u)}px "Pretendard", sans-serif`;
-    ctx.fillText('사진·영상을 올리거나 상단에서 주제를 선택하세요', W / 2, H / 2 + 32 * u);
+    const emptyMsg = state.assets?.length
+      ? `소재함에 ${state.assets.length}개 준비됨 · 하단 타임라인으로 드래그하세요`
+      : '사진·영상을 올리거나 상단에서 주제를 선택하세요';
+    ctx.fillText(emptyMsg, W / 2, H / 2 + 32 * u);
     return;
   }
 

@@ -471,7 +471,7 @@ function captureCompactStageThumb() {
 let lastRollingAutoSaveMs = 0;
 
 async function flushWorkspaceAutoSaveNow() {
-  if ((state.isDemoMode && !state._hasUserEdits) || !state.scenes.length) return false;
+  if ((state.isDemoMode && !state._hasUserEdits) || (!state.scenes.length && !state.assets.length)) return false;
   try {
     await ensureAllAssetsPersistedInIdb();
     const idbPayload = buildSerializableProjectPayload({ stripHeavyInlineMedia: true });
@@ -529,7 +529,7 @@ async function flushWorkspaceAutoSaveNow() {
 }
 
 function scheduleAutoSave() {
-  if ((state.isDemoMode && !state._hasUserEdits) || !state.scenes.length) return;
+  if ((state.isDemoMode && !state._hasUserEdits) || (!state.scenes.length && !state.assets.length)) return;
   clearTimeout(autoSaveTimer);
   autoSaveTimer = setTimeout(() => {
     autoSaveTimer = null;
@@ -672,14 +672,14 @@ async function restoreProjectFromData(data) {
 
 async function getBestAutoSavePayload() {
   const idbAuto = await getWorkspaceProjectRecord('autosave_current');
-  if (idbAuto?.payload?.scenes?.length) {
+  if (idbAuto?.payload?.scenes?.length || idbAuto?.payload?.assets?.length) {
     return { record: idbAuto, payload: idbAuto.payload };
   }
   try {
     const raw = localStorage.getItem(AUTOSAVE_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed?.scenes?.length) return { record: parsed._meta || null, payload: parsed };
+      if (parsed?.scenes?.length || parsed?.assets?.length) return { record: parsed._meta || null, payload: parsed };
     }
   } catch {}
   return null;
@@ -1422,6 +1422,190 @@ function renderAngleChecklist() {
   });
 }
 
+let draggedAssetId = null;
+
+function createSceneFromAsset(a, idx = 0, totalCount = 1) {
+  const isVid = a.type === 'video';
+  const fullDur = isVid
+    ? Math.min(3600, Math.max(0.5, Math.round((Number(a.duration) || 5) * 10) / 10))
+    : Number(state.design.multiAnglePace) || 2.5;
+  return {
+    id: `sc_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+    role: idx === 0 && !state.scenes.length ? 'hook' : idx === totalCount - 1 ? 'cta' : 'feature',
+    duration: fullDur,
+    clipStart: isVid ? 0 : undefined,
+    clipEnd: isVid ? fullDur : undefined,
+    speedMode: 'normal',
+    clipVolume: 100,
+    badge: '',
+    headline: '',
+    subtext: '',
+    narration: '',
+    motion: isVid ? 'static' : 'slow-dolly-in',
+    sfx: 'none',
+    transition: 'inherit',
+    impactEffect: 'none',
+    assetId: a.id,
+  };
+}
+
+function clearAllAssetDragVisuals() {
+  document.body.classList.remove('is-dragging-asset');
+  $('timelineViewport')?.classList.remove('asset-drop-active');
+  $('sceneTimeline')?.querySelectorAll('.scene-chip').forEach((el) => {
+    el.classList.remove('dragging', 'drag-over-left', 'drag-over-right', 'drag-over-replace');
+  });
+  $('assetList')?.querySelectorAll('.asset-item').forEach((el) => {
+    el.classList.remove('dragging', 'drag-over-asset');
+  });
+}
+
+function getSceneStartTimeSec(sceneId) {
+  let acc = 0;
+  for (const sc of state.scenes) {
+    if (sc.id === sceneId) return acc;
+    acc += Math.max(0.3, Number(sc.duration) || 2.5);
+  }
+  return 0;
+}
+
+function syncAssetPlacedBadges() {
+  const list = $('assetList');
+  if (!list) return;
+  list.querySelectorAll('.asset-item').forEach((item) => {
+    const aid = item.dataset.assetId;
+    if (!aid) return;
+    const placedIdx = state.scenes.findIndex((s) => s.assetId === aid);
+    const isPlaced = placedIdx >= 0;
+    item.classList.toggle('is-in-timeline', isPlaced);
+    item.title = isPlaced
+      ? `타임라인 ${placedIdx + 1}번 컷에 배치됨 · 드래그하면 복사가 아니라 원하는 위치로 이동합니다`
+      : '하단 타임라인(편집 클립 쪽)으로 드래그해 이동 배치하세요 (더블클릭으로도 이동)';
+    const badge = item.querySelector('.asset-status-badge');
+    if (badge) {
+      badge.className = `asset-status-badge ${isPlaced ? 'is-placed' : 'is-waiting'}`;
+      badge.textContent = isPlaced ? `✓ ${placedIdx + 1}번 컷` : '↘ 드래그 이동';
+    }
+  });
+}
+
+function moveAssetToTimeline(assetId, { mode = 'append', targetSceneId = null } = {}) {
+  const asset = state.assets.find((a) => a.id === assetId);
+  if (!asset) return;
+  stopPlayback();
+  resetTransitionCache();
+
+  const existingIdx = state.scenes.findIndex((s) => s.assetId === assetId);
+  let activeScene = null;
+  let toastMsg = '';
+
+  if (mode === 'replace' && targetSceneId) {
+    const targetIdx = state.scenes.findIndex((s) => s.id === targetSceneId);
+    if (targetIdx < 0) return;
+    if (existingIdx === targetIdx) {
+      state.selectedSceneId = state.scenes[targetIdx].id;
+      state.playback.currentTime = getSceneStartTimeSec(state.scenes[targetIdx].id) + 0.05;
+      renderSceneTimeline();
+      renderSceneInspector();
+      drawCurrent();
+      showToast(`이미 ${targetIdx + 1}번 클립에 배치된 영상입니다.`, 2200);
+      return;
+    }
+
+    pushHistory('클립 영상 이동');
+    if (existingIdx >= 0) {
+      // Zero-copy rule: already in timeline -> MOVE the existing clip to targetIdx instead of copying!
+      const [moved] = state.scenes.splice(existingIdx, 1);
+      const insertAt = Math.min(targetIdx, state.scenes.length);
+      state.scenes.splice(insertAt, 0, moved);
+      activeScene = moved;
+      toastMsg = `🔀 복사 없이 #${existingIdx + 1} → #${insertAt + 1}번 클립 위치로 이동했습니다!`;
+    } else {
+      // Unplaced media-bin asset dropped onto center of editing clip -> replace clip media (preserve subtitles!)
+      const target = state.scenes[targetIdx];
+      const isVid = asset.type === 'video';
+      const fullDur = isVid
+        ? Math.min(3600, Math.max(0.5, Math.round((Number(asset.duration) || 5) * 10) / 10))
+        : Number(target.duration) || Number(state.design.multiAnglePace) || 2.5;
+      target.assetId = asset.id;
+      if (isVid) {
+        target.duration = fullDur;
+        target.clipStart = 0;
+        target.clipEnd = fullDur;
+        target.motion = 'static';
+      } else {
+        target.clipStart = undefined;
+        target.clipEnd = undefined;
+        if (target.motion === 'static') target.motion = 'slow-dolly-in';
+      }
+      activeScene = target;
+      toastMsg = `🎬 ${targetIdx + 1}번 클립에 영상을 이동 적용했습니다! (기존 자막 유지)`;
+    }
+  } else if ((mode === 'before' || mode === 'after') && targetSceneId) {
+    const targetIdx = state.scenes.findIndex((s) => s.id === targetSceneId);
+    if (targetIdx < 0) return;
+    pushHistory('소재 타임라인 이동');
+    if (existingIdx >= 0) {
+      const [moved] = state.scenes.splice(existingIdx, 1);
+      let insertAt = state.scenes.findIndex((s) => s.id === targetSceneId);
+      if (insertAt < 0) insertAt = state.scenes.length;
+      else if (mode === 'after') insertAt += 1;
+      state.scenes.splice(insertAt, 0, moved);
+      activeScene = moved;
+      toastMsg = `🔀 복사 없이 #${existingIdx + 1} → #${insertAt + 1}번 위치로 이동했습니다!`;
+    } else {
+      const insertAt = mode === 'after' ? targetIdx + 1 : targetIdx;
+      const newSc = createSceneFromAsset(asset, insertAt, state.scenes.length + 1);
+      state.scenes.splice(insertAt, 0, newSc);
+      activeScene = newSc;
+      toastMsg = `🎬 소재를 타임라인 ${insertAt + 1}번 클립으로 이동 배치했습니다!`;
+    }
+  } else {
+    // append to end (or first cut on empty timeline)
+    if (existingIdx >= 0 && existingIdx === state.scenes.length - 1) {
+      const existingSc = state.scenes[existingIdx];
+      state.selectedSceneId = existingSc.id;
+      state.playback.currentTime = getSceneStartTimeSec(existingSc.id) + 0.05;
+      renderSceneTimeline();
+      renderSceneInspector();
+      drawCurrent();
+      showToast(`이미 타임라인 마지막(${existingIdx + 1}번) 클립에 배치되어 있습니다.`, 2400);
+      return;
+    }
+    pushHistory('소재 타임라인 이동');
+    if (existingIdx >= 0) {
+      const [moved] = state.scenes.splice(existingIdx, 1);
+      state.scenes.push(moved);
+      activeScene = moved;
+      toastMsg = `🔀 복사 없이 #${existingIdx + 1} → 마지막(#${state.scenes.length}) 위치로 이동했습니다!`;
+    } else {
+      const newSc = createSceneFromAsset(asset, state.scenes.length, state.scenes.length + 1);
+      state.scenes.push(newSc);
+      activeScene = newSc;
+      toastMsg = `🎬 소재를 타임라인 ${state.scenes.length}번 클립으로 이동 배치했습니다!`;
+    }
+  }
+
+  if (activeScene) {
+    state.selectedSceneId = activeScene.id;
+    state.playback.currentTime = getSceneStartTimeSec(activeScene.id) + 0.05;
+  }
+  const totalSec = getTotalDuration(state.scenes);
+  const vp = $('timelineViewport');
+  if (vp && totalSec > 30) {
+    const avail = Math.max(240, vp.clientWidth - 24);
+    timelinePxPerSec = Math.max(2, Math.min(52, Math.floor(avail / totalSec)));
+  }
+  if (state.scenes.some((s) => s._voiceClip)) {
+    audioEngine.rebuildSyncedVoiceTrack(state.scenes, state.audio.ttsSyncMode || 'fit-speed');
+  }
+  renderSceneTimeline();
+  renderSceneInspector();
+  drawCurrent();
+  flushWorkspaceAutoSaveNow();
+  if (toastMsg) showToast(toastMsg, 2800);
+}
+
 function renderAssetList() {
   const list = $('assetList');
   const hasVideos = state.assets.some((a) => a.type === 'video');
@@ -1433,15 +1617,22 @@ function renderAssetList() {
     if (!asset.angle) {
       asset.angle = ANGLE_DEFS[idx % ANGLE_DEFS.length].key;
     }
+    const placedIdx = state.scenes.findIndex((s) => s.assetId === asset.id);
+    const isPlaced = placedIdx >= 0;
     const item = document.createElement('div');
-    item.className = 'asset-item';
+    item.className = `asset-item ${isPlaced ? 'is-in-timeline' : ''}`;
+    item.draggable = true;
+    item.dataset.assetId = asset.id;
+    item.title = isPlaced
+      ? `타임라인 ${placedIdx + 1}번 컷에 배치됨 · 드래그하면 복사가 아니라 원하는 위치로 이동합니다`
+      : '하단 타임라인(편집 클립 쪽)으로 드래그해 이동 배치하세요 (더블클릭으로도 이동)';
     const optionsHtml = ANGLE_DEFS.map(
       (d) => `<option value="${d.key}" ${asset.angle === d.key ? 'selected' : ''}>${d.label}</option>`
     ).join('');
     const thumbHtml =
       asset.type === 'video'
-        ? `<video src="${asset.dataUrl}#t=0.2" muted playsinline style="width:100%;height:100%;object-fit:cover;display:block;"></video>`
-        : `<img src="${asset.dataUrl}" alt="${asset.name}" />`;
+        ? `<video src="${asset.dataUrl}#t=0.2" muted playsinline draggable="false" style="width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;"></video>`
+        : `<img src="${asset.dataUrl}" alt="${asset.name}" draggable="false" style="pointer-events:none;" />`;
     const flowBtnHtml =
       asset.type !== 'video'
         ? `<button type="button" class="asset-flow-btn" title="이 사진으로 Google Flow AI 영상 프롬프트 추천받기">🎬 Flow</button>`
@@ -1449,10 +1640,75 @@ function renderAssetList() {
     item.innerHTML = `
       ${thumbHtml}
       <span class="asset-idx">${asset.type === 'video' ? `🎬 ${idx + 1}` : idx + 1}</span>
+      <span class="asset-status-badge ${isPlaced ? 'is-placed' : 'is-waiting'}">${isPlaced ? `✓ ${placedIdx + 1}번 컷` : '↘ 드래그 이동'}</span>
       <button class="asset-del" title="미디어 삭제">✕</button>
       ${flowBtnHtml}
       <select class="asset-angle-select" title="이 미디어의 실제 촬영 각도">${optionsHtml}</select>
     `;
+
+    // Drag from Media Bin -> Timeline (Move / Insert / Replace) or reorder inside Media Bin
+    item.addEventListener('dragstart', (e) => {
+      if (e.target.closest('button, select, option')) {
+        e.preventDefault();
+        return;
+      }
+      draggedAssetId = asset.id;
+      draggedSceneId = null;
+      item.classList.add('dragging');
+      document.body.classList.add('is-dragging-asset');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('application/x-chalkip-asset', asset.id);
+        e.dataTransfer.setData('text/plain', '');
+      }
+    });
+    item.addEventListener('dragover', (e) => {
+      if (!draggedAssetId || draggedAssetId === asset.id) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      item.classList.add('drag-over-asset');
+    });
+    item.addEventListener('dragleave', () => {
+      item.classList.remove('drag-over-asset');
+    });
+    item.addEventListener('drop', (e) => {
+      item.classList.remove('drag-over-asset');
+      if (!draggedAssetId || draggedAssetId === asset.id) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const fromIdx = state.assets.findIndex((a) => a.id === draggedAssetId);
+      const toIdx = state.assets.findIndex((a) => a.id === asset.id);
+      if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
+      pushHistory('소재함 순서 변경');
+      const [movedAsset] = state.assets.splice(fromIdx, 1);
+      state.assets.splice(toIdx, 0, movedAsset);
+      clearAllAssetDragVisuals();
+      draggedAssetId = null;
+      renderAssetList();
+      showToast(`🔀 소재함 순서 이동: #${fromIdx + 1} → #${toIdx + 1} (3단계 자동 완성 시 이 순서대로 배치)`, 2600);
+    });
+    item.addEventListener('dragend', () => {
+      draggedAssetId = null;
+      clearAllAssetDragVisuals();
+    });
+
+    // Double-click convenience: move to timeline (never duplicate if already placed!)
+    item.addEventListener('dblclick', (e) => {
+      if (e.target.closest('button, select, option')) return;
+      const curIdx = state.scenes.findIndex((s) => s.assetId === asset.id);
+      if (curIdx >= 0) {
+        const sc = state.scenes[curIdx];
+        state.selectedSceneId = sc.id;
+        state.playback.currentTime = getSceneStartTimeSec(sc.id) + 0.05;
+        renderSceneTimeline();
+        renderSceneInspector();
+        drawCurrent();
+        showToast(`이미 ${curIdx + 1}번 클립에 배치되어 있습니다. 드래그해서 원하는 위치로 옮겨보세요!`, 2600);
+      } else {
+        moveAssetToTimeline(asset.id, { mode: 'append' });
+      }
+    });
+
     item.querySelector('.asset-flow-btn')?.addEventListener('click', (e) => {
       e.stopPropagation();
       openFlowDirectorForAsset(asset.id);
@@ -1751,13 +2007,14 @@ function renderSceneTimeline() {
       drawCurrent();
     });
 
-    // Drag & Drop Reordering (disabled when grabbing trim handles)
+    // Drag & Drop: (1) Reorder Timeline Clips OR (2) Move Media-Bin Asset onto Editing Clip
     chip.addEventListener('dragstart', (e) => {
       if (e.target?.closest?.('.trim-handle') || chip.classList.contains('trimming')) {
         e.preventDefault();
         return;
       }
       draggedSceneId = scene.id;
+      draggedAssetId = null;
       chip.classList.add('dragging');
       if (e.dataTransfer) {
         e.dataTransfer.effectAllowed = 'move';
@@ -1765,21 +2022,46 @@ function renderSceneTimeline() {
       }
     });
     chip.addEventListener('dragover', (e) => {
+      const rect = chip.getBoundingClientRect();
+      if (draggedAssetId) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        const ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
+        const isLeft = ratio < 0.28;
+        const isRight = ratio > 0.72;
+        chip.classList.toggle('drag-over-left', isLeft);
+        chip.classList.toggle('drag-over-right', isRight);
+        chip.classList.toggle('drag-over-replace', !isLeft && !isRight);
+        return;
+      }
       if (!draggedSceneId || draggedSceneId === scene.id) return;
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-      const rect = chip.getBoundingClientRect();
       const isRight = e.clientX > rect.left + rect.width / 2;
       chip.classList.toggle('drag-over-right', isRight);
       chip.classList.toggle('drag-over-left', !isRight);
     });
     chip.addEventListener('dragleave', () => {
-      chip.classList.remove('drag-over-left', 'drag-over-right');
+      chip.classList.remove('drag-over-left', 'drag-over-right', 'drag-over-replace');
     });
     chip.addEventListener('drop', (e) => {
       e.preventDefault();
-      const dropAfter = chip.classList.contains('drag-over-right');
-      chip.classList.remove('drag-over-left', 'drag-over-right');
+      const dropLeft = chip.classList.contains('drag-over-left');
+      const dropRight = chip.classList.contains('drag-over-right');
+      const dropReplace = chip.classList.contains('drag-over-replace');
+      chip.classList.remove('drag-over-left', 'drag-over-right', 'drag-over-replace');
+
+      const incomingAssetId = draggedAssetId || e.dataTransfer?.getData('application/x-chalkip-asset');
+      if (incomingAssetId) {
+        e.stopPropagation();
+        draggedAssetId = null;
+        clearAllAssetDragVisuals();
+        const mode = dropReplace ? 'replace' : dropRight ? 'after' : dropLeft ? 'before' : 'replace';
+        moveAssetToTimeline(incomingAssetId, { mode, targetSceneId: scene.id });
+        return;
+      }
+
       const sourceId = draggedSceneId || e.dataTransfer?.getData('text/plain');
       if (!sourceId || sourceId === scene.id) return;
 
@@ -1790,7 +2072,7 @@ function renderSceneTimeline() {
       pushHistory('드래그 순서 변경');
       const [moved] = state.scenes.splice(fromIdx, 1);
       let insertAt = state.scenes.findIndex((s) => s.id === scene.id);
-      if (dropAfter) insertAt += 1;
+      if (dropRight) insertAt += 1;
       state.scenes.splice(insertAt, 0, moved);
       state.selectedSceneId = moved.id;
       resetTransitionCache();
@@ -1804,13 +2086,20 @@ function renderSceneTimeline() {
     });
     chip.addEventListener('dragend', () => {
       draggedSceneId = null;
-      wrap.querySelectorAll('.scene-chip').forEach((el) => {
-        el.classList.remove('dragging', 'drag-over-left', 'drag-over-right');
-      });
+      clearAllAssetDragVisuals();
     });
 
     wrap.appendChild(chip);
   });
+
+  if (!state.scenes.length) {
+    const emptyGuide = document.createElement('div');
+    emptyGuide.className = 'timeline-empty-drop';
+    emptyGuide.innerHTML = state.assets.length
+      ? `<strong>🎬 왼쪽 [1단계 소재함]의 사진·영상(${state.assets.length}개)을 이곳으로 끌어다 놓으세요</strong><span>원하는 순서대로 드래그하거나, 왼쪽 아래 <b>[3단계 원클릭 자동 완성]</b>을 누르면 소재함 순서대로 한 번에 배치됩니다.</span>`
+      : `<strong>📸 왼쪽 [1단계]에 사진·영상을 올린 뒤 이곳 타임라인으로 끌어다 놓으세요</strong><span>소재함에 먼저 정리하고 원하는 영상만 골라 편집 클립으로 옮길 수 있습니다.</span>`;
+    wrap.appendChild(emptyGuide);
+  }
 
   if ($('timelineZoomLabel')) {
     $('timelineZoomLabel').textContent = `${Math.round((timelinePxPerSec / 52) * 100)}%`;
@@ -1818,6 +2107,7 @@ function renderSceneTimeline() {
   renderTimelineRuler(leftPx, acc);
   if (typeof renderMultiTrackLanes === 'function') renderMultiTrackLanes();
   updateTimelinePlayhead(false);
+  syncAssetPlacedBadges();
 }
 
 function renderSceneInspector() {
@@ -3378,10 +3668,11 @@ if ($('btnToggleRightPanel')) {
   });
 }
 
-// Global Window Drag & Drop File Upload (ignores internal timeline chip drags!)
+// Global Window Drag & Drop File Upload (ignores internal media-bin & timeline drags!)
 {
   let globalDragDepth = 0;
   const isFileDrag = (e) => {
+    if (draggedAssetId || draggedSceneId) return false;
     const types = e.dataTransfer?.types;
     return Boolean(types && [...types].includes('Files'));
   };
@@ -3456,6 +3747,7 @@ function loadVideoAssetFromFile(file) {
         duration: video.duration || 5,
         videoEl: video,
         _rawFile: file,
+        _fileSize: file.size || 0,
       };
       putMediaBlob(asset.id, file, file.name, file.type).then((ok) => {
         if (ok) asset._idbSaved = true;
@@ -3472,8 +3764,9 @@ function loadVideoAssetFromFile(file) {
   });
 }
 
-// Image & MP4 Video Uploads + Drag-and-Drop (HEIC/MOV Guard, Natural Sort, Progress Bar & Full-Length Longform Support!)
-async function handleFiles(files, forceSlice = false) {
+// Image & MP4 Video Uploads + Drag-and-Drop (Media-Bin First, Zero Duplicate Copy, Drag-to-Timeline Move!)
+async function handleFiles(files, forceSlice = false, options = {}) {
+  const autoAddToTimeline = Boolean(options?.autoAddToTimeline);
   const rawList = Array.from(files || []);
   if (!rawList.length) return;
 
@@ -3508,12 +3801,21 @@ async function handleFiles(files, forceSlice = false) {
   let addedCount = 0;
   let slicedCount = 0;
   let videoCount = 0;
+  let skippedDupCount = 0;
   let heicFailedNames = [];
   const newlyAddedAssets = [];
   const statusEl = $('detailPageStatus');
 
   for (let fi = 0; fi < mediaFiles.length; fi++) {
     const f = mediaFiles[fi];
+    // Duplicate-copy guard: prevent re-copying the exact same file already inside Media Bin
+    const isDuplicateInBin = state.assets.some(
+      (a) => a && a.name === f.name && Number(a._fileSize || a._rawFile?.size || 0) === Number(f.size || 0) && Number(f.size || 0) > 0
+    );
+    if (isDuplicateInBin) {
+      skippedDupCount += 1;
+      continue;
+    }
     if (statusEl) {
       statusEl.textContent = `파일 불러오는 중 (${fi + 1} / ${mediaFiles.length}) — ${f.name}`;
     }
@@ -3527,6 +3829,7 @@ async function handleFiles(files, forceSlice = false) {
       } else {
         const asset = await loadAssetFromFile(f);
         asset._rawFile = f;
+        asset._fileSize = f.size || 0;
         const isTallDetail = asset.img.naturalHeight > asset.img.naturalWidth * 1.85;
         if (forceSlice || isTallDetail) {
           const slices = await sliceLongDetailImage(f, 6);
@@ -3555,7 +3858,7 @@ async function handleFiles(files, forceSlice = false) {
   }
 
   if (statusEl) {
-    statusEl.textContent = addedCount > 0 ? `${addedCount}개 파일 불러오기 완료` : '';
+    statusEl.textContent = addedCount > 0 ? `소재함에 ${addedCount}개 보관됨 · 타임라인으로 드래그하세요` : '';
   }
 
   if (heicFailedNames.length > 0) {
@@ -3566,6 +3869,10 @@ async function handleFiles(files, forceSlice = false) {
   }
 
   if (!newlyAddedAssets.length) {
+    if (skippedDupCount > 0) {
+      showToast(`이미 소재함에 있는 파일(${skippedDupCount}개)이라 복사하지 않았습니다. 왼쪽 소재함에서 타임라인으로 바로 드래그해 이동하세요!`, 4200);
+      return;
+    }
     if (wasDemo) {
       state.isDemoMode = true;
       state.assets = prevAssets;
@@ -3580,74 +3887,43 @@ async function handleFiles(files, forceSlice = false) {
 
   state._hasUserEdits = true;
 
-  renderAssetList();
-
-  const makeSceneForAsset = (a, idx, totalCount) => {
-    const isVid = a.type === 'video';
-    // Longform-ready: preserve true full video duration (up to 3600s) instead of chopping at 8s!
-    const fullDur = isVid
-      ? Math.min(3600, Math.max(0.5, Math.round((Number(a.duration) || 5) * 10) / 10))
-      : Number(state.design.multiAnglePace) || 2.5;
-    return {
-      id: `sc_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
-      role: idx === 0 && !state.scenes.length ? 'hook' : idx === totalCount - 1 ? 'cta' : 'feature',
-      duration: fullDur,
-      clipStart: isVid ? 0 : undefined,
-      clipEnd: isVid ? fullDur : undefined,
-      speedMode: 'normal',
-      clipVolume: 100,
-      badge: '',
-      headline: '',
-      subtext: '',
-      narration: '',
-      motion: isVid ? 'static' : 'slow-dolly-in',
-      sfx: 'none',
-      transition: 'inherit',
-      impactEffect: 'none',
-      assetId: a.id,
-    };
-  };
-
-  if (state.scenes.length > 0) {
-    // CRITICAL FIX: NEVER wipe or overwrite existing scenes & their subtitles! Simply APPEND new clips to the end!
-    const appended = newlyAddedAssets.map((a, idx) =>
-      makeSceneForAsset(a, state.scenes.length + idx, state.scenes.length + newlyAddedAssets.length)
-    );
-    state.scenes.push(...appended);
-    if (!state.selectedSceneId && state.scenes.length) {
-      state.selectedSceneId = state.scenes[0].id;
+  if (autoAddToTimeline) {
+    if (state.scenes.length > 0) {
+      const appended = newlyAddedAssets.map((a, idx) =>
+        createSceneFromAsset(a, state.scenes.length + idx, state.scenes.length + newlyAddedAssets.length)
+      );
+      state.scenes.push(...appended);
+      if (!state.selectedSceneId && state.scenes.length) {
+        state.selectedSceneId = state.scenes[0].id;
+      }
+    } else {
+      state.scenes = newlyAddedAssets.map((a, idx) => createSceneFromAsset(a, idx, newlyAddedAssets.length));
+      state.selectedSceneId = state.scenes[0]?.id || null;
+      state.playback.currentTime = 0.2;
     }
-  } else if (videoCount > 0) {
-    // Fresh upload starting with videos (shorts OR longform): create 1 full-length scene per clip
-    state.scenes = newlyAddedAssets.map((a, idx) => makeSceneForAsset(a, idx, newlyAddedAssets.length));
-    state.selectedSceneId = state.scenes[0]?.id || null;
-    state.playback.currentTime = 0.2;
-  } else {
-    // Fresh photo-only upload: create clean 1-to-1 photo scenes ready for editing or 1-click magic
-    state.scenes = newlyAddedAssets.map((a, idx) => makeSceneForAsset(a, idx, newlyAddedAssets.length));
-    state.selectedSceneId = state.scenes[0]?.id || null;
-    state.playback.currentTime = 0.2;
+    const totalSec = getTotalDuration(state.scenes);
+    const vp = $('timelineViewport');
+    if (vp && totalSec > 30) {
+      const avail = Math.max(240, vp.clientWidth - 24);
+      timelinePxPerSec = Math.max(2, Math.min(52, Math.floor(avail / totalSec)));
+    }
   }
 
-  // Auto-fit timeline zoom nicely when total duration becomes long (e.g., longform 1-30 min videos!)
-  const totalSec = getTotalDuration(state.scenes);
-  const vp = $('timelineViewport');
-  if (vp && totalSec > 30) {
-    const avail = Math.max(240, vp.clientWidth - 24);
-    timelinePxPerSec = Math.max(2, Math.min(52, Math.floor(avail / totalSec)));
-  }
-
+  renderAssetList();
   renderSceneTimeline();
   renderSceneInspector();
   drawCurrent();
   flushWorkspaceAutoSaveNow();
 
-  const msg = videoCount
-    ? `동영상 ${videoCount}개를 타임라인에 추가했습니다! (기존 컷 자막 유지 · 총 ${totalSec.toFixed(1)}초)`
+  const dupNote = skippedDupCount > 0 ? ` (중복 ${skippedDupCount}개 복사 제외)` : '';
+  const msg = autoAddToTimeline
+    ? `샘플 ${addedCount}개를 타임라인에 불러왔습니다!`
+    : videoCount
+    ? `📥 소재함에 영상 ${videoCount}개${addedCount > videoCount ? `·사진 ${addedCount - videoCount}장` : ''} 보관 완료! 하단 타임라인으로 드래그하거나 [3단계 원클릭 자동 완성]을 눌러 배치하세요.${dupNote}`
     : slicedCount
-    ? `이미지 등록 완료 (긴 이미지 ${slicedCount}컷 자동 분할)`
-    : `사진 ${addedCount}장을 타임라인에 추가했습니다! (기존 자막 유지)`;
-  showToast(msg, 3800);
+    ? `📥 소재함에 분할 이미지 ${slicedCount}장 보관 완료! 타임라인으로 드래그하거나 [3단계 자동 완성]을 눌러주세요.${dupNote}`
+    : `📥 소재함에 사진 ${addedCount}장 보관 완료! 하단 타임라인으로 드래그하거나 [3단계 원클릭 자동 완성]을 눌러 배치하세요.${dupNote}`;
+  showToast(msg, 4500);
 }
 
 // --- 1-Click Shopping Mall Product URL Auto-Importer ---
@@ -3861,15 +4137,66 @@ $('inputLongImage').addEventListener('change', async (e) => {
 
 const dropZone = $('dropZone');
 dropZone.addEventListener('dragover', (e) => {
+  if (draggedAssetId || draggedSceneId) return;
+  const types = e.dataTransfer?.types;
+  if (!types || ![...types].includes('Files')) return;
   e.preventDefault();
   dropZone.classList.add('dragover');
 });
 dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
 dropZone.addEventListener('drop', (e) => {
-  e.preventDefault();
   dropZone.classList.remove('dragover');
+  if (draggedAssetId || draggedSceneId) return;
+  if (!e.dataTransfer?.files?.length) return;
+  e.preventDefault();
   handleFiles(e.dataTransfer.files);
 });
+
+// Timeline Viewport Drop Target: drop Media-Bin assets into empty timeline or after last clip (Zero Copy)
+if ($('timelineViewport')) {
+  const tvp = $('timelineViewport');
+  tvp.addEventListener('dragover', (e) => {
+    if (!draggedAssetId && !draggedSceneId) return;
+    if (e.target.closest('.scene-chip')) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    tvp.classList.add('asset-drop-active');
+  });
+  tvp.addEventListener('dragleave', (e) => {
+    if (!tvp.contains(e.relatedTarget)) {
+      tvp.classList.remove('asset-drop-active');
+    }
+  });
+  tvp.addEventListener('drop', (e) => {
+    tvp.classList.remove('asset-drop-active');
+    if (e.target.closest('.scene-chip')) return;
+    const incomingAssetId = draggedAssetId || e.dataTransfer?.getData('application/x-chalkip-asset');
+    if (incomingAssetId) {
+      e.preventDefault();
+      draggedAssetId = null;
+      clearAllAssetDragVisuals();
+      moveAssetToTimeline(incomingAssetId, { mode: 'append' });
+      return;
+    }
+    if (draggedSceneId) {
+      e.preventDefault();
+      const fromIdx = state.scenes.findIndex((s) => s.id === draggedSceneId);
+      if (fromIdx >= 0 && fromIdx !== state.scenes.length - 1) {
+        pushHistory('드래그 맨 뒤로 이동');
+        const [moved] = state.scenes.splice(fromIdx, 1);
+        state.scenes.push(moved);
+        state.selectedSceneId = moved.id;
+        resetTransitionCache();
+        renderSceneTimeline();
+        renderSceneInspector();
+        drawCurrent();
+        showToast(`🔀 컷 순서 이동: #${fromIdx + 1} → #${state.scenes.length}`);
+      }
+      draggedSceneId = null;
+      clearAllAssetDragVisuals();
+    }
+  });
+}
 
 // Auto Generate Reels Plan (Builtin or Gemini)
 $('btnAutoGenerate').addEventListener('click', async () => {
@@ -3898,7 +4225,32 @@ $('btnAutoGenerate').addEventListener('click', async () => {
       }
     }
 
-    state.scenes = plan.scenes;
+    if (state.assets.length > 0) {
+      // Exact 1:1 Media-Bin order mapping (no unwanted looping/duplicating or dropping)
+      const orderedScenes = state.assets.map((asset, i) => {
+        const srcSc =
+          i === state.assets.length - 1 && state.assets.length > 1
+            ? plan.scenes[plan.scenes.length - 1]
+            : plan.scenes[Math.min(i, plan.scenes.length - 1)];
+        const isVid = asset.type === 'video';
+        const clipDur = isVid
+          ? Math.min(3600, Math.max(0.5, Number(asset.duration) || 5))
+          : Number(srcSc?.duration) || Number(state.design.multiAnglePace) || 2.5;
+        return {
+          ...srcSc,
+          id: `sc_${Date.now()}_${i}`,
+          assetId: asset.id,
+          role: i === 0 ? 'hook' : i === state.assets.length - 1 ? 'cta' : srcSc?.role || 'feature',
+          duration: Number(clipDur.toFixed(1)),
+          clipStart: isVid ? 0 : undefined,
+          clipEnd: isVid ? Number(clipDur.toFixed(1)) : undefined,
+          motion: isVid ? 'static' : srcSc?.motion || 'slow-dolly-in',
+        };
+      });
+      state.scenes = orderedScenes;
+    } else {
+      state.scenes = plan.scenes;
+    }
     state.aiMissingAngles = plan.missingAngles || [];
     state.caption = plan.caption;
     state.hashtags = plan.hashtags;
@@ -3907,9 +4259,11 @@ $('btnAutoGenerate').addEventListener('click', async () => {
 
     syncProductInputsFromState();
     renderAngleChecklist();
+    renderAssetList();
     renderSceneTimeline();
     renderSceneInspector();
     drawCurrent();
+    flushWorkspaceAutoSaveNow();
     showToast(
       state.aiMissingAngles.length
         ? `기획 완료! 추가 요청 각도(${state.aiMissingAngles.join(', ')})를 확인해 주세요.`
@@ -4328,27 +4682,31 @@ if ($('btnOneClickMagic')) {
         const cta = ($('prodCta')?.value ?? state.product.cta ?? topic.form.ctaDefault).trim();
         const plan = topic.buildStoryboard(title, rawFeats, cta);
         const assets = state.assets.length ? state.assets : [];
-        const targetCount = Math.max(plan.scenes.length, Math.min(assets.length, 10));
+        // Exact 1:1 Media-Bin order when assets exist (no duplicate looping or dropping!)
+        const targetCount = assets.length > 0 ? assets.length : plan.scenes.length;
         const newScenes = [];
         for (let i = 0; i < targetCount; i++) {
-          const tplSc = plan.scenes[Math.min(i, plan.scenes.length - 1)];
-          const asset = assets.length ? assets[i % assets.length] : null;
+          const isLast = i === targetCount - 1 && targetCount > 1;
+          const tplSc = isLast
+            ? plan.scenes[plan.scenes.length - 1]
+            : plan.scenes[Math.min(i, plan.scenes.length - 1)];
+          const asset = assets.length ? assets[i] : null;
           const isVid = asset?.type === 'video';
           const clipDur = isVid ? Math.min(3600, Math.max(0.5, Number(asset.duration) || 5)) : tplSc.duration || 2.5;
           newScenes.push({
             id: `sc_${Date.now()}_${i}`,
             assetId: asset?.id || '',
-            role: i === 0 ? 'hook' : i === targetCount - 1 ? 'cta' : tplSc.role,
-            badge: i < plan.scenes.length ? tplSc.badge : `CUT ${String(i + 1).padStart(2, '0')}`,
-            headline: i < plan.scenes.length ? tplSc.headline : (rawFeats[i % Math.max(1, rawFeats.length)] || ''),
-            subtext: i < plan.scenes.length ? tplSc.subtext : '',
-            narration: i < plan.scenes.length ? tplSc.narration : '',
+            role: i === 0 ? 'hook' : isLast ? 'cta' : tplSc.role,
+            badge: i < plan.scenes.length || isLast ? tplSc.badge : `CUT ${String(i + 1).padStart(2, '0')}`,
+            headline: i < plan.scenes.length || isLast ? tplSc.headline : (rawFeats[i % Math.max(1, rawFeats.length)] || ''),
+            subtext: i < plan.scenes.length || isLast ? tplSc.subtext : '',
+            narration: i < plan.scenes.length || isLast ? tplSc.narration : '',
             motion: isVid ? 'static' : tplSc.motion || 'slow-dolly-in',
             sfx: tplSc.sfx || 'none',
             transition: 'inherit',
             impactEffect: 'none',
             duration: Number(clipDur.toFixed(1)),
-            clipStart: 0,
+            clipStart: isVid ? 0 : undefined,
             clipEnd: isVid ? Number(clipDur.toFixed(1)) : undefined,
             speedMode: 'normal',
             clipVolume: 100,
@@ -4361,6 +4719,7 @@ if ($('btnOneClickMagic')) {
         if ($('igHashtags')) $('igHashtags').value = state.hashtags;
         state.selectedSceneId = state.scenes[0]?.id || null;
         state.playback.currentTime = 0.4;
+        renderAssetList();
       }
 
       // Auto-assign gentle timing cues only when narration exists (no forced sales SFX on peaceful vlogs!)
@@ -7178,7 +7537,7 @@ async function loadMixedVideoAndPhotoSample() {
     state.isDemoMode = false;
     state.assets = [];
     state.scenes = [];
-    await handleFiles([photoFile, mp4File]);
+    await handleFiles([photoFile, mp4File], false, { autoAddToTimeline: true });
     if (state.scenes[0]) {
       state.scenes[0].headline = '사진과 실제 MP4 영상을 한 번에';
       state.scenes[0].subtext = '새로고침해도 원본 그대로 유지됩니다';
@@ -11125,7 +11484,7 @@ async function renderVaultModalList() {
 
 async function openWorkspaceGalleryModal() {
   document.querySelectorAll('.topbar-dropdown').forEach((d) => d.classList.add('hidden'));
-  if ((!state.isDemoMode || state._hasUserEdits) && state.scenes.length) {
+  if ((!state.isDemoMode || state._hasUserEdits) && (state.scenes.length || state.assets.length)) {
     await flushWorkspaceAutoSaveNow();
   }
   if ($('vaultSlotNameInput')) {
