@@ -5,6 +5,7 @@ import { AudioEngine } from './audio-engine.js';
 import {
   loadAssetFromFile,
   loadImageFromDataUrl,
+  fileToDataUrl,
   sliceLongDetailImage,
   createDemoProductAssets,
 } from './slicer.js';
@@ -58,6 +59,12 @@ import {
   getTopicById,
   createTopicDemoAssets,
 } from './topics.js';
+import {
+  analyzeCaptureImageLocal,
+  buildCaptureConceptRecommendations,
+  getCapturePlaceholderForTopic,
+  analyzeCaptureWithGeminiVision,
+} from './capture-studio.js';
 
 const SETTINGS_STORAGE_KEY = 'donghwa_reels_studio_settings_v1';
 const THEME_V2_DEFAULT_KEY = 'donghwa_reels_theme_v2_migrated';
@@ -105,7 +112,7 @@ const state = {
   settings: loadSettings(),
   product: {
     name: '',
-    category: 'running',
+    category: 'general',
     tone: 'energetic',
     originalPrice: '',
     salePrice: '',
@@ -322,8 +329,23 @@ function captureSnapshot(label = '') {
     scenes: cleanScenes,
     beatMarkers: [...(state.beatMarkers || [])],
     voiceClipRefs,
+    captureSelectedIdx: captureConceptState.selectedIdx,
+    captureAppliedIdx: captureConceptState.appliedIdx,
+    captureAppliedOnce: Boolean(captureConceptState.appliedOnce),
   };
 }
+
+const captureConceptState = {
+  dataUrl: '',
+  img: null,
+  analysis: null,
+  visionData: null,
+  concepts: [],
+  selectedIdx: 0,
+  appliedIdx: -1,
+  suggestedTopicId: null,
+  appliedOnce: false,
+};
 
 function updateUndoRedoButtons() {
   if ($('btnUndo')) $('btnUndo').disabled = undoStack.length === 0;
@@ -546,6 +568,18 @@ function applySnapshot(snap) {
     }
     syncAllControlsFromState();
     applyAudioAndFxState();
+    if (typeof snap.captureSelectedIdx === 'number') {
+      captureConceptState.selectedIdx = snap.captureSelectedIdx;
+    }
+    if (typeof snap.captureAppliedIdx === 'number') {
+      captureConceptState.appliedIdx = snap.captureAppliedIdx;
+    }
+    if (typeof snap.captureAppliedOnce === 'boolean') {
+      captureConceptState.appliedOnce = snap.captureAppliedOnce;
+    }
+    if (typeof renderCaptureRecCards === 'function') {
+      renderCaptureRecCards();
+    }
     renderAssetList();
     renderSceneTimeline();
     renderSceneInspector();
@@ -2983,7 +3017,7 @@ function clearDemoIfActive() {
   state.aiMissingAngles = [];
   state.product = {
     name: '',
-    category: 'fitness',
+    category: 'general',
     tone: state.product.tone || 'energetic',
     originalPrice: '',
     salePrice: '',
@@ -7779,7 +7813,13 @@ function applyTopicLabelsAndMode(topic) {
   document.querySelectorAll('.topic-card').forEach((card) => {
     card.classList.toggle('active', card.dataset.topicId === topic.id);
   });
+  if ($('captureNoteInput')) {
+    $('captureNoteInput').placeholder = `짧은 한 줄 설명 (${getCapturePlaceholderForTopic(topic.id)})`;
+  }
   if (typeof initStickerStudio === 'function') initStickerStudio();
+  if (captureConceptState.img || ($('captureNoteInput')?.value || '').trim()) {
+    refreshCaptureConceptRecommendations({ keepSelection: false });
+  }
 }
 
 async function selectCreatorTopic(topicId, { loadSample = false, closeWizard = true, announce = true } = {}) {
@@ -7834,6 +7874,7 @@ async function selectCreatorTopic(topicId, { loadSample = false, closeWizard = t
     state.product = {
       ...state.product,
       name: topic.form.defaultTitle,
+      category: topic.isCommerce ? (state.product.category === 'running' ? 'general' : state.product.category) : 'general',
       originalPrice: topic.isCommerce ? '49,000' : '',
       salePrice: topic.isCommerce ? '29,000' : '',
       features: topic.form.defaultFeatures,
@@ -9223,7 +9264,29 @@ function buildLocalScreenSubtitleRecs(scene) {
   const prodName = ($('prodName')?.value || state.product.name || '').trim();
   const cleanTitle = prodName && !/스포츠\s*아이템/.test(prodName) ? prodName : '';
   const rawSubj = cleanTitle || topic.name.split('·')[0].trim();
-  const subject = rawSubj.length > 11 ? rawSubj.slice(0, 11).trim() : rawSubj;
+  const subject = (() => {
+    if (rawSubj.length <= 15) return rawSubj;
+    const words = rawSubj.split(/\s+/).filter(Boolean);
+    let acc = '';
+    for (const w of words) {
+      const next = acc ? `${acc} ${w}` : w;
+      if (next.length > 16) break;
+      acc = next;
+    }
+    if (!acc) return rawSubj.slice(0, 14);
+    // Avoid ending on a dangling Korean adnominal modifier (e.g. "자는", "예쁜")
+    const parts = acc.split(' ');
+    if (parts.length >= 2 && /[는은한된할]$/.test(parts[parts.length - 1])) {
+      const nextWord = words[parts.length];
+      if (nextWord && `${acc} ${nextWord}`.length <= 19) {
+        return `${acc} ${nextWord}`;
+      }
+      parts.pop();
+      return parts.join(' ');
+    }
+    return acc.replace(/[,·]+$/, '').trim();
+  })();
+  const subjectWithTopic = /[는은한된]$/.test(subject) ? `${subject} 순간` : subject;
   const idx = state.scenes.findIndex((s) => s.id === scene.id);
   const total = Math.max(1, state.scenes.length);
   const pos = idx === 0 ? 'open' : idx === total - 1 && total > 1 ? 'end' : 'mid';
@@ -9273,7 +9336,7 @@ function buildLocalScreenSubtitleRecs(scene) {
     'pet-animal': {
       open: [
         { h: `심장 녹는 일상\n[${subject}] 🐾`, s: '보기만 해도 피로가 싹 풀리는 순간' },
-        { h: `오늘도 귀여움\n[한도 초과]`, s: `${subject}의 사랑스러운 하루 기록` },
+        { h: `오늘도 귀여움\n[한도 초과]`, s: `${subjectWithTopic}의 사랑스러운 하루 기록` },
         { h: `집사 심장 저격한\n[오늘의 한 컷]`, s: isBright ? '햇살 아래 더 반짝이는 미모' : '이 표정 안 찍을 수가 없었어요' },
       ],
       mid: [
@@ -11315,3 +11378,607 @@ $('btnApplySeamEdits')?.addEventListener('click', () => {
     onClick: undoHistory,
   });
 });
+
+/* ============================================================================
+   CHALKIP v2.13 — Universal Screen Capture (Ctrl+V / Upload) + 1-Line Concept Director
+   (captureConceptState is hoisted near top state so startup topic boot has zero TDZ!)
+   ============================================================================ */
+
+function escapeCaptureHtml(str = '') {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function renderCapturePromptPreview() {
+  const actionsEl = $('capturePromptActions');
+  const previewEl = $('capturePromptPreviewWrap');
+  const concept = captureConceptState.concepts[captureConceptState.selectedIdx];
+  if (!actionsEl || !previewEl) return;
+  if (!concept) {
+    actionsEl.classList.add('hidden');
+    previewEl.classList.add('hidden');
+    previewEl.innerHTML = '';
+    return;
+  }
+  actionsEl.classList.remove('hidden');
+  previewEl.classList.remove('hidden');
+  previewEl.innerHTML = `
+    <strong>🎨 Gemini 이미지 추천 방향</strong>
+    <p>${escapeCaptureHtml(concept.imageConceptKo)}</p>
+    <strong style="margin-top:5px;">🎬 Google Flow 무빙 추천</strong>
+    <p>${escapeCaptureHtml(concept.flowWishKo)}</p>
+  `;
+}
+
+function renderCaptureRecCards() {
+  const section = $('captureRecSection');
+  const list = $('captureRecCards');
+  const statusEl = $('captureRecStatusText');
+  if (!section || !list) return;
+
+  if (!captureConceptState.concepts.length) {
+    section.classList.add('hidden');
+    list.innerHTML = '';
+    renderCapturePromptPreview();
+    return;
+  }
+
+  section.classList.remove('hidden');
+  if (statusEl) {
+    statusEl.textContent = captureConceptState.visionData
+      ? '🔍 AI 화면 정밀 인식 반영 · 컨셉 3안 (클릭 시 1초 적용)'
+      : '✨ 색감·키워드 맞춤 컨셉 3안 (클릭 시 1초 적용)';
+  }
+
+  list.innerHTML = '';
+  captureConceptState.concepts.forEach((concept, idx) => {
+    const isApplied = captureConceptState.appliedOnce && captureConceptState.appliedIdx === idx;
+    const isSelected = captureConceptState.selectedIdx === idx;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `capture-rec-card${isApplied ? ' active' : isSelected ? ' is-preview' : ''}`;
+    btn.dataset.captureIdx = String(idx);
+    const pillsHtml = (concept.metaPills || []).map((p) => `<span>${escapeCaptureHtml(p)}</span>`).join('');
+    const actionLabel = isApplied ? '✓ 적용됨' : '1클릭 적용';
+    btn.innerHTML = `
+      <div class="capture-rec-card-meta">
+        <span class="capture-rec-step">${escapeCaptureHtml(concept.badgeLabel)}</span>
+        <span class="capture-rec-badge">${actionLabel}</span>
+      </div>
+      <strong class="capture-rec-title">${escapeCaptureHtml(concept.title)}</strong>
+      <div class="capture-rec-desc">${escapeCaptureHtml(concept.desc)}</div>
+      <div class="capture-rec-pills">${pillsHtml}</div>
+    `;
+    btn.addEventListener('click', () => applyCaptureConcept(idx));
+    list.appendChild(btn);
+  });
+
+  renderCapturePromptPreview();
+}
+
+function refreshCaptureConceptRecommendations({ keepSelection = true } = {}) {
+  const noteText = ($('captureNoteInput')?.value || '').trim();
+  if (!captureConceptState.img && !noteText) {
+    captureConceptState.concepts = [];
+    captureConceptState.selectedIdx = -1;
+    captureConceptState.suggestedTopicId = null;
+    if ($('btnSwitchSuggestedTopic')) $('btnSwitchSuggestedTopic').classList.add('hidden');
+    renderCaptureRecCards();
+    return null;
+  }
+
+  const res = buildCaptureConceptRecommendations({
+    topicId: state.topicId || 'travel-vlog',
+    noteText,
+    analysis: captureConceptState.analysis,
+    visionData: captureConceptState.visionData,
+    aspectRatio: state.design.aspectRatio || '9:16',
+  });
+  captureConceptState.concepts = res.concepts;
+  if (!keepSelection || captureConceptState.selectedIdx < 0 || captureConceptState.selectedIdx >= res.concepts.length) {
+    captureConceptState.selectedIdx = 0;
+    captureConceptState.appliedIdx = -1;
+    captureConceptState.appliedOnce = false;
+  }
+
+  const sugId = res.parsed?.suggestedTopicId;
+  captureConceptState.suggestedTopicId = sugId;
+  const sugBtn = $('btnSwitchSuggestedTopic');
+  if (sugBtn) {
+    if (sugId && sugId !== state.topicId) {
+      const sugTopic = getTopicById(sugId);
+      sugBtn.textContent = `💡 ${sugTopic.shortName} 주제로 전환`;
+      sugBtn.classList.remove('hidden');
+    } else {
+      sugBtn.classList.add('hidden');
+    }
+  }
+
+  renderCaptureRecCards();
+  return res;
+}
+
+function applyCaptureConcept(idx, { announce = true } = {}) {
+  const concept = captureConceptState.concepts[idx];
+  if (!concept) return;
+
+  stopPlayback();
+  pushHistory(`캡처 컨셉 적용 (${concept.badgeLabel})`);
+  captureConceptState.selectedIdx = idx;
+  captureConceptState.appliedIdx = idx;
+  captureConceptState.appliedOnce = true;
+
+  const topic = getTopicById(state.topicId || 'travel-vlog');
+  const pPatch = concept.productPatch || {};
+  state.product = {
+    ...state.product,
+    name: pPatch.name || state.product.name,
+    category: topic.isCommerce && pPatch.category ? pPatch.category : state.product.category,
+    features: pPatch.features || state.product.features,
+    cta: pPatch.cta || state.product.cta,
+    originalPrice: topic.isCommerce && pPatch.originalPrice ? pPatch.originalPrice : state.product.originalPrice,
+    salePrice: topic.isCommerce && pPatch.salePrice ? pPatch.salePrice : state.product.salePrice,
+  };
+
+  state.design = {
+    ...state.design,
+    ...concept.designPatch,
+  };
+
+  state.audio = {
+    ...state.audio,
+    ...concept.audioPatch,
+  };
+
+  const cScenes = concept.scenes || [];
+  const hasAnyVideo = state.assets.some((a) => a.type === 'video');
+  const shouldExpandSinglePhoto = !hasAnyVideo && state.assets.length === 1 && state.scenes.length === 1;
+  if (state.scenes.length > 0 && !shouldExpandSinglePhoto) {
+    state.scenes.forEach((sc, i) => {
+      const src = cScenes[i % cScenes.length];
+      if (!src) return;
+      const asset = state.assets.find((a) => a.id === sc.assetId);
+      const isVid = asset?.type === 'video';
+      sc.role = i === 0 ? 'hook' : i === state.scenes.length - 1 ? 'cta' : src.role;
+      sc.badge = i < cScenes.length ? src.badge : `CUT ${String(i + 1).padStart(2, '0')}`;
+      sc.headline = i < cScenes.length ? src.headline : sc.headline;
+      sc.subtext = i < cScenes.length ? src.subtext : sc.subtext;
+      sc.narration = i < cScenes.length ? src.narration : sc.narration;
+      if (!isVid) {
+        sc.motion = src.motion || sc.motion;
+        if (state.isDemoMode && src.duration) {
+          sc.duration = src.duration;
+        }
+      }
+      sc.sfx = src.sfx || 'none';
+      sc.transition = 'inherit';
+    });
+  } else {
+    state.scenes = cScenes.map((src, i) => ({
+      id: `sc_cap_${Date.now()}_${i}`,
+      assetId: state.assets[i % Math.max(1, state.assets.length)]?.id || '',
+      role: src.role,
+      badge: src.badge,
+      headline: src.headline,
+      subtext: src.subtext,
+      narration: src.narration,
+      motion: src.motion || 'slow-dolly-in',
+      sfx: src.sfx || 'none',
+      transition: 'inherit',
+      impactEffect: 'none',
+      speedMode: 'normal',
+      clipVolume: 100,
+      duration: src.duration || 2.5,
+    }));
+  }
+
+  state.caption = concept.caption || state.caption;
+  state.hashtags = concept.hashtags || state.hashtags;
+  if ($('igCaption')) $('igCaption').value = state.caption;
+  if ($('igHashtags')) $('igHashtags').value = state.hashtags;
+  if (state.scenes.length && !state.scenes.some((s) => s.id === state.selectedSceneId)) {
+    state.selectedSceneId = state.scenes[0].id;
+    state.playback.currentTime = 0.25;
+  }
+  flowDirectorState.oneTakePackMode = concept.id === 'cinema';
+
+  if ($('aiImageConceptInput')) {
+    $('aiImageConceptInput').value = concept.imageConceptKo;
+    $('aiImageConceptInput').dataset.presetTitle = pPatch.name || '';
+  }
+  if ($('aiImageStyleSelect') && concept.imageStyle) {
+    $('aiImageStyleSelect').value = concept.imageStyle;
+  }
+  if ($('flowCustomWishInput')) {
+    $('flowCustomWishInput').value = concept.flowWishKo;
+  }
+  if ($('flowPromptPreview')) {
+    $('flowPromptPreview').value = concept.flowPromptFull;
+    flowDirectorState.userEditedPrompt = true;
+  }
+
+  syncAllControlsFromState();
+  applyAudioAndFxState();
+  resetTransitionCache();
+  renderSceneTimeline();
+  renderSceneInspector();
+  renderCaptureRecCards();
+  drawCurrent();
+  scheduleAutoSave();
+
+  if (announce) {
+    showToast(`✨ [${concept.title}] 1클릭 적용 완료! 제목·자막·BGM·AI 프롬프트가 맞춰졌습니다.`, 4200, {
+      label: '되돌리기',
+      onClick: undoHistory,
+    });
+  }
+}
+
+async function downscaleCaptureDataUrl(rawUrl, maxDim = 960) {
+  const img = await loadImageFromDataUrl(rawUrl);
+  const iw = img.naturalWidth || 1080;
+  const ih = img.naturalHeight || 1080;
+  const scale = Math.min(1, maxDim / Math.max(iw, ih));
+  const w = Math.max(64, Math.round(iw * scale));
+  const h = Math.max(64, Math.round(ih * scale));
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  cv.getContext('2d').drawImage(img, 0, 0, w, h);
+  const compactUrl = cv.toDataURL('image/jpeg', 0.88);
+  const compactImg = await loadImageFromDataUrl(compactUrl);
+  return { dataUrl: compactUrl, img: compactImg, width: w, height: h };
+}
+
+async function loadCaptureFromFileOrBlob(fileOrBlob, sourceLabel = '화면 캡처') {
+  if (!fileOrBlob) return;
+  const isHeic = /\.(heic|heif)$/i.test(fileOrBlob.name || '') || /heic|heif/i.test(fileOrBlob.type || '');
+  try {
+    const rawDataUrl = await fileToDataUrl(fileOrBlob);
+    const { dataUrl, img, width, height } = await downscaleCaptureDataUrl(rawDataUrl, 960);
+    const analysis = analyzeCaptureImageLocal(img, width, height);
+
+    captureConceptState.dataUrl = dataUrl;
+    captureConceptState.img = img;
+    captureConceptState.analysis = analysis;
+    captureConceptState.visionData = null;
+
+    if ($('capturePreviewImg')) $('capturePreviewImg').src = dataUrl;
+    if ($('captureEmptyPrompt')) $('captureEmptyPrompt').classList.add('hidden');
+    if ($('capturePreviewStrip')) $('capturePreviewStrip').classList.remove('hidden');
+    if ($('btnClearCapture')) $('btnClearCapture').classList.remove('hidden');
+    if ($('captureMoodTitle')) {
+      $('captureMoodTitle').textContent = `${analysis.toneKo} (${analysis.dominantColorKo})`;
+    }
+    if ($('captureMoodSub')) {
+      $('captureMoodSub').textContent = `${analysis.aspectKo} · ${analysis.isCatalogLike ? '상세/화면 캡처' : '실사/장면 캡처'}`;
+    }
+
+    refreshCaptureConceptRecommendations({ keepSelection: false });
+    showToast(`📸 ${sourceLabel} 인식 완료! 아래 맞춤 컨셉 3안을 바로 적용해 보세요.`, 4200);
+  } catch {
+    showToast(
+      isHeic
+        ? '아이폰 HEIC 파일은 바로 열리지 않습니다. JPG로 저장하거나 화면 캡처 후 Ctrl+V 해주세요!'
+        : '캡처 이미지를 읽지 못했습니다. PNG/JPG 이미지 또는 Ctrl+V 캡처로 다시 시도해 주세요.',
+      4500
+    );
+  }
+}
+
+function clearCaptureState() {
+  captureConceptState.dataUrl = '';
+  captureConceptState.img = null;
+  captureConceptState.analysis = null;
+  captureConceptState.visionData = null;
+  captureConceptState.suggestedTopicId = null;
+  if ($('capturePreviewImg')) $('capturePreviewImg').removeAttribute('src');
+  if ($('capturePreviewStrip')) $('capturePreviewStrip').classList.add('hidden');
+  if ($('captureEmptyPrompt')) $('captureEmptyPrompt').classList.remove('hidden');
+  if ($('btnClearCapture')) $('btnClearCapture').classList.add('hidden');
+  if ($('btnSwitchSuggestedTopic')) $('btnSwitchSuggestedTopic').classList.add('hidden');
+  refreshCaptureConceptRecommendations({ keepSelection: false });
+}
+
+// Paste (Ctrl+V) anywhere on the page: automatically catches clipboard images!
+document.addEventListener('paste', (e) => {
+  const items = Array.from(e.clipboardData?.items || []);
+  const imgItem = items.find((it) => it.kind === 'file' && it.type && it.type.startsWith('image/'));
+  if (!imgItem) return;
+  const blob = imgItem.getAsFile();
+  if (!blob) return;
+  e.preventDefault();
+  document.querySelector('.tab[data-tab="product"]')?.click();
+  setStep1SourceMode('upload');
+  loadCaptureFromFileOrBlob(blob, 'Ctrl+V 클립보드 캡처');
+});
+
+$('btnPasteCaptureClipboard')?.addEventListener('click', async () => {
+  if (!navigator.clipboard?.read) {
+    $('capturePasteZone')?.focus();
+    showToast('화면 캡처(Win+Shift+S / Cmd+Shift+4) 후 Ctrl+V 를 바로 눌러주세요!', 4000);
+    return;
+  }
+  try {
+    const items = await navigator.clipboard.read();
+    for (const item of items) {
+      const imgType = item.types.find((t) => t.startsWith('image/'));
+      if (imgType) {
+        const blob = await item.getType(imgType);
+        await loadCaptureFromFileOrBlob(blob, '클립보드 캡처');
+        return;
+      }
+    }
+    showToast('클립보드에 복사된 이미지가 없습니다. 화면을 캡처(Win+Shift+S)한 뒤 다시 눌러주세요!', 4200);
+  } catch {
+    $('capturePasteZone')?.focus();
+    showToast('클립보드 버튼 권한이 제한돼 있습니다. 캡처 후 키보드 Ctrl+V 를 바로 눌러주세요!', 4200);
+  }
+});
+
+$('captureEmptyPrompt')?.addEventListener('click', () => {
+  $('inputCaptureFile')?.click();
+});
+$('captureEmptyPrompt')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    $('inputCaptureFile')?.click();
+  }
+});
+$('capturePasteZone')?.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  $('capturePasteZone')?.classList.add('dragover');
+});
+$('capturePasteZone')?.addEventListener('dragleave', () => {
+  $('capturePasteZone')?.classList.remove('dragover');
+});
+$('capturePasteZone')?.addEventListener('drop', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  $('capturePasteZone')?.classList.remove('dragover');
+  const f = Array.from(e.dataTransfer?.files || []).find((file) =>
+    (file.type && file.type.startsWith('image/')) || /\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i.test(file.name || '')
+  );
+  if (f) {
+    loadCaptureFromFileOrBlob(f, '드롭한 캡처 이미지');
+  } else {
+    showToast('이미지 파일(JPG·PNG·WebP)을 놓아주세요!');
+  }
+});
+
+$('inputCaptureFile')?.addEventListener('change', (e) => {
+  const f = e.target.files?.[0];
+  e.target.value = '';
+  if (f) loadCaptureFromFileOrBlob(f, '선택한 캡처 이미지');
+});
+
+$('btnClearCapture')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  clearCaptureState();
+  showToast('올린 캡처 이미지를 비웠습니다.');
+});
+
+let captureNoteDebounceTimer = null;
+$('captureNoteInput')?.addEventListener('input', () => {
+  captureConceptState.visionData = null;
+  clearTimeout(captureNoteDebounceTimer);
+  captureNoteDebounceTimer = setTimeout(() => {
+    refreshCaptureConceptRecommendations({ keepSelection: true });
+  }, 140);
+});
+$('captureNoteInput')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    refreshCaptureConceptRecommendations({ keepSelection: false });
+    if (captureConceptState.concepts.length) {
+      applyCaptureConcept(Math.max(0, captureConceptState.selectedIdx));
+    }
+  }
+});
+
+$('btnAnalyzeCapture')?.addEventListener('click', () => {
+  const noteText = ($('captureNoteInput')?.value || '').trim();
+  if (!captureConceptState.img && !noteText) {
+    $('captureNoteInput')?.focus();
+    showToast('📸 캡처를 붙여넣거나(Ctrl+V) 한 줄 설명을 먼저 입력해 주세요!', 3800);
+    return;
+  }
+  refreshCaptureConceptRecommendations({ keepSelection: false });
+  showToast('✨ 맞춤 컨셉 3안을 추천했습니다! 마음에 드는 카드를 눌러 바로 적용해 보세요.', 3800);
+});
+
+$('btnCaptureVision')?.addEventListener('click', async () => {
+  if (!captureConceptState.dataUrl) {
+    showToast('먼저 화면 캡처 이미지를 붙여넣거나(Ctrl+V) 올려주세요!', 3600);
+    return;
+  }
+  const apiKey = (state.settings.geminiKey || '').trim();
+  if (!apiKey) {
+    refreshCaptureConceptRecommendations({ keepSelection: true });
+    showToast('✨ 무료 색감·키워드 추천이 작동 중입니다! [⚙️ 설정]에 Gemini 키를 넣으면 화면 속 글자까지 AI가 읽습니다.', 4500);
+    return;
+  }
+  const btn = $('btnCaptureVision');
+  const orig = btn?.textContent || '🔍 정밀 인식';
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ 분석중';
+  }
+  try {
+    const topic = getTopicById(state.topicId || 'travel-vlog');
+    const noteText = ($('captureNoteInput')?.value || '').trim();
+    const visionRes = await analyzeCaptureWithGeminiVision({
+      apiKey,
+      model: state.settings.geminiModel,
+      dataUrl: captureConceptState.dataUrl,
+      topicName: topic.name,
+      noteText,
+    });
+    if (visionRes) {
+      captureConceptState.visionData = visionRes;
+      if (!noteText && $('captureNoteInput') && visionRes.subjectKo) {
+        $('captureNoteInput').value = visionRes.subjectKo;
+      }
+      refreshCaptureConceptRecommendations({ keepSelection: false });
+      showToast(`🔍 AI가 캡처 속 [${visionRes.subjectKo}] 내용을 읽어 컨셉 3안을 업그레이드했습니다!`, 4400);
+    } else {
+      refreshCaptureConceptRecommendations({ keepSelection: true });
+      showToast('로컬 색감·키워드 추천으로 유지합니다. (한 줄 설명을 더 적으면 정확해집니다!)', 3800);
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = orig;
+    }
+  }
+});
+
+$('btnSwitchSuggestedTopic')?.addEventListener('click', async (e) => {
+  e.stopPropagation();
+  const sugId = captureConceptState.suggestedTopicId;
+  if (!sugId) return;
+  await selectCreatorTopic(sugId, {
+    loadSample: state.isDemoMode || !state.assets.length,
+    closeWizard: true,
+    announce: false,
+  });
+  refreshCaptureConceptRecommendations({ keepSelection: false });
+  if (captureConceptState.concepts.length) {
+    applyCaptureConcept(0, { announce: false });
+  }
+  const t = getTopicById(sugId);
+  showToast(`💡 [${t.name}] 주제에 맞춰 컨셉 3안과 기본 세팅을 전환했습니다!`, 4000);
+});
+
+$('btnAddCaptureToTimeline')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!captureConceptState.dataUrl || !captureConceptState.img) {
+    showToast('먼저 캡처 이미지를 붙여넣어 주세요!');
+    return;
+  }
+  pushHistory('캡처 이미지를 영상 컷에 추가');
+  const capAsset = {
+    id: `cap_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    type: 'image',
+    name: '화면캡처_1.jpg',
+    dataUrl: captureConceptState.dataUrl,
+    img: captureConceptState.img,
+    width: captureConceptState.img.naturalWidth || 1080,
+    height: captureConceptState.img.naturalHeight || 1920,
+    angle: 'front',
+  };
+
+  if (state.isDemoMode) {
+    state.isDemoMode = false;
+    state.assets = [capAsset];
+    const motionCycle = ['slow-dolly-in', 'zoom-in', 'pan-right', 'zoom-out'];
+    if (state.scenes.length) {
+      state.scenes.forEach((sc, idx) => {
+        sc.assetId = capAsset.id;
+        sc.motion = motionCycle[idx % motionCycle.length];
+      });
+    } else {
+      state.scenes = [
+        {
+          id: `sc_cap_${Date.now()}`,
+          assetId: capAsset.id,
+          role: 'hook',
+          badge: 'CAPTURE',
+          headline: state.product.name ? `[${state.product.name}]` : '',
+          subtext: '',
+          narration: '',
+          motion: 'slow-dolly-in',
+          sfx: 'none',
+          transition: 'inherit',
+          impactEffect: 'none',
+          speedMode: 'normal',
+          clipVolume: 100,
+          duration: Number(state.design.multiAnglePace) || 2.5,
+        },
+      ];
+    }
+    state.selectedSceneId = state.scenes[0]?.id || null;
+  } else {
+    state.assets.push(capAsset);
+    const newSc = {
+      id: `sc_cap_${Date.now()}`,
+      assetId: capAsset.id,
+      role: state.scenes.length === 0 ? 'hook' : 'feature',
+      badge: 'CAPTURE',
+      headline: state.product.name ? `[${state.product.name}]` : '',
+      subtext: '',
+      narration: '',
+      motion: 'slow-dolly-in',
+      sfx: 'none',
+      transition: 'inherit',
+      impactEffect: 'none',
+      speedMode: 'normal',
+      clipVolume: 100,
+      duration: Number(state.design.multiAnglePace) || 2.5,
+    };
+    state.scenes.push(newSc);
+    state.selectedSceneId = newSc.id;
+  }
+
+  state._hasUserEdits = true;
+  renderAssetList();
+  renderSceneTimeline();
+  renderSceneInspector();
+  drawCurrent();
+  scheduleAutoSave();
+  showToast('📸 캡처 이미지를 타임라인 영상 컷에 추가했습니다!', 3800, {
+    label: '되돌리기',
+    onClick: undoHistory,
+  });
+});
+
+$('btnCaptureToAiImage')?.addEventListener('click', async () => {
+  const idx = Math.max(0, captureConceptState.selectedIdx);
+  const concept = captureConceptState.concepts[idx];
+  if (!concept) return;
+  if (!captureConceptState.appliedOnce) {
+    applyCaptureConcept(idx, { announce: false });
+  }
+  await copyTextSafe(concept.imagePromptFull);
+  setStep1SourceMode('ai');
+  $('aiImageConceptInput')?.focus();
+  showToast('🎨 추천 이미지 프롬프트 적용 + 복사 완료! [Gemini 무료 생성] 또는 [앱 안에서 바로 생성]을 눌러보세요.', 4800);
+});
+
+$('btnCaptureToFlow')?.addEventListener('click', async () => {
+  const idx = Math.max(0, captureConceptState.selectedIdx);
+  const concept = captureConceptState.concepts[idx];
+  if (!concept) return;
+  if (!captureConceptState.appliedOnce) {
+    applyCaptureConcept(idx, { announce: false });
+  }
+  await copyTextSafe(concept.flowPromptFull);
+  flowDirectorState.oneTakePackMode = concept.id === 'cinema';
+  setStep1SourceMode('flow');
+  if ($('flowPromptPreview')) {
+    $('flowPromptPreview').value = concept.flowPromptFull;
+    flowDirectorState.userEditedPrompt = true;
+  }
+  showToast('🎬 추천 Flow 무빙 프롬프트 적용 + 복사 완료! [Google Flow 열기]를 눌러 붙여넣으세요.', 4800);
+});
+
+$('btnCopyCaptureGeminiPack')?.addEventListener('click', async () => {
+  const concept = captureConceptState.concepts[Math.max(0, captureConceptState.selectedIdx)];
+  if (!concept) return;
+  await copyTextSafe(concept.imagePromptFull);
+  showToast('📋 Gemini/ChatGPT용 4컷 이미지 프롬프트를 복사했습니다!', 3600);
+});
+
+$('btnCopyCaptureFlowPack')?.addEventListener('click', async () => {
+  const concept = captureConceptState.concepts[Math.max(0, captureConceptState.selectedIdx)];
+  if (!concept) return;
+  await copyTextSafe(concept.flowPromptFull);
+  showToast('📋 Google Flow 무빙 프롬프트를 복사했습니다!', 3600);
+});
+
+if ($('captureNoteInput')) {
+  $('captureNoteInput').placeholder = `짧은 한 줄 설명 (${getCapturePlaceholderForTopic(savedTopicId)})`;
+}

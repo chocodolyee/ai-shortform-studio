@@ -208,15 +208,69 @@
               <button type="button" id="btnSourceTabFlow" class="source-mode-btn" data-source-mode="flow" role="tab" aria-selected="false">AI 영상 (Flow)</button>
             </div>
 
-            <!-- MODE A: Upload Own Photos / Videos -->
+            <!-- MODE A: Upload Own Photos / Videos + Universal Screen Capture Concept Recommender -->
             <div id="sourcePaneUpload">
-              <!-- Commerce-Only: 1-Click Shopping Mall Product URL Auto-Importer -->
-              <div class="url-import-box commerce-only" id="urlImportBox">
-                <label for="prodUrlInput">쇼핑몰 상품 URL로 1클릭 가져오기</label>
-                <div class="url-import-row">
-                  <input id="prodUrlInput" type="text" placeholder="상품 상세페이지 주소 붙여넣기 (https://…)" />
-                  <button id="btnFetchProductUrl" type="button" class="btn btn-secondary btn-sm" style="white-space:nowrap;">불러오기</button>
+              <div class="capture-concept-box" id="captureConceptBox">
+                <div class="capture-box-head">
+                  <label for="captureNoteInput" class="capture-box-title">📸 캡처 붙여넣기 <kbd>Ctrl+V</kbd> → 컨셉 3안 추천</label>
+                  <div class="capture-head-actions">
+                    <button id="btnPasteCaptureClipboard" type="button" class="flow-mini-link" title="복사해 둔 화면 캡처 이미지를 바로 붙여넣습니다">📋 붙여넣기</button>
+                    <label class="flow-mini-upload-btn" title="컴퓨터·휴대폰에 저장된 캡처/참고 사진 1장을 올립니다">
+                      🖼️ 올리기
+                      <input type="file" id="inputCaptureFile" accept="image/*,.heic,.heif" hidden />
+                    </label>
+                    <button id="btnClearCapture" type="button" class="flow-mini-link hidden" title="올린 캡처 이미지 지우기">✕</button>
+                  </div>
                 </div>
+
+                <div id="capturePasteZone" class="capture-paste-zone">
+                  <div id="captureEmptyPrompt" class="capture-empty-prompt" role="button" tabindex="0" aria-label="화면 캡처 붙여넣기 또는 이미지 업로드">
+                    <span class="capture-empty-ico" aria-hidden="true">⌘</span>
+                    <span>보고 있는 제품·여행지·맛집 화면을 캡처해 <strong>Ctrl+V</strong> 하거나 클릭해 올리세요</span>
+                  </div>
+                  <div id="capturePreviewStrip" class="capture-preview-strip hidden">
+                    <img id="capturePreviewImg" alt="붙여넣은 화면 캡처 미리보기" />
+                    <div class="capture-preview-meta">
+                      <strong id="captureMoodTitle">로컬 색감 분석 완료</strong>
+                      <span id="captureMoodSub">세로 9:16 · 자연 톤</span>
+                      <div class="capture-preview-btns">
+                        <button id="btnAddCaptureToTimeline" type="button" class="flow-mini-link" title="이 캡처 이미지를 영상 1번 컷 사진으로도 바로 추가합니다">+ 영상 컷에도 추가</button>
+                        <button id="btnSwitchSuggestedTopic" type="button" class="flow-mini-link hidden"></button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="capture-note-wrap">
+                  <input id="captureNoteInput" type="text" placeholder="짧은 한 줄 설명 (예: 제주 애월 노을 맛집 카페)" />
+                  <div class="capture-note-btns">
+                    <button id="btnAnalyzeCapture" type="button" class="btn btn-secondary btn-xs" title="캡처 색감과 한 줄 설명으로 어울리는 컨셉 3안을 즉시 추천합니다">✨ 맞춤 컨셉 3안 추천</button>
+                    <button id="btnCaptureVision" type="button" class="flow-mini-link" title="Gemini API 키 연결 시 캡처 속 글자·상품명·장면을 AI가 직접 읽습니다">🔍 정밀 인식</button>
+                  </div>
+                </div>
+
+                <div id="captureRecSection" class="capture-rec-section hidden">
+                  <div class="capture-rec-head">
+                    <span id="captureRecStatusText">✨ 딱 맞는 이미지·영상·자막 컨셉 3안 (클릭 시 1초 적용)</span>
+                  </div>
+                  <div id="captureRecCards" class="capture-rec-cards"></div>
+                  <div id="capturePromptActions" class="capture-prompt-actions hidden">
+                    <button id="btnCaptureToAiImage" type="button" class="btn btn-outline btn-xs" title="추천 이미지 프롬프트를 복사하고 [AI 이미지] 탭으로 바로 이동합니다">🎨 이미지 프롬프트 적용</button>
+                    <button id="btnCaptureToFlow" type="button" class="btn btn-outline btn-xs" title="추천 무빙 프롬프트를 복사하고 [AI 영상 (Flow)] 탭으로 바로 이동합니다">🎬 Flow 프롬프트 적용</button>
+                    <button id="btnCopyCaptureGeminiPack" type="button" class="flow-mini-link" title="추천 Gemini 이미지 4컷 프롬프트를 클립보드에 바로 복사합니다">📋 이미지 복사</button>
+                    <button id="btnCopyCaptureFlowPack" type="button" class="flow-mini-link" title="추천 Google Flow 무빙 프롬프트를 클립보드에 바로 복사합니다">📋 Flow 복사</button>
+                  </div>
+                  <div id="capturePromptPreviewWrap" class="capture-prompt-preview hidden"></div>
+                </div>
+
+                <!-- Commerce-Only Optional URL Fallback (folded cleanly so CORS malls don't block flow) -->
+                <details class="capture-url-fold commerce-only" id="urlImportBox">
+                  <summary>🔗 쇼핑몰 상품 URL로 직접 가져오기 (일부 몰 지원)</summary>
+                  <div class="url-import-row" style="margin-top:6px;">
+                    <input id="prodUrlInput" type="text" placeholder="상품 상세페이지 주소 붙여넣기 (https://…)" />
+                    <button id="btnFetchProductUrl" type="button" class="btn btn-secondary btn-sm" style="white-space:nowrap;">불러오기</button>
+                  </div>
+                </details>
               </div>
 
               <div id="dropZone" class="drop-zone">
@@ -2581,8 +2635,8 @@
           <p>왼쪽 <strong>[오디오]</strong> 메뉴에서 <strong>[🎵 내 음악 파일 불러오기 (MP3 / WAV / M4A)]</strong> 버튼을 눌러 원하는 곡을 바로 올리실 수 있습니다.</p>
         </div>
         <div class="faq-item-box">
-          <strong>7. 사진·영상 없이 AI로 처음부터 만들 수 있나요?</strong>
-          <p>네! 왼쪽 1단계의 <strong>[AI 이미지]</strong> 또는 <strong>[AI 영상 (Flow)]</strong> 탭에서 원하는 장면을 적고 버튼만 누르면 프롬프트가 자동 복사되고 무료 <strong>Google Gemini / Google Flow</strong> 창이 열립니다. 구글 계정으로 로그인해 <code>Ctrl+V</code>로 생성한 사진·MP4를 찰킵 화면에 끌어다 놓으면 무료로 완성됩니다. (무료 저장 시 <code>✦ CHALKIP · 찰킵</code> 미니 워터마크 포함)</p>
+          <strong>7. 사진·영상 없이 AI나 화면 캡처로 바로 만들 수 있나요?</strong>
+          <p>네! 1단계 맨 위의 <strong>[📸 캡처 붙여넣기 (Ctrl+V)]</strong>에 보고 있던 화면 캡처를 붙여넣고 한 줄 설명만 적으면 <strong>무료 사용자도 0초 만에 맞춤 컨셉 3안</strong>을 추천받아 1클릭 적용할 수 있습니다. 또 <strong>[AI 이미지]</strong>·<strong>[AI 영상 (Flow)]</strong> 탭에서 무료 <strong>Google Gemini / Google Flow</strong> 창으로 생성한 사진·MP4를 끌어다 놓아 무료로 완성할 수 있습니다. (무료 저장 시 <code>✦ CHALKIP · 찰킵</code> 미니 워터마크 포함)</p>
         </div>
       </div>
       <div class="modal-footer">
