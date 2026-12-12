@@ -5,46 +5,46 @@ export const AVATAR_PRESETS = {
   female_pilates: {
     id: 'female_pilates',
     gender: 'female',
-    label: '👩 여자 아바타 — 필라테스 / PT샵 / 요가 (추천)',
+    label: '👩 일상 · 브이로그 크리에이터 (자연스러운 실사)',
     persona:
-      'Athletic Korean woman in her early 20s, sleek matte-charcoal racerback crop top and high-waist leggings, clean high ponytail, calm focused poise, no logos or jewelry',
+      'Natural Korean creator in her mid-20s, effortless smart-casual knitwear, natural skin texture on 35mm film, warm authentic expression, no logos',
     setting:
-      'Minimalist obsidian-dark luxury studio with subtle mirror water floor and warm champagne-silver rim lighting',
+      'Sunlit editorial lifestyle space or cozy modern cafe studio with soft natural window light and realistic depth of field',
   },
   male_gym: {
     id: 'male_gym',
     gender: 'male',
-    label: '👨 남자 아바타 — 헬스 / 웨이트 / 크로스핏 (추천)',
+    label: '👨 카페 · 리뷰 · 정보 호스트',
     persona:
-      'Fit athletic Korean man in his mid-20s, neat short black hair, matte-charcoal slim compression short-sleeve shirt and black athletic pants, sharp masculine silhouette, no watch or logos',
+      'Friendly Korean male creator in his late 20s, neat natural hair, clean minimal overshirt, natural 35mm cinema skin texture, calm trustworthy demeanor',
     setting:
-      'Dark obsidian luxury strength studio, dramatic sculptural overhead rim light, reflective matte dark floor',
+      'Warm minimalist studio desk or contemporary cafe interior with soft architectural lighting',
   },
   female_running: {
     id: 'female_running',
     gender: 'female',
-    label: '👩 여자 아바타 — 러닝 / 애슬레저 / 아웃도어',
+    label: '👩 뷰티 · 패션 감성 모델',
     persona:
-      'Energetic Korean female runner in her 20s, sleek matte dark-charcoal technical running apparel, high ponytail, poised athletic stance',
+      'Stylish Korean editorial model in her 20s, clean minimalist tailoring, natural hair and authentic 35mm film grain, poised gaze',
     setting:
-      'Moody architectural dusk concrete tunnel with crisp silver rim lighting and shallow depth of field',
+      'Modern architectural gallery studio with soft directional key light and shallow depth of field',
   },
   male_soccer: {
     id: 'male_soccer',
     gender: 'male',
-    label: '👨 남자 아바타 — 축구 / 풋살 / 라켓 스포츠',
+    label: '🏃 스포츠 · 액티브 트레이너',
     persona:
-      'Agile Korean male athlete in his 20s, matte black fitted training kit, focused stance, crisp athletic posture',
+      'Fit Korean athlete in his 20s, matte charcoal athletic wear, focused authentic posture, natural skin texture',
     setting:
-      'Nighttime stadium tunnel / dark architectural indoor court with single dramatic overhead spotlight and faint mist',
+      'Moody modern training space with crisp overhead spotlight and subtle rim light',
   },
   product_only: {
     id: 'product_only',
     gender: 'none',
-    label: '🖤 아바타 없음 — 제품 단독 다크 럭셔리 CF',
-    persona: 'No human model — pure museum-grade luxury object hero focus',
+    label: '🖤 인물 없음 — 제품·풍경 단독 시네마',
+    persona: 'No human model — pure editorial hero subject focus',
     setting:
-      'Obsidian black commercial tabletop studio (#050608), mirror black surface, champagne-gold & silver rim lights',
+      'Clean commercial studio or natural architectural tabletop with refined directional lighting',
   },
 };
 
@@ -128,9 +128,9 @@ export const CAMERA_ANGLES_10 = [
     name: '크레인 업 리빌',
     tag: '오프닝 · 리빌',
     cameraSpec: 'Vertical Pedestal / Crane-Up Reveal (camera starts skimming the obsidian floor/water surface and glides vertically upward)',
-    startShot: 'Extreme low floor-skimming macro on the obsidian mirror water reflection and lower wheel/red-ring drum edge of the exact reference product.',
-    endShot: 'Elevated eye-level three-quarter hero shot after rising smoothly vertically, revealing the entire matte-black sculpted product silhouette in full grandeur.',
-    videoMove: '검은 거울 바닥과 하단 드럼에서 시작해 수직으로 우아하게 솟아오르며 제품 전체를 공개하는 크레인 업 리빌 3초 샷',
+    startShot: 'Extreme low floor-skimming macro on the reflective surface and lower base edge of the exact subject.',
+    endShot: 'Elevated eye-level three-quarter hero shot after rising smoothly vertically, revealing the entire subject silhouette in full clarity.',
+    videoMove: '바닥 근처 클로즈업에서 시작해 수직으로 우아하게 솟아오르며 피사체 전체를 공개하는 크레인 업 리빌 샷',
     recSfx: '✨ luxury-swell',
     recSpeed: '⚡ 훅 가속 (ramp-hook)',
   },
@@ -223,7 +223,7 @@ export function recommendAvatarForCategory(category) {
 export function buildNanoBananaAndFlowKit({ product, avatarKey, styleKey, recipeKey = 'chanel-dior', selectedAngleIds = [] }) {
   const avatar = AVATAR_PRESETS[avatarKey] || AVATAR_PRESETS.female_pilates;
   const recipe = BRAND_CAMERA_RECIPES[recipeKey] || BRAND_CAMERA_RECIPES['chanel-dior'];
-  const prodName = product.name?.trim() || 'the exact sports product from the uploaded reference image';
+  const prodName = product.name?.trim() || 'the featured subject from the uploaded reference photo';
   const hasAvatar = avatar.gender !== 'none';
 
   const ids = selectedAngleIds && selectedAngleIds.length ? selectedAngleIds : recipe.defaultAngles;
@@ -232,9 +232,8 @@ export function buildNanoBananaAndFlowKit({ product, avatarKey, styleKey, recipe
     .filter(Boolean);
 
   const fidelityGuard = [
-    `[CRITICAL HARDWARE LOCK]: Reproduce ${prodName} 100% IDENTICALLY to the uploaded reference photo.`,
-    `Do NOT alter lever/handle geometry, color, bezel rings, proportions, or folding orientation.`,
-    `STRICTLY ZERO printed model text, ZERO fake brand letters/logos, ZERO extra cables/ropes/strings, ZERO watermarks.`,
+    `[SUBJECT FIDELITY]: Keep ${prodName} consistent with the reference photo.`,
+    `Natural 35mm cinema camera realism — avoid artificial plastic skin, fake gibberish text, or watermarks.`,
   ].join(' ');
 
   const moodDesc =
@@ -254,16 +253,12 @@ export function buildNanoBananaAndFlowKit({ product, avatarKey, styleKey, recipe
     const modelLine = hasAvatar ? `Model: ${avatar.persona}.` : 'No human model (product hero only).';
 
     nanoPrompts.push({
-      title: `컷 ${cutNum} · ${ang.icon} ${ang.name} [시작 프레임 A] (Nano Banana 3 / 2.1 · 9:16 · x1)`,
-      prompt: `Vertical 9:16 photorealistic 8K luxury commercial photograph. Camera setup: ${ang.cameraSpec}. Composition: ${ang.startShot} ${modelLine} Environment: ${avatar.setting}. Lighting: ${moodDesc}. ${fidelityGuard}`,
-    });
-    nanoPrompts.push({
-      title: `컷 ${cutNum} · ${ang.icon} ${ang.name} [끝 프레임 B] (시작 A를 첨부해 생성)`,
-      prompt: `Vertical 9:16 photorealistic 8K luxury commercial photograph. Edit the attached Start Frame A into the exact finishing camera position 2.5 seconds later for ${ang.cameraSpec}: ${ang.endShot} Preserve lighting and ${prodName} 100% identically. ${fidelityGuard}`,
+      title: `컷 ${cutNum} · ${ang.icon} ${ang.name} [시작 사진 프롬프트] (Gemini · 9:16)`,
+      prompt: `Vertical 9:16 natural 35mm cinema photograph of ${prodName}. Camera setup: ${ang.cameraSpec}. Composition: ${ang.startShot} ${modelLine} Environment: ${avatar.setting}. Lighting: ${moodDesc}. ${fidelityGuard}`,
     });
     flowPrompts.push({
-      title: `Flow 영상 ${cutNum} · ${ang.icon} ${ang.name} (Omni 1.2 Flash · 360p · 3초 A→B → 검수 후 720p)`,
-      prompt: `카메라 앵글·무빙: ${ang.cameraSpec}\n화면 연출: ${ang.videoMove} (시작 프레임 A → 끝 프레임 B 단일 원테이크, 컷 점프 금지)\n조명/톤: ${moodDesc}\n오디오 규칙: BGM·소음·기합 일체 금지. 건조하고 품격 있는 스튜디오 한국어 나레이션만 출력 (영상 종료 0.5초 전 완료)\n금지 사항: 제품 변형·가짜 모델명 글자·없는 줄/케이블·자막 생성 절대 금지\n[스튜디오 편집 추천] 배속: ${ang.recSpeed} · SFX: ${ang.recSfx} · 컷 길이 1.5~2.4초 트리밍 권장`,
+      title: `Flow 영상 ${cutNum} · ${ang.icon} ${ang.name} (시작 프레임 단독 · 원테이크)`,
+      prompt: `카메라 앵글·무빙: ${ang.cameraSpec}\n화면 연출: ${ang.videoMove} (시작 사진 1장 단독 기반 자연스러운 원테이크, 중간 컷 점프 금지)\n피사체: ${prodName}\n조명/톤: ${moodDesc}, 35mm 자연 실사 질감\n금지 사항: 피사체 왜곡·깨진 글자·자막 생성 금지\n[찰킵 편집 추천] 배속: ${ang.recSpeed} · 효과음: ${ang.recSfx} · 컷경계 6프레임 검수 권장`,
     });
   });
 
@@ -339,23 +334,21 @@ export function buildMultiAiBriefs({ product, goalKey = 'viral-reels' }) {
         ].join('\n'),
       },
       {
-        ai: '🔵 Gemini / Google Flow (AI Pro) — 실물 고정 3D 앵글 A/B 영상',
+        ai: '🔵 Gemini / Google Flow — 시작 사진 단독 3D 카메라 영상',
         prompt: [
-          `[제작 공식] Nano Banana 3 / 2.1 (9:16 · x1) 시작(A)+끝(B) 키프레임 검수 → Omni 1.2 Flash (360p · 3초 · 프레임 A→B) 검수 → 720p 업스케일`,
-          `[제품] ${prodName}`,
-          `[필수 3D 카메라 앵글 조합] FPV 플라이스루 / 크래시 줌 / 180° 패스트 오빗 / 90° 탑다운 / 1인칭 POV / 리버스 풀백 중 4~6개 교차 배치`,
-          `[절대 금지] 제품 본체에 없는 모델명 글자 생성 금지, 없는 케이블/줄 생성 금지, 샘플 색상(우드 등) 금지, 컷 전환 금지, BGM/소음 생성 금지`,
-          `[안전 운영] 구글 보호 알림 방지를 위해 한 번에 2~3컷씩 여유 간격을 두고 생성·검수`,
+          `[제작 순서] Gemini에서 9:16 시작 사진 생성 → Google Flow [동영상 → 프레임 → 시작]에 사진 1장만 넣고 카메라 무빙 생성 (1080p 저장)`,
+          `[주제/제품] ${prodName}`,
+          `[추천 3D 카메라 무빙] FPV 돌파 / 크래시 줌 / 180° 패스트 오빗 / 90° 탑다운 / 1인칭 시점 / 리버스 풀백 중 4~5컷 조합`,
+          `[실사 품질 규칙] 35mm 필름 자연 실사 질감 적용, 깨진 가짜 글자·자막 생성 금지, 한 컷 안 중간 점프컷 금지`,
         ].join('\n'),
       },
       {
-        ai: '🟣 CHALKIP (찰킵) 로컬 편집 (비용 0원 · 저작권 0%) — 최종 편집 체크리스트',
+        ai: '🟣 CHALKIP (찰킵) 편집 마무리 체크리스트',
         prompt: [
-          `1) 컷 자르기: 3초 원본에서 제일 좋은 1.6~2.5초 구간만 In/Out 트리밍`,
-          `2) 부분 배속: 액션 컷에 [프로 스피드 램프] 또는 [훅 급가속] 적용`,
-          `3) 오디오 분리: 배속/슬로우 적용 시 상단 바 [🔇 원본 목소리 제거] 클릭 → 늘어짐 방지`,
-          `4) 자막 강조: 핵심 단어에 [대괄호] 적용 (예: 줄로만 당기는 로잉은 [끝])`,
-          `5) 저작권 안전 확인: 내장 Web Audio BGM·SFX + OFL 무료 폰트 + 우측 하단 AI 마크 1.07x 자동 크롭`,
+          `1) 컷 이어붙이기 검수: 타임라인 [✂️ 컷경계 검수]로 앞 컷 끝 3프레임 ↔ 뒤 컷 시작 3프레임 겹친 동작 제거`,
+          `2) 소리피크 컷: 박수·스냅·임팩트 소리가 있다면 [⚡ 소리피크 컷]으로 타이밍 자동 맞춤`,
+          `3) 자막 강조: 핵심 단어에 [강조 색칠] 적용 (예: 갓 구운 [소금빵] 오픈런)`,
+          `4) 엔딩 & 저장: [🖤 블랙 엔드카드] 추가 후 [내보내기 → MP4 저장]으로 무끊김 30fps 완성`,
         ].join('\n'),
       },
     ],

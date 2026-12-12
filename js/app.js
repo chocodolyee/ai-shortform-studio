@@ -131,7 +131,7 @@ const state = {
     fontScale: '1',
     fontPreset: 'modern-trend',
     multiAngle: true,
-    multiAnglePace: '2.0',
+    multiAnglePace: '2.5',
     endBrandOnly: false,
     showSubtitles: true,
     cropWatermark: false,
@@ -224,9 +224,13 @@ function refreshLicenseUi() {
       : '🆓 무료판 이용 중';
   }
   if ($('licenseCurrentSub')) {
+    const rawKey = String(activeLicense.key || '');
+    const maskedKey = rawKey.length > 8
+      ? `${rawKey.slice(0, 4)}****-****${rawKey.slice(-4)}`
+      : rawKey;
     $('licenseCurrentSub').textContent = activeLicense.isPro
-      ? `활성 키: ${activeLicense.key} · 워터마크 제거 · 1080p 60fps · AI 썸네일 8종 전체 해금`
-      : '초간단 화면·전체 도구 무료 · Gemini/Flow AI 연동 · 720p(미니 워터마크 포함) 이용 가능';
+      ? `활성 키: ${maskedKey} · 워터마크 제거 · 1080p 60fps · AI 썸네일 8종 전체 해금`
+      : '간편 화면·전체 도구 무료 · Gemini/Flow AI 연동 · 720p(미니 워터마크 포함) 이용 가능';
   }
   if ($('btnDeactivateLicense')) {
     $('btnDeactivateLicense').classList.toggle('hidden', !activeLicense.isPro);
@@ -613,9 +617,11 @@ function syncAllControlsFromState() {
     }
   }
   if ($('multiAnglePace')) {
-    const validPaces = new Set(['1.5', '2.0', '2.8']);
-    const pVal = String(state.design.multiAnglePace || '2.0');
-    $('multiAnglePace').value = validPaces.has(pVal) ? pVal : '2.0';
+    const validPaces = ['1.5', '2.5', '3.8'];
+    const numVal = Number(state.design.multiAnglePace) || 2.5;
+    const nearest = validPaces.reduce((best, cur) =>
+      Math.abs(Number(cur) - numVal) < Math.abs(Number(best) - numVal) ? cur : best, '2.5');
+    $('multiAnglePace').value = nearest;
   }
   if ($('chkMultiAngle')) $('chkMultiAngle').checked = state.design.multiAngle !== false;
   if ($('chkEndBrandOnly')) $('chkEndBrandOnly').checked = Boolean(state.design.endBrandOnly);
@@ -1336,13 +1342,29 @@ function renderSceneTimeline() {
   wrap.innerHTML = '';
   timelineSegments = [];
 
-  const roleLabels = {
-    hook: '🔥 훅',
-    feature: '✨ 특징',
-    detail: '🔍 디테일',
-    offer: '🏷️ 특가',
-    cta: '👉 CTA',
-  };
+  const curTopic = getTopicById(state.topicId);
+  const roleLabels = curTopic?.isCommerce
+    ? {
+        hook: '🔥 훅',
+        feature: '✨ 특징',
+        detail: '🔍 디테일',
+        offer: '🏷️ 특가',
+        cta: '👉 CTA',
+      }
+    : {
+        hook: '✨ 도입',
+        feature: '🎬 핵심',
+        detail: '🔍 포인트',
+        offer: '💡 정보',
+        cta: '🏁 마무리',
+      };
+
+  const hasVideoScene = state.scenes.some((sc) => {
+    const a = state.assets.find((x) => x.id === sc.assetId);
+    return a?.type === 'video';
+  });
+  if ($('btnAutoJumpCut')) $('btnAutoJumpCut').classList.toggle('hidden', !hasVideoScene);
+  if ($('btnSeamInspector')) $('btnSeamInspector').classList.toggle('hidden', !hasVideoScene);
 
   let acc = 0;
   let leftPx = 0;
@@ -1528,7 +1550,7 @@ function renderSceneInspector() {
   if ($('sceneSubtitleHiddenHint')) {
     $('sceneSubtitleHiddenHint').classList.toggle('hidden', !isSubHidden);
     if (state.design.showSubtitles === false) {
-      $('sceneSubtitleHiddenHint').innerHTML = '전체 자막이 꺼져 있습니다. <strong>[＋ 자막 넣기]</strong> 또는 <strong>[전체 자막]</strong>을 켜세요.';
+      $('sceneSubtitleHiddenHint').innerHTML = '전체 자막이 꺼져 있습니다. <strong>[＋ 자막 넣기]</strong> 또는 <strong>[☑ 자막 켜기]</strong>를 켜세요.';
     } else {
       $('sceneSubtitleHiddenHint').innerHTML = '이 컷의 자막이 빠져 있습니다. <strong>[＋ 자막 넣기]</strong>를 누르면 바로 다시 표시됩니다.';
     }
@@ -2243,6 +2265,33 @@ bindInput('multiAnglePace', state.design, 'multiAnglePace', true);
 bindInput('chkMultiAngle', state.design, 'multiAngle', true);
 bindInput('chkEndBrandOnly', state.design, 'endBrandOnly', true);
 bindInput('chkShowSubtitles', state.design, 'showSubtitles', true);
+if ($('chkShowSubtitles')) {
+  $('chkShowSubtitles').addEventListener('change', (e) => {
+    const on = Boolean(e.target.checked);
+    state.design.showSubtitles = on;
+    if (on) {
+      const cur = state.scenes.find((s) => s.id === state.selectedSceneId);
+      if (cur && !cur.isEndcard) cur.showSubtitle = true;
+      const allNonEndHidden = state.scenes.filter((s) => !s.isEndcard).every((s) => s.showSubtitle === false);
+      if (allNonEndHidden) {
+        state.scenes.forEach((s) => {
+          if (!s.isEndcard) s.showSubtitle = true;
+        });
+      }
+      // If paused right at 0.00s of a cut (where fade-up entrance alpha is 0), nudge 0.45s in so subtitle is visible immediately
+      if (!state.playback.isPlaying && Array.isArray(timelineSegments)) {
+        const seg = timelineSegments.find((sg) => sg.id === state.selectedSceneId) || timelineSegments[0];
+        if (seg && state.playback.currentTime - seg.startSec < 0.38) {
+          state.playback.currentTime = seg.startSec + Math.min(0.45, seg.dur * 0.5);
+          updateTimelinePlayhead(true);
+        }
+      }
+    }
+    renderSceneTimeline();
+    renderSceneInspector();
+    drawCurrent();
+  });
+}
 bindInput('chkCropWatermark', state.design, 'cropWatermark', true);
 bindInput('chkShowWatermark', state.design, 'showWatermark', true);
 
@@ -2633,11 +2682,28 @@ if ($('btnSaveBrandKit')) {
   $('btnSaveBrandKit').addEventListener('click', () => {
     const nameInput = $('brandKitName');
     const name = (nameInput?.value || '').trim() || `${state.settings.brandName || '내 브랜드'} 키트 #${loadCustomBrandKits().length + 1}`;
+    const subStyleKor = {
+      auto: '기본 자막',
+      editorial: '미니멀',
+      'glass-pill': '반투명 카드',
+      'bold-stroke': '굵은 외곽선',
+      'neon-bar': '포인트 바',
+      'cinema-box': '시네마 바',
+    }[state.design.subtitleStyle || 'auto'] || '기본 자막';
+    const transKor = {
+      fade: '겹침 전환',
+      'whip-blur': '빠른 넘김',
+      'dip-black': '어두워짐',
+      flash: '플래시',
+      zoom: '줌 전환',
+      slide: '밀어내기',
+      none: '하드 컷',
+    }[state.design.transitionStyle || 'fade'] || '겹침 전환';
     const newKit = {
       id: `kit_${Date.now()}`,
       builtin: false,
       name,
-      desc: `${state.design.aspectRatio || '9:16'} · ${state.design.subtitleStyle || 'auto'} · ${state.design.transitionStyle || 'fade'}`,
+      desc: `${state.design.aspectRatio || '9:16'} · ${subStyleKor} · ${transKor}`,
       brandName: state.settings.brandName,
       igHandle: state.settings.igHandle,
       design: {
@@ -5108,10 +5174,51 @@ if ($('sfxVolume')) {
 $('inputCustomBgm').addEventListener('change', async (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
-  await audioEngine.loadCustomBgm(file);
-  $('customBgmName').textContent = `✅ ${file.name}`;
-  showToast('커스텀 BGM이 적용되었습니다.');
+  try {
+    showToast('🎵 음악 파일을 불러오는 중...');
+    await audioEngine.loadCustomBgm(file);
+    const dur = Math.max(0.1, Number(audioEngine.customBgmBuffer?.duration) || 0);
+    const mm = String(Math.floor(dur / 60)).padStart(2, '0');
+    const ss = String(Math.floor(dur % 60)).padStart(2, '0');
+    state.audio.bgmPreset = 'custom';
+    state.audio.enableBgm = true;
+    state.audio.bgmStartOffset = 0;
+    if ($('bgmPreset')) $('bgmPreset').value = 'custom';
+    if ($('customBgmWrap')) $('customBgmWrap').style.display = 'flex';
+    if ($('btnClearCustomBgm')) $('btnClearCustomBgm').classList.remove('hidden');
+    if ($('customBgmName')) $('customBgmName').textContent = `✅ ${file.name} (${mm}:${ss})`;
+    if ($('bgmStartOffset')) {
+      $('bgmStartOffset').max = String(Math.max(1, Math.floor(dur)));
+      $('bgmStartOffset').value = '0';
+    }
+    if ($('bgmStartOffsetVal')) $('bgmStartOffsetVal').textContent = '0.0초';
+    if (typeof renderMultiTrackLanes === 'function') renderMultiTrackLanes();
+    showToast(`🎵 [${file.name}] 배경음악이 적용되었습니다! (${mm}:${ss})`);
+  } catch (err) {
+    console.error('[Custom BGM load error]', err);
+    showToast('⚠️ 이 오디오 파일은 브라우저에서 읽을 수 없습니다. MP3 또는 WAV 파일로 올려주세요.');
+  } finally {
+    e.target.value = '';
+  }
 });
+
+if ($('btnClearCustomBgm')) {
+  $('btnClearCustomBgm').addEventListener('click', () => {
+    stopBgmPreview();
+    audioEngine.customBgmBuffer = null;
+    const fallbackPreset = getTopicById(state.topicId)?.preset?.bgmPreset || 'vlog-lofi';
+    state.audio.bgmPreset = fallbackPreset;
+    state.audio.bgmStartOffset = 0;
+    if ($('bgmPreset')) $('bgmPreset').value = fallbackPreset;
+    if ($('customBgmWrap')) $('customBgmWrap').style.display = 'none';
+    if ($('btnClearCustomBgm')) $('btnClearCustomBgm').classList.add('hidden');
+    if ($('customBgmName')) $('customBgmName').textContent = '선택된 음악 파일 없음';
+    if ($('bgmStartOffset')) $('bgmStartOffset').value = '0';
+    if ($('bgmStartOffsetVal')) $('bgmStartOffsetVal').textContent = '0.0초';
+    if (typeof renderMultiTrackLanes === 'function') renderMultiTrackLanes();
+    showToast('기본 배경음악으로 되돌렸습니다.');
+  });
+}
 
 $('ttsVoice').addEventListener('change', (e) => {
   state.audio.ttsVoice = e.target.value;
@@ -5593,6 +5700,9 @@ if ($('btnSelectAllAngles')) {
 renderCameraAngleGrid();
 
 $('btnBuildFlowKit').addEventListener('click', () => {
+  if ($('prodName')) state.product.name = $('prodName').value;
+  if ($('prodFeatures')) state.product.features = $('prodFeatures').value;
+  if ($('prodCta')) state.product.cta = $('prodCta').value;
   const kit = buildNanoBananaAndFlowKit({
     product: state.product,
     avatarKey: $('avatarPreset').value,
@@ -5608,12 +5718,12 @@ $('btnBuildFlowKit').addEventListener('click', () => {
   const summaryBox = document.createElement('div');
   summaryBox.style.cssText =
     'font-size:11px;color:#fcd34d;background:rgba(212,175,55,0.12);border:1px solid rgba(212,175,55,0.35);border-radius:8px;padding:8px 10px;margin-bottom:6px;line-height:1.45;';
-  summaryBox.innerHTML = `<strong>🎬 3D 카메라 촬영 & 스튜디오 편집 가이드</strong><br/>${kit.directingSummary}`;
+  summaryBox.innerHTML = `<strong>🎬 3D 카메라 연출 &amp; 편집 가이드</strong><br/>${kit.directingSummary}`;
   out.appendChild(summaryBox);
 
   const sections = [
-    { group: `1단계 · Nano Banana 3 / 2.1 (시작 A + 끝 B 키프레임 ${kit.nanoPrompts.length}장)`, items: kit.nanoPrompts },
-    { group: `2단계 · Google Flow 3초 A→B 영상 프롬프트 (${kit.flowPrompts.length}컷)`, items: kit.flowPrompts },
+    { group: `1단계 · Gemini 시작 사진 프롬프트 (${kit.nanoPrompts.length}장)`, items: kit.nanoPrompts },
+    { group: `2단계 · Google Flow 카메라 무빙 프롬프트 (${kit.flowPrompts.length}컷)`, items: kit.flowPrompts },
   ];
 
   sections.forEach((sec) => {
@@ -5634,16 +5744,19 @@ $('btnBuildFlowKit').addEventListener('click', () => {
       `;
       card.querySelector('button').addEventListener('click', async () => {
         await copyTextSafe(item.prompt);
-        showToast('📋 프롬프트가 복사되었습니다! Nano Banana 3 / Flow에 붙여넣으세요.');
+        showToast('📋 프롬프트가 복사되었습니다! Gemini 또는 Google Flow에 붙여넣으세요.');
       });
       out.appendChild(card);
     });
   });
-  showToast('✨ 10대 3D 앵글 · 나노바나나 A/B · Flow 3초 프롬프트 세트가 생성되었습니다!');
+  showToast('✨ 선택한 3D 카메라 연출 프롬프트 세트가 생성되었습니다!');
 });
 
 if ($('btnBuildMultiAi')) {
   $('btnBuildMultiAi').addEventListener('click', () => {
+    if ($('prodName')) state.product.name = $('prodName').value;
+    if ($('prodFeatures')) state.product.features = $('prodFeatures').value;
+    if ($('prodCta')) state.product.cta = $('prodCta').value;
     const res = buildMultiAiBriefs({
       product: state.product,
       goalKey: $('multiAiGoal') ? $('multiAiGoal').value : 'viral-reels',
@@ -5774,7 +5887,9 @@ function applyUiMode(mode, announce = false) {
   }
   if ($('btnModeEasy')) $('btnModeEasy').classList.toggle('active', isEasy);
   if ($('btnModePro')) $('btnModePro').classList.toggle('active', !isEasy);
+  if ($('foldSubtitleDesign')) $('foldSubtitleDesign').open = !isEasy;
   if ($('foldSceneAdvanced')) $('foldSceneAdvanced').open = !isEasy;
+  if (typeof renderMultiTrackLanes === 'function') renderMultiTrackLanes();
   if (isEasy) {
     const activeTab = document.querySelector('.tab.active');
     if (activeTab?.classList.contains('pro-only')) {
@@ -5783,7 +5898,7 @@ function applyUiMode(mode, announce = false) {
     }
   }
   if (announce) {
-    showToast(isEasy ? '간편 모드로 전환했습니다 (핵심 기능만 깔끔하게 표시)' : '전문가 모드로 전환했습니다 (전체 고급 기능 활성)');
+    showToast(isEasy ? '간편 화면으로 전환했습니다 (핵심 편집 버튼만 깔끔하게 표시)' : '전체 도구 화면으로 전환했습니다 (아바타·파형·세부 도구 모두 표시)');
   }
 }
 
@@ -5879,11 +5994,12 @@ function updateExportSummaryBox() {
   const w = Math.round((canvas.width * scale) / 2) * 2;
   const h = Math.round((canvas.height * scale) / 2) * 2;
   const estMB = (((bps + 192000) / 8) * total / (1024 * 1024)).toFixed(1);
+  const cleanProLabel = String(activeLicense.label || 'PRO').replace(/^👑\s*/, '');
   const tierNote = activeLicense.isPro
-    ? `<div style="color:#86efac;margin-top:4px;">👑 ${activeLicense.label} — 워터마크 없음 · 1080p 60fps 고화질 지원</div>`
-    : `<div style="color:#e8c56b;margin-top:4px;">🆓 무료 체험판 — 720p 30fps(미니 워터마크 포함) 무료 출력 · 1080p/60fps/무워터마크는 PRO</div>`;
+    ? `<div class="export-tier-pro">👑 ${cleanProLabel} — 워터마크 없음 · 1080p 60fps 고화질 지원</div>`
+    : `<div class="export-tier-free">🆓 무료판 — 720p 30fps(미니 워터마크 포함) 무료 저장 · 1080p/무워터마크는 PRO</div>`;
   box.innerHTML = `
-    <div>📐 출력 해상도: <strong>${w} × ${h}</strong> (${state.design.aspectRatio}) · <strong>${fps} FPS</strong></div>
+    <div>📐 저장 형식: <strong>MP4</strong> · <strong>${w} × ${h}</strong> (${state.design.aspectRatio}) · <strong>${fps} FPS</strong></div>
     <div>⏱️ 총 길이: <strong>${total.toFixed(1)}초</strong> (${state.scenes.length}컷) · 예상 용량: 약 <strong>${estMB} MB</strong></div>
     ${tierNote}
   `;
@@ -6137,7 +6253,7 @@ if ($('btnOpenThumbStudio')) {
     populateThumbBgSources();
     const projectSig = `${state.product.name || ''}|${state.scenes[0]?.id || ''}|${state.scenes.length}`;
     if (!thumbState.initializedOnce || thumbState.lastProjectSig !== projectSig) {
-      thumbState.ratio = state.design.aspectRatio === '16:9' ? '16:9' : state.design.aspectRatio === '4:5' ? '4:5' : state.design.aspectRatio === '1:1' ? '1:1' : '16:9';
+      thumbState.ratio = THUMB_RATIOS[state.design.aspectRatio] ? state.design.aspectRatio : '9:16';
       runAutoThumbDesign('auto');
       thumbState.initializedOnce = true;
       thumbState.lastProjectSig = projectSig;
@@ -6942,8 +7058,8 @@ function applyStudioThemeAndBrand() {
   if ($('themeToggleLabel')) $('themeToggleLabel').textContent = isDark ? '라이트' : '다크';
   if ($('btnThemeToggle')) {
     $('btnThemeToggle').title = isDark
-      ? '라이트 모드(시안 C · 데이라이트 아틀리에)로 전환'
-      : '다크 모드(시안 A · 옵시디언 시네마)로 전환';
+      ? '밝은 테마(라이트)로 전환'
+      : '어두운 테마(다크)로 전환';
   }
 
   const brand = (state.settings.brandName || '').trim();
@@ -6968,8 +7084,8 @@ if ($('btnThemeToggle')) {
     applyStudioThemeAndBrand();
     showToast(
       state.settings.studioTheme === 'obsidian-cinema'
-        ? '다크 모드(시안 A · 옵시디언 시네마)로 전환했습니다'
-        : '라이트 모드(시안 C · 데이라이트 아틀리에)로 전환했습니다'
+        ? '어두운 테마(다크 모드)로 전환했습니다'
+        : '밝은 테마(라이트 모드)로 전환했습니다'
     );
   });
 }
@@ -7006,7 +7122,9 @@ function renderMultiTrackLanes() {
     }
     fxLane.innerHTML = chips.length
       ? chips.join('')
-      : '<span class="mt-empty">FX 트랙 · 좌측 [스티커] 또는 [아바타] 탭에서 레이어를 추가하세요</span>';
+      : (document.body.classList.contains('easy-mode')
+          ? '<span class="mt-empty">꾸미기 트랙 · 왼쪽 [스티커] 탭에서 스티커를 추가해 보세요</span>'
+          : '<span class="mt-empty">꾸미기 트랙 · 왼쪽 [스티커] 또는 [아바타] 탭에서 레이어를 추가하세요</span>');
   }
 
   if (bgmLane) {
@@ -7172,7 +7290,15 @@ function initStickerStudio() {
   const grid = $('motionStickerGrid');
   if (grid) {
     grid.innerHTML = '';
-    MOTION_STICKERS_12.forEach((preset) => {
+    const isCommerceTopic = Boolean(getTopicById(state.topicId)?.isCommerce);
+    const COMMERCE_STICKER_IDS = new Set(['hot-sale', 'sold-out-soon', 'free-ship', 'timer-hurry', 'click-tap']);
+    const orderedStickers = isCommerceTopic
+      ? MOTION_STICKERS_12
+      : [
+          ...MOTION_STICKERS_12.filter((s) => !COMMERCE_STICKER_IDS.has(s.id)),
+          ...MOTION_STICKERS_12.filter((s) => COMMERCE_STICKER_IDS.has(s.id)),
+        ];
+    orderedStickers.forEach((preset) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'sticker-chip';
@@ -7378,13 +7504,19 @@ function initAvatarPipStudio() {
     if (!btn) return;
     btn.addEventListener('click', () => {
       pushHistory('아바타 PIP 모드 변경');
-      state.avatarPip.mode = btn.dataset.avatarMode;
-      state.avatarPip.enabled = true;
-      if (state.avatarPip.mode === 'chromakey-pip' && state.avatarPip.w < 0.28) {
-        state.avatarPip.w = 0.34;
-        state.avatarPip.h = 0.34;
-        state.avatarPip.x = 0.62;
-        state.avatarPip.y = 0.56;
+      const nextMode = btn.dataset.avatarMode;
+      state.avatarPip.mode = nextMode;
+      if (nextMode === 'talking-avatar') {
+        state.avatarPip.enabled = true;
+      } else if (nextMode === 'chromakey-pip') {
+        // Only enable chroma layer if chroma media is actually loaded
+        if (state.avatarPip.chromaMediaUrl) state.avatarPip.enabled = true;
+        if (state.avatarPip.w < 0.28) {
+          state.avatarPip.w = 0.34;
+          state.avatarPip.h = 0.34;
+          state.avatarPip.x = 0.62;
+          state.avatarPip.y = 0.56;
+        }
       }
       syncAvatarPipUiFromState();
       renderSceneTimeline();
@@ -7647,6 +7779,7 @@ function applyTopicLabelsAndMode(topic) {
   document.querySelectorAll('.topic-card').forEach((card) => {
     card.classList.toggle('active', card.dataset.topicId === topic.id);
   });
+  if (typeof initStickerStudio === 'function') initStickerStudio();
 }
 
 async function selectCreatorTopic(topicId, { loadSample = false, closeWizard = true, announce = true } = {}) {
@@ -7680,7 +7813,7 @@ async function selectCreatorTopic(topicId, { loadSample = false, closeWizard = t
     endBrandOnly: Boolean(p.endBrandOnly),
     showWatermark: Boolean(p.showWatermark),
     showProgress: Boolean(p.showProgress),
-    multiAnglePace: p.multiAnglePace || '2.0',
+    multiAnglePace: p.multiAnglePace || '2.5',
     cropWatermark: Boolean(p.cropWatermark),
   };
   state.audio = {
@@ -10534,7 +10667,7 @@ $('btnCinemaOneTakePreset')?.addEventListener('click', () => {
   state.design.enableVisualFx = false;
   state.design.transitionStyle = 'none';
   state.design.transitionDuration = 0;
-  state.design.template = 'premium-lookbook';
+  state.design.template = 'clean-lookbook';
   state.design.colorGrade = 'original';
   state.scenes.forEach((sc) => {
     sc.transition = 'none';

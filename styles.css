@@ -2374,6 +2374,39 @@ body.easy-mode .pro-only {
   border-radius: 8px;
   padding: 9px 11px;
   font-size: 12px;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+.export-tier-pro {
+  color: #15803d;
+  font-weight: 700;
+  margin-top: 4px;
+}
+.export-tier-free {
+  color: #b45309;
+  font-weight: 700;
+  margin-top: 4px;
+}
+[data-studio-theme="obsidian-cinema"] .export-tier-pro,
+[data-studio-theme="midnight-cinema"] .export-tier-pro {
+  color: #86efac;
+}
+[data-studio-theme="obsidian-cinema"] .export-tier-free,
+[data-studio-theme="midnight-cinema"] .export-tier-free {
+  color: #f6d57a;
+}
+.timeline-order-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+.card-header h2,
+.checkbox-label span,
+.hint {
+  word-break: keep-all;
+}
   color: var(--text-sub);
   line-height: 1.55;
 }
@@ -2388,7 +2421,7 @@ body.easy-mode .pro-only {
 
 .thumb-studio-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.95fr);
+  grid-template-columns: minmax(280px, 1.05fr) minmax(320px, 1fr);
   gap: 16px;
   align-items: start;
 }
@@ -2403,6 +2436,14 @@ body.easy-mode .pro-only {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
+}
+.thumb-controls-col {
+  min-width: 0;
+}
+.modal-card.modal-card-wide {
+  width: min(980px, 95vw) !important;
+  max-width: 980px !important;
 }
 
 .thumb-canvas-stage {
@@ -2434,6 +2475,11 @@ body.easy-mode .pro-only {
   flex-wrap: wrap;
   font-size: 11.5px;
   color: var(--text-sub);
+}
+.thumb-preview-meta > div {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .thumb-controls-col {
@@ -3996,11 +4042,11 @@ html.large-text-mode {
 }
 
 .quick-emoji-bar {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
   align-items: center;
   gap: 3px;
   margin-top: 5px;
-  flex-wrap: wrap;
 }
 .emoji-chip {
   border: 1px solid var(--border);
@@ -4062,7 +4108,7 @@ html.large-text-mode {
   padding: 10px 12px;
   line-height: 1.5;
 }
-.faq-item-box strong {
+.faq-item-box > strong {
   display: block;
   font-size: 12.5px;
   margin-bottom: 4px;
@@ -4072,6 +4118,12 @@ html.large-text-mode {
   font-size: 12px;
   color: var(--text-sub);
   margin: 0;
+  word-break: keep-all;
+}
+.faq-item-box p strong {
+  display: inline;
+  font-weight: 700;
+  color: var(--text-main);
 }
 
 .export-done-summary {
