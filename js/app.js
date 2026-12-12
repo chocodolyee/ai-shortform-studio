@@ -32,6 +32,7 @@ import {
 import {
   FREE_TEMPLATES,
   FREE_THUMB_THEMES,
+  validateLicenseKey,
   loadActiveLicense,
   activateLicenseKey,
   deactivateLicenseKey,
@@ -65,6 +66,18 @@ import {
   getCapturePlaceholderForTopic,
   analyzeCaptureWithGeminiVision,
 } from './capture-studio.js';
+import {
+  dataUrlToBlob,
+  putMediaBlob,
+  getMediaBlobRecord,
+  saveWorkspaceProjectRecord,
+  getWorkspaceProjectRecord,
+  listWorkspaceProjects,
+  deleteWorkspaceProjectRecord,
+  loadLocalAccountSync,
+  loadAccountProfileFromDb,
+  saveAccountProfile,
+} from './workspace-db.js';
 
 const SETTINGS_STORAGE_KEY = 'donghwa_reels_studio_settings_v1';
 const THEME_V2_DEFAULT_KEY = 'donghwa_reels_theme_v2_migrated';
@@ -128,7 +141,14 @@ const state = {
     subtitleAnim: 'fade-up',
     subtitleOffsetY: 0,
     subtitleWeight: 0,
-    subtitleBgOpacity: 78,
+    subtitleBgOpacity: 72,
+    subtitleBoxEnabled: false,
+    subtitleBoxShape: 'rounded',
+    subtitleBoxRadius: 'round',
+    subtitleBoxColor: '#0b0d14',
+    endingApplyMode: 'last-only',
+    syncEndingHeadline: true,
+    showEndingPill: true,
     subtitleAnimSpeed: 1.0,
     subtitleLineHeight: 1.3,
     transitionStyle: 'fade',
@@ -354,6 +374,7 @@ function updateUndoRedoButtons() {
 
 function pushHistory(label = '편집') {
   if (isRestoringHistory) return;
+  state._hasUserEdits = true;
   undoStack.push(captureSnapshot(label));
   if (undoStack.length > MAX_HISTORY) undoStack.shift();
   redoStack.length = 0;
@@ -365,7 +386,7 @@ function pushHistory(label = '편집') {
 const AUTOSAVE_STORAGE_KEY = 'donghwa_reels_autosave_v1';
 let autoSaveTimer = null;
 
-function buildSerializableProjectPayload() {
+function buildSerializableProjectPayload({ stripHeavyInlineMedia = false } = {}) {
   const { customLogoImg, ...cleanDesign } = state.design;
   const { _idleImg, _talkImg, _chromaImg, _chromaVideoEl, ...cleanAvatarPip } = state.avatarPip || createDefaultAvatarPipState();
   const cleanScenes = state.scenes.map(({ _voiceClip, overlays, ...rest }) => ({
@@ -375,56 +396,157 @@ function buildSerializableProjectPayload() {
       : {}),
   }));
   return {
-    version: 3,
+    version: 4,
     savedAt: Date.now(),
+    topicId: state.topicId || 'travel-vlog',
     product: state.product,
     design: cleanDesign,
     audio: state.audio,
     avatarPip: cleanAvatarPip,
     caption: $('igCaption') ? $('igCaption').value : state.caption,
     hashtags: $('igHashtags') ? $('igHashtags').value : state.hashtags,
-    assets: state.assets.map((a) => ({
-      id: a.id,
-      type: a.type || 'image',
-      name: a.name,
-      angle: a.angle,
-      duration: a.duration || null,
-      dataUrl: a.dataUrl,
-    })),
+    assets: state.assets.map((a) => {
+      const rawUrl = String(a.dataUrl || '');
+      const isBlobUrl = rawUrl.startsWith('blob:');
+      const isHugeDataUrl = stripHeavyInlineMedia && rawUrl.startsWith('data:') && rawUrl.length > 140000;
+      return {
+        id: a.id,
+        type: a.type || 'image',
+        name: a.name,
+        angle: a.angle,
+        duration: a.duration || null,
+        width: a.width || a.img?.naturalWidth || null,
+        height: a.height || a.img?.naturalHeight || null,
+        hasIdbMedia: true,
+        dataUrl: isBlobUrl || isHugeDataUrl ? '' : rawUrl,
+      };
+    }),
     scenes: cleanScenes,
     beatMarkers: [...(state.beatMarkers || [])],
   };
 }
 
+async function ensureAllAssetsPersistedInIdb() {
+  for (const a of state.assets) {
+    if (!a || !a.id || a._idbSaved) continue;
+    try {
+      if (a._rawFile) {
+        const ok = await putMediaBlob(a.id, a._rawFile, a.name, a._rawFile.type);
+        if (ok) a._idbSaved = true;
+      } else if (String(a.dataUrl || '').startsWith('data:')) {
+        const blob = dataUrlToBlob(a.dataUrl);
+        if (blob) {
+          const ok = await putMediaBlob(a.id, blob, a.name, blob.type);
+          if (ok) a._idbSaved = true;
+        }
+      } else if (String(a.dataUrl || '').startsWith('blob:')) {
+        const resp = await fetch(a.dataUrl);
+        if (resp.ok) {
+          const blob = await resp.blob();
+          const ok = await putMediaBlob(a.id, blob, a.name, blob.type || (a.type === 'video' ? 'video/mp4' : 'image/jpeg'));
+          if (ok) a._idbSaved = true;
+        }
+      }
+    } catch {
+      // ignore single asset persistence warning
+    }
+  }
+}
+
+function captureCompactStageThumb() {
+  try {
+    if (!canvas || !canvas.width || !canvas.height) return '';
+    const tw = canvas.width >= canvas.height ? 280 : 160;
+    const th = Math.max(90, Math.round((canvas.height / canvas.width) * tw));
+    const off = document.createElement('canvas');
+    off.width = tw;
+    off.height = th;
+    off.getContext('2d').drawImage(canvas, 0, 0, tw, th);
+    return off.toDataURL('image/jpeg', 0.72);
+  } catch {
+    return '';
+  }
+}
+
+let lastRollingAutoSaveMs = 0;
+
+async function flushWorkspaceAutoSaveNow() {
+  if ((state.isDemoMode && !state._hasUserEdits) || !state.scenes.length) return false;
+  try {
+    await ensureAllAssetsPersistedInIdb();
+    const idbPayload = buildSerializableProjectPayload({ stripHeavyInlineMedia: true });
+    const photoCount = state.assets.filter((a) => a.type !== 'video').length;
+    const videoCount = state.assets.filter((a) => a.type === 'video').length;
+    const topic = getTopicById(state.topicId);
+    const title = (state.product.name || topic?.shortName || '임시저장 프로젝트').trim();
+    const thumbDataUrl = captureCompactStageThumb();
+    const nowMs = Date.now();
+
+    const record = {
+      id: 'autosave_current',
+      title,
+      isAutoSave: true,
+      savedAt: nowMs,
+      cutCount: state.scenes.length,
+      photoCount,
+      videoCount,
+      durationSec: Number(getTotalDuration(state.scenes).toFixed(1)),
+      topicId: state.topicId,
+      topicName: topic?.shortName || '프로젝트',
+      thumbDataUrl,
+      payload: idbPayload,
+    };
+    await saveWorkspaceProjectRecord(record);
+
+    if (nowMs - lastRollingAutoSaveMs > 45000) {
+      lastRollingAutoSaveMs = nowMs;
+      await saveWorkspaceProjectRecord({
+        ...record,
+        id: 'autosave_prev',
+        title: `${title} (이전 시점 자동백업)`,
+      });
+    }
+
+    try {
+      localStorage.setItem(
+        AUTOSAVE_STORAGE_KEY,
+        JSON.stringify({
+          ...idbPayload,
+          _meta: { title, photoCount, videoCount, cutCount: state.scenes.length, savedAt: nowMs },
+        })
+      );
+    } catch {}
+
+    const now = new Date(nowMs);
+    const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    if ($('autoSaveIndicator')) {
+      $('autoSaveIndicator').textContent = `자동 저장 ${hhmm}`;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function scheduleAutoSave() {
-  if (state.isDemoMode || !state.scenes.length) return;
+  if ((state.isDemoMode && !state._hasUserEdits) || !state.scenes.length) return;
   clearTimeout(autoSaveTimer);
   autoSaveTimer = setTimeout(() => {
-    try {
-      const payload = buildSerializableProjectPayload();
-      try {
-        localStorage.setItem(AUTOSAVE_STORAGE_KEY, JSON.stringify(payload));
-      } catch {
-        // If huge base64 images exceed localStorage quota, save lightweight version preserving URLs + all edits
-        const lite = {
-          ...payload,
-          assets: payload.assets.filter((a) => !String(a.dataUrl || '').startsWith('data:') || a.dataUrl.length < 180000),
-        };
-        localStorage.setItem(AUTOSAVE_STORAGE_KEY, JSON.stringify(lite));
-      }
-      const now = new Date();
-      const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-      if ($('autoSaveIndicator')) $('autoSaveIndicator').textContent = `🟢 자동 저장 ${hhmm}`;
-    } catch {
-      // ignore private browsing quota errors
-    }
-  }, 1500);
+    autoSaveTimer = null;
+    flushWorkspaceAutoSaveNow();
+  }, 350);
 }
 
 async function restoreProjectFromData(data) {
+  if (!data) return { restoredCount: 0, sceneCount: 0, skippedVideos: 0 };
   stopPlayback();
   resetTransitionCache();
   state.isDemoMode = false;
+  if (data.topicId) {
+    state.topicId = data.topicId;
+    try { localStorage.setItem(LAST_TOPIC_STORAGE_KEY, data.topicId); } catch {}
+    applyTopicLabelsAndMode(getTopicById(data.topicId));
+  }
   state.product = { ...state.product, ...(data.product || {}) };
   const { customLogoImg: _ignoredLogo, ...loadedDesign } = data.design || {};
   state.design = { ...state.design, ...loadedDesign };
@@ -441,24 +563,54 @@ async function restoreProjectFromData(data) {
   let skippedVideos = 0;
   for (const a of data.assets || []) {
     const isVid = a.type === 'video' || /\.mp4($|\?)/i.test(String(a.dataUrl || a.name || ''));
+    const idbRec = a.id ? await getMediaBlobRecord(a.id) : null;
     if (isVid) {
       try {
-        const loaded = await loadVideoFromUrl(a.dataUrl, a.name || 'clip.mp4');
-        restoredAssets.push({ ...loaded, id: a.id || loaded.id, angle: a.angle });
+        if (idbRec?.blob) {
+          const freshBlobUrl = URL.createObjectURL(idbRec.blob);
+          const loaded = await loadVideoFromUrl(freshBlobUrl, a.name || idbRec.name || 'clip.mp4');
+          restoredAssets.push({
+            ...loaded,
+            id: a.id || loaded.id,
+            angle: a.angle,
+            duration: a.duration || loaded.duration,
+            _rawFile: idbRec.blob,
+            _idbSaved: true,
+          });
+        } else if (a.dataUrl && !String(a.dataUrl).startsWith('blob:')) {
+          const loaded = await loadVideoFromUrl(a.dataUrl, a.name || 'clip.mp4');
+          restoredAssets.push({ ...loaded, id: a.id || loaded.id, angle: a.angle });
+        } else {
+          skippedVideos++;
+        }
       } catch {
         skippedVideos++;
       }
-    } else if (a.dataUrl) {
+    } else {
       try {
-        const img = await loadImageFromDataUrl(a.dataUrl);
-        restoredAssets.push({ ...a, type: 'image', img });
+        let imgDataUrl = a.dataUrl || '';
+        if (idbRec?.blob) {
+          imgDataUrl = await fileToDataUrl(idbRec.blob);
+        }
+        if (imgDataUrl) {
+          const img = await loadImageFromDataUrl(imgDataUrl);
+          restoredAssets.push({
+            ...a,
+            type: 'image',
+            dataUrl: imgDataUrl,
+            img,
+            width: img.naturalWidth || a.width || 1080,
+            height: img.naturalHeight || a.height || 1920,
+            _rawFile: idbRec?.blob || null,
+            _idbSaved: Boolean(idbRec?.blob),
+          });
+        }
       } catch {}
     }
   }
 
   state.assets = restoredAssets;
   state.scenes = data.scenes || [];
-  // Preload any animated GIF/WebP stickers saved in scenes
   for (const sc of state.scenes) {
     for (const ov of sc.overlays || []) {
       if (ov.type === 'gif-sticker' && ov.dataUrl) {
@@ -493,6 +645,16 @@ async function restoreProjectFromData(data) {
   redoStack.length = 0;
   updateUndoRedoButtons();
 
+  for (const a of state.assets) {
+    if (a.type === 'video' && a.videoEl) {
+      try {
+        const targetT = Math.min(Math.max(0.04, Number(state.scenes.find((s) => s.assetId === a.id)?.clipStart) || 0.04), Math.max(0.04, (a.duration || 1) - 0.05));
+        a.videoEl.addEventListener('seeked', () => drawCurrent(), { once: true });
+        a.videoEl.currentTime = targetT;
+      } catch {}
+    }
+  }
+
   syncAllControlsFromState();
   if (typeof syncAvatarPipUiFromState === 'function') syncAvatarPipUiFromState();
   applyAudioAndFxState();
@@ -508,22 +670,47 @@ async function restoreProjectFromData(data) {
   return { restoredCount: restoredAssets.length, sceneCount: state.scenes.length, skippedVideos };
 }
 
-function checkAutoSaveRecoveryBanner() {
+async function getBestAutoSavePayload() {
+  const idbAuto = await getWorkspaceProjectRecord('autosave_current');
+  if (idbAuto?.payload?.scenes?.length) {
+    return { record: idbAuto, payload: idbAuto.payload };
+  }
   try {
     const raw = localStorage.getItem(AUTOSAVE_STORAGE_KEY);
-    if (!raw) return;
-    const data = JSON.parse(raw);
-    if (!data?.scenes?.length) return;
-    const banner = $('autoSaveRestoreBanner');
-    if (!banner) return;
-    const dt = data.savedAt ? new Date(data.savedAt) : null;
-    const timeLabel = dt ? `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}` : '';
-    const prodLabel = data.product?.name || '최근 프로젝트';
-    if ($('autoSaveRestoreText')) {
-      $('autoSaveRestoreText').textContent = `🕒 자동 저장된 작업 발견: [${prodLabel}] (${data.scenes.length}컷${timeLabel ? ` · ${timeLabel} 저장` : ''})`;
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed?.scenes?.length) return { record: parsed._meta || null, payload: parsed };
     }
-    banner.classList.remove('hidden');
   } catch {}
+  return null;
+}
+
+async function checkAutoSaveRecoveryBanner() {
+  try {
+    const found = await getBestAutoSavePayload();
+    if (!found) return false;
+    const { record, payload } = found;
+    const banner = $('autoSaveRestoreBanner');
+    const txt = $('autoSaveRestoreText');
+    const savedTime = record?.savedAt || payload?.savedAt || Date.now();
+    const d = new Date(savedTime);
+    const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    const pName = record?.title || payload?.product?.name || '최근 프로젝트';
+    const pCnt = record?.photoCount ?? (payload.assets || []).filter((a) => a.type !== 'video').length;
+    const vCnt = record?.videoCount ?? (payload.assets || []).filter((a) => a.type === 'video').length;
+    const mediaTag = [pCnt ? `사진 ${pCnt}장` : '', vCnt ? `영상 ${vCnt}개` : ''].filter(Boolean).join('·') || `${payload.scenes.length}컷`;
+    if (txt) {
+      txt.textContent = `🕒 자동 저장된 작업 발견: [${pName}] (${mediaTag} · ${payload.scenes.length}컷 · ${hhmm}) — 사진·영상 원본 그대로 이어서 편집할까요?`;
+    }
+    if ($('btnWizardResumeAutoSave')) {
+      $('btnWizardResumeAutoSave').classList.remove('hidden');
+      $('btnWizardResumeAutoSave').textContent = `♻️ 이전 작업 이어하기 (${mediaTag})`;
+    }
+    if (banner) banner.classList.remove('hidden');
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function applySnapshot(snap) {
@@ -629,8 +816,43 @@ function syncAllControlsFromState() {
     const w = Number(state.design.subtitleWeight || 0);
     $('subtitleWeightVal').textContent = w > 0 ? `${w}` : '자동';
   }
-  if ($('subtitleBgOpacity')) $('subtitleBgOpacity').value = Number(state.design.subtitleBgOpacity ?? 78);
-  if ($('subtitleBgOpacityVal')) $('subtitleBgOpacityVal').textContent = `${Number(state.design.subtitleBgOpacity ?? 78)}%`;
+  if ($('subtitleBgOpacity')) $('subtitleBgOpacity').value = Number(state.design.subtitleBgOpacity ?? 72);
+  if ($('subtitleBgOpacityVal')) $('subtitleBgOpacityVal').textContent = `${Number(state.design.subtitleBgOpacity ?? 72)}%`;
+  const boxOn = Boolean(state.design.subtitleBoxEnabled);
+  if ($('chkSubtitleBoxEnabled')) $('chkSubtitleBoxEnabled').checked = boxOn;
+  if ($('subtitleBgBoxControls')) $('subtitleBgBoxControls').classList.toggle('hidden', !boxOn);
+  if ($('subtitleBoxStatePill')) {
+    $('subtitleBoxStatePill').textContent = boxOn
+      ? `배경 박스 ON (${Number(state.design.subtitleBgOpacity ?? 72)}%)`
+      : '기본: 글자만 깔끔';
+  }
+  if ($('subtitleBoxShape')) $('subtitleBoxShape').value = state.design.subtitleBoxShape || 'rounded';
+  if ($('subtitleBoxRadius')) $('subtitleBoxRadius').value = state.design.subtitleBoxRadius || 'round';
+  if ($('subtitleBoxColor')) $('subtitleBoxColor').value = state.design.subtitleBoxColor || '#0b0d14';
+  if ($('subtitleBgOpacityQuick')) $('subtitleBgOpacityQuick').value = Number(state.design.subtitleBgOpacity ?? 72);
+  if ($('subtitleBgOpacityQuickVal')) $('subtitleBgOpacityQuickVal').textContent = `${Number(state.design.subtitleBgOpacity ?? 72)}%`;
+  if ($('subtitleBoxSwatches')) {
+    const curCol = (state.design.subtitleBoxColor || '#0b0d14').toLowerCase();
+    $('subtitleBoxSwatches').querySelectorAll('.sub-box-swatch').forEach((sw) => {
+      const target = sw.dataset.boxColor === 'accent' ? (state.design.accentColor || '').toLowerCase() : (sw.dataset.boxColor || '').toLowerCase();
+      sw.classList.toggle('active', target === curCol);
+    });
+  }
+  const endMode = state.design.endingApplyMode || 'last-only';
+  if ($('endingApplyMode')) $('endingApplyMode').value = endMode;
+  if ($('chkSyncEndingHeadline')) $('chkSyncEndingHeadline').checked = state.design.syncEndingHeadline !== false;
+  if ($('chkShowEndingPill')) $('chkShowEndingPill').checked = state.design.showEndingPill !== false;
+  if ($('btnMarkCurrentAsEnding')) $('btnMarkCurrentAsEnding').classList.toggle('hidden', endMode !== 'selected-cut');
+  if ($('endingTargetCutBadge')) {
+    if (endMode === 'off') {
+      $('endingTargetCutBadge').textContent = '사용 안 함';
+    } else if (endMode === 'selected-cut') {
+      const tIdx = state.scenes.findIndex((s) => s.isEndingTarget);
+      $('endingTargetCutBadge').textContent = tIdx >= 0 ? `${tIdx + 1}번 컷 고정` : '지정 컷 선택';
+    } else {
+      $('endingTargetCutBadge').textContent = `마지막(${Math.max(1, state.scenes.length)}번) 컷 고정`;
+    }
+  }
   if ($('subtitleAnimSpeed')) $('subtitleAnimSpeed').value = Number(state.design.subtitleAnimSpeed || 1.0);
   if ($('subtitleAnimSpeedVal')) $('subtitleAnimSpeedVal').textContent = `${Number(state.design.subtitleAnimSpeed || 1.0).toFixed(1)}x`;
   if ($('transitionDuration')) $('transitionDuration').value = Number(state.design.transitionDuration || 0.42);
@@ -1371,7 +1593,56 @@ function startSceneTrimDrag(e, scene, side, chip, sceneStartSec) {
   window.addEventListener('pointercancel', onUp);
 }
 
+function enforceFinalCutEndingRule() {
+  if (!state.scenes.length) return;
+  const mode = state.design.endingApplyMode || 'last-only';
+  const ctaText = String(state.product.cta || '').trim();
+  const syncHead = state.design.syncEndingHeadline !== false;
+
+  if (mode === 'last-only') {
+    const lastIdx = state.scenes.length - 1;
+    let movedEndingFromMiddle = false;
+    state.scenes.forEach((sc, idx) => {
+      sc.isEndingTarget = idx === lastIdx;
+      if (idx < lastIdx) {
+        if (sc.role === 'cta') {
+          sc.role = idx === 0 ? 'hook' : 'detail';
+        }
+        if (sc._isAutoEndingHeadline || (ctaText && sc.headline === ctaText && state.scenes.length > 1)) {
+          sc.headline = sc._beforeEndingHeadline || '';
+          sc._isAutoEndingHeadline = false;
+          movedEndingFromMiddle = true;
+        }
+      }
+    });
+    const lastSc = state.scenes[lastIdx];
+    if (lastSc && !lastSc.isEndcard) {
+      if (state.scenes.length > 1 || lastSc.role !== 'hook') {
+        lastSc.role = 'cta';
+      }
+      if (syncHead && ctaText && (movedEndingFromMiddle || !String(lastSc.headline || '').trim() || lastSc._isAutoEndingHeadline)) {
+        if (!lastSc._isAutoEndingHeadline && lastSc.headline && lastSc.headline !== ctaText) {
+          lastSc._beforeEndingHeadline = lastSc.headline;
+        }
+        lastSc.headline = ctaText;
+        lastSc._isAutoEndingHeadline = true;
+      }
+    }
+  }
+  if ($('endingTargetCutBadge')) {
+    if (mode === 'off') {
+      $('endingTargetCutBadge').textContent = '사용 안 함';
+    } else if (mode === 'selected-cut') {
+      const tIdx = state.scenes.findIndex((s) => s.isEndingTarget);
+      $('endingTargetCutBadge').textContent = tIdx >= 0 ? `${tIdx + 1}번 컷 고정` : '지정 컷 선택';
+    } else {
+      $('endingTargetCutBadge').textContent = `마지막(${state.scenes.length}번) 컷 고정`;
+    }
+  }
+}
+
 function renderSceneTimeline() {
+  enforceFinalCutEndingRule();
   const wrap = $('sceneTimeline');
   wrap.innerHTML = '';
   timelineSegments = [];
@@ -1705,58 +1976,137 @@ function syncActiveCueFromHeadline(scene, newText) {
   }
 }
 
-// Unified Inline Multi-Cue Timed Subtitle List Renderer (Merged right under 메인 자막!)
+function syncActiveCueFromSubtext(scene, newSub) {
+  if (!scene) return;
+  scene.subtext = newSub;
+  if (Array.isArray(scene.subCues) && scene.subCues.length > 0) {
+    const activeCue = getActiveSubCueForScene(scene);
+    if (activeCue) activeCue.subtext = newSub;
+    renderSceneSubCueList(scene);
+  }
+}
+
+function computeSceneGlobalStartSec(sceneId) {
+  let acc = 0;
+  for (const sc of state.scenes) {
+    if (sc.id === sceneId) break;
+    acc += Math.max(0.2, Number(sc.duration) || 2.5);
+  }
+  return acc;
+}
+
+// Unified Inline Multi-Cue Timed Subtitle List Renderer (Supports BOTH Main + Subtext & Clip-Local vs Global Time Guide!)
 function renderSceneSubCueList(scene) {
   const list = $('sceneSubCueList');
   const badge = $('sceneSubCueCountBadge');
   const box = $('sceneSubCueInlineBox');
+  const guide = $('subCueTimeGuide');
   if (!list || !scene) return;
   const cues = Array.isArray(scene.subCues) ? scene.subCues : [];
   if (box) box.classList.toggle('hidden', cues.length === 0);
+  const scIdx = Math.max(0, state.scenes.findIndex((s) => s.id === scene.id));
+  const maxDur = Math.max(0.2, Number(scene.duration) || 3);
+  const sceneStartSec = computeSceneGlobalStartSec(scene.id);
+  const totalDur = getTotalDuration(state.scenes);
+
   if (badge) {
-    badge.textContent = cues.length ? `⏱️ 분할 자막 ${cues.length}구간 (위 입력창 수정 시 즉시 반영)` : '단일 자막';
+    badge.textContent = cues.length
+      ? `⏱️ 이 컷(${maxDur.toFixed(1)}초) 초단위 분할 자막 ${cues.length}구간`
+      : '단일 자막';
+  }
+  if (guide && cues.length > 0) {
+    guide.innerHTML =
+      `💡 <strong>시간 기준 안내:</strong> 아래 숫자는 전체 영상(${totalDur.toFixed(1)}초) 기준이 아니라 ` +
+      `<strong>현재 선택한 ${scIdx + 1}번 컷(0.0 ~ ${maxDur.toFixed(1)}초) 안에서의 시간</strong>입니다. ` +
+      `구간마다 <strong>메인 + 보조 자막</strong>을 함께 바꿀 수 있으며, 옆 배지에 실제 전체 영상 시점도 자동 표시됩니다.`;
   }
   if (!cues.length) {
     list.innerHTML = '';
     return;
   }
   list.innerHTML = '';
-  const maxDur = Math.max(0.2, Number(scene.duration) || 3);
   cues.forEach((cue, idx) => {
+    const cStart = Number(cue.start || 0);
+    const cEnd = Number(cue.end || maxDur);
+    const gStart = (sceneStartSec + cStart).toFixed(1);
+    const gEnd = (sceneStartSec + cEnd).toFixed(1);
     const row = document.createElement('div');
     row.className = 'subcue-row';
     row.innerHTML = `
-      <div class="subcue-times">
+      <div class="subcue-times" style="flex-wrap:wrap;gap:4px;">
         <span>#${idx + 1}</span>
-        <input type="number" class="cue-start" min="0" max="${maxDur}" step="0.1" value="${Number(cue.start || 0).toFixed(1)}" />
+        <input type="number" class="cue-start" min="0" max="${maxDur}" step="0.1" value="${cStart.toFixed(1)}" aria-label="${idx + 1}구간 시작 초 (이 컷 기준)" />
         <span>~</span>
-        <input type="number" class="cue-end" min="0.1" max="${maxDur}" step="0.1" value="${Number(cue.end || maxDur).toFixed(1)}" />
+        <input type="number" class="cue-end" min="0.1" max="${maxDur}" step="0.1" value="${cEnd.toFixed(1)}" aria-label="${idx + 1}구간 끝 초 (이 컷 기준)" />
         <span>초</span>
+        <span class="subcue-global-pill" title="전체 영상 처음(0.0초)부터 따졌을 때 실제로 화면에 보이는 시점입니다">전체 영상 ${gStart}~${gEnd}초</span>
         <button type="button" class="btn btn-danger btn-xs cue-del" style="margin-left:auto;">삭제</button>
       </div>
-      <input type="text" class="subcue-text-input cue-text" value="${String(cue.text || '').replace(/"/g, '&quot;')}" placeholder="자막 내용 ([대괄호] 강조)" />
+      <div class="subcue-dual-inputs">
+        <div class="subcue-field-line">
+          <span class="subcue-field-tag">메인</span>
+          <input type="text" class="subcue-text-input cue-text" value="${String(cue.text || '').replace(/"/g, '&quot;')}" placeholder="이 구간 메인 자막 ([대괄호] 강조)" />
+        </div>
+        <div class="subcue-field-line">
+          <span class="subcue-field-tag">보조</span>
+          <input type="text" class="subcue-text-input cue-subtext" value="${String(cue.subtext ?? '').replace(/"/g, '&quot;')}" placeholder="이 구간 보조 자막 (컷 안 자르고 같이 변경!)" />
+        </div>
+      </div>
     `;
     const startInp = row.querySelector('.cue-start');
     const endInp = row.querySelector('.cue-end');
     const textInp = row.querySelector('.cue-text');
+    const subInp = row.querySelector('.cue-subtext');
+    const globalPill = row.querySelector('.subcue-global-pill');
     const delBtn = row.querySelector('.cue-del');
+    const refreshGlobalPill = () => {
+      if (globalPill) {
+        globalPill.textContent = `전체 영상 ${(sceneStartSec + Number(cue.start || 0)).toFixed(1)}~${(sceneStartSec + Number(cue.end || maxDur)).toFixed(1)}초`;
+      }
+    };
+    const seekToThisCue = () => {
+      state.playback.currentTime = Math.max(0, sceneStartSec + Number(cue.start || 0) + 0.04);
+      updateTimelinePlayhead(false);
+    };
     startInp.addEventListener('input', (e) => {
       pushSceneEditHistory('다중 자막 시간');
       cue.start = Math.max(0, Number(e.target.value) || 0);
+      refreshGlobalPill();
+      seekToThisCue();
       drawCurrent();
     });
     endInp.addEventListener('input', (e) => {
       pushSceneEditHistory('다중 자막 시간');
       cue.end = Math.max(cue.start + 0.1, Number(e.target.value) || maxDur);
+      refreshGlobalPill();
+      drawCurrent();
+    });
+    textInp.addEventListener('focus', () => {
+      seekToThisCue();
       drawCurrent();
     });
     textInp.addEventListener('input', (e) => {
-      pushSceneEditHistory('다중 자막 텍스트');
+      pushSceneEditHistory('다중 자막 메인 텍스트');
       cue.text = e.target.value;
       if (idx === 0) {
         scene.headline = e.target.value;
         if ($('sceneHeadline')) $('sceneHeadline').value = e.target.value;
       }
+      seekToThisCue();
+      drawCurrent();
+    });
+    subInp.addEventListener('focus', () => {
+      seekToThisCue();
+      drawCurrent();
+    });
+    subInp.addEventListener('input', (e) => {
+      pushSceneEditHistory('다중 자막 보조 텍스트');
+      cue.subtext = e.target.value;
+      if (idx === 0) {
+        scene.subtext = e.target.value;
+        if ($('sceneSubtext')) $('sceneSubtext').value = e.target.value;
+      }
+      seekToThisCue();
       drawCurrent();
     });
     delBtn.addEventListener('click', () => {
@@ -2673,11 +3023,39 @@ function saveCustomBrandKits(kits) {
   } catch {}
 }
 
+const HIDDEN_BUILTIN_KITS_KEY = 'chalkip_hidden_builtin_kits_v1';
+
+function loadHiddenBuiltinKitIds() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(HIDDEN_BUILTIN_KITS_KEY) || '[]');
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveHiddenBuiltinKitIds(ids) {
+  try {
+    localStorage.setItem(HIDDEN_BUILTIN_KITS_KEY, JSON.stringify(ids));
+  } catch {}
+}
+
 function renderBrandKitList() {
   const wrap = $('brandKitList');
   if (!wrap) return;
   wrap.innerHTML = '';
-  const allKits = [...BUILTIN_BRAND_KITS, ...loadCustomBrandKits()];
+  const hiddenBuiltins = loadHiddenBuiltinKitIds();
+  const visibleBuiltins = BUILTIN_BRAND_KITS.filter((k) => !hiddenBuiltins.includes(k.id));
+  const allKits = [...visibleBuiltins, ...loadCustomBrandKits()];
+
+  if (!allKits.length) {
+    const emptyDiv = document.createElement('div');
+    emptyDiv.className = 'hint';
+    emptyDiv.style.margin = '4px 0';
+    emptyDiv.textContent = '저장된 브랜드 키트가 없습니다. 아래에서 나만의 키트를 저장해 보세요.';
+    wrap.appendChild(emptyDiv);
+  }
+
   allKits.forEach((kit) => {
     const row = document.createElement('div');
     row.className = 'brand-kit-item';
@@ -2686,11 +3064,20 @@ function renderBrandKitList() {
         <span class="brand-kit-dot" style="background:${kit.design?.accentColor || '#D4AF37'}"></span>
         <span>${kit.name}<span class="brand-kit-sub">${kit.desc || '사용자 저장 키트'}</span></span>
       </button>
-      ${kit.builtin ? '' : '<button type="button" class="btn btn-ghost btn-xs brand-kit-del" title="키트 삭제">✕</button>'}
+      <button type="button" class="btn btn-ghost btn-xs brand-kit-del" title="이 브랜드 키트 삭제">✕</button>
     `;
     row.querySelector('.brand-kit-apply').addEventListener('click', () => {
       pushHistory(`브랜드 키트(${kit.name})`);
       Object.assign(state.design, kit.design || {});
+      if (kit.design?.subtitleStyle && ['glass-pill', 'neon-bar', 'cinema-box'].includes(kit.design.subtitleStyle)) {
+        state.design.subtitleBoxEnabled = true;
+        state.design.subtitleBoxShape =
+          kit.design.subtitleStyle === 'glass-pill'
+            ? 'full-pill'
+            : kit.design.subtitleStyle === 'neon-bar'
+            ? 'point-bar'
+            : 'rounded';
+      }
       if (kit.audio) Object.assign(state.audio, kit.audio);
       if (kit.brandName) state.settings.brandName = kit.brandName;
       if (kit.igHandle) state.settings.igHandle = kit.igHandle;
@@ -2702,14 +3089,34 @@ function renderBrandKitList() {
     const delBtn = row.querySelector('.brand-kit-del');
     if (delBtn) {
       delBtn.addEventListener('click', () => {
-        const next = loadCustomBrandKits().filter((k) => k.id !== kit.id);
-        saveCustomBrandKits(next);
+        if (kit.builtin) {
+          const nextHidden = [...new Set([...loadHiddenBuiltinKitIds(), kit.id])];
+          saveHiddenBuiltinKitIds(nextHidden);
+        } else {
+          const next = loadCustomBrandKits().filter((k) => k.id !== kit.id);
+          saveCustomBrandKits(next);
+        }
         renderBrandKitList();
-        showToast(`🗑️ [${kit.name}] 브랜드 키트가 삭제되었습니다.`);
+        showToast(`🗑️ [${kit.name}] 키트를 목록에서 삭제했습니다.`);
       });
     }
     wrap.appendChild(row);
   });
+
+  if (hiddenBuiltins.length > 0) {
+    const restoreBtn = document.createElement('button');
+    restoreBtn.type = 'button';
+    restoreBtn.className = 'flow-mini-link';
+    restoreBtn.style.alignSelf = 'flex-end';
+    restoreBtn.style.marginTop = '4px';
+    restoreBtn.textContent = `↻ 숨긴 기본 예시 복원 (${hiddenBuiltins.length})`;
+    restoreBtn.addEventListener('click', () => {
+      saveHiddenBuiltinKitIds([]);
+      renderBrandKitList();
+      showToast('기본 브랜드 키트 예시를 다시 복원했습니다.');
+    });
+    wrap.appendChild(restoreBtn);
+  }
 }
 
 if ($('btnSaveBrandKit')) {
@@ -3037,16 +3444,29 @@ function loadVideoAssetFromFile(file) {
     video.playsInline = true;
     video.loop = true;
     video.preload = 'auto';
-    video.onloadeddata = () => {
-      resolve({
+    let done = false;
+    const settle = () => {
+      if (done) return;
+      done = true;
+      const asset = {
         id: `vid_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         type: 'video',
         name: file.name,
         dataUrl: url,
         duration: video.duration || 5,
         videoEl: video,
+        _rawFile: file,
+      };
+      putMediaBlob(asset.id, file, file.name, file.type).then((ok) => {
+        if (ok) asset._idbSaved = true;
       });
+      try {
+        video.addEventListener('seeked', () => drawCurrent(), { once: true });
+        video.currentTime = Math.min(0.05, Math.max(0.01, (video.duration || 1) * 0.02));
+      } catch {}
+      resolve(asset);
     };
+    video.onloadeddata = settle;
     video.onerror = () => reject(new Error(`비디오 로드 실패: ${file.name}`));
     video.src = url;
   });
@@ -3106,14 +3526,20 @@ async function handleFiles(files, forceSlice = false) {
         videoCount += 1;
       } else {
         const asset = await loadAssetFromFile(f);
+        asset._rawFile = f;
         const isTallDetail = asset.img.naturalHeight > asset.img.naturalWidth * 1.85;
         if (forceSlice || isTallDetail) {
           const slices = await sliceLongDetailImage(f, 6);
+          for (const sl of slices) {
+            const b = dataUrlToBlob(sl.dataUrl);
+            if (b) putMediaBlob(sl.id, b, sl.name, 'image/jpeg').then((ok) => { if (ok) sl._idbSaved = true; });
+          }
           state.assets.push(...slices);
           newlyAddedAssets.push(...slices);
           addedCount += slices.length;
           slicedCount += slices.length;
         } else {
+          putMediaBlob(asset.id, f, f.name, f.type).then((ok) => { if (ok) asset._idbSaved = true; });
           state.assets.push(asset);
           newlyAddedAssets.push(asset);
           addedCount += 1;
@@ -3214,6 +3640,7 @@ async function handleFiles(files, forceSlice = false) {
   renderSceneTimeline();
   renderSceneInspector();
   drawCurrent();
+  flushWorkspaceAutoSaveNow();
 
   const msg = videoCount
     ? `동영상 ${videoCount}개를 타임라인에 추가했습니다! (기존 컷 자막 유지 · 총 ${totalSec.toFixed(1)}초)`
@@ -3719,7 +4146,11 @@ $('sceneHeadline').addEventListener('input', (e) => {
   if (scene) syncActiveCueFromHeadline(scene, e.target.value);
   updateSelectedScene('headline', e.target.value);
 });
-$('sceneSubtext').addEventListener('input', (e) => updateSelectedScene('subtext', e.target.value));
+$('sceneSubtext').addEventListener('input', (e) => {
+  const scene = state.scenes.find((s) => s.id === state.selectedSceneId);
+  if (scene) syncActiveCueFromSubtext(scene, e.target.value);
+  updateSelectedScene('subtext', e.target.value);
+});
 $('sceneNarration').addEventListener('input', (e) => updateSelectedScene('narration', e.target.value));
 $('sceneMotion').addEventListener('change', (e) => updateSelectedScene('motion', e.target.value));
 if ($('sceneSfx')) $('sceneSfx').addEventListener('change', (e) => updateSelectedScene('sfx', e.target.value));
@@ -5095,10 +5526,15 @@ if ($('btnAddSubCue')) {
     pushHistory('다중 자막 추가');
     if (!Array.isArray(scene.subCues)) scene.subCues = [];
     const dur = Math.max(0.4, Number(scene.duration) || 3);
-    const info = getSceneAtTime(state.scenes, state.playback.currentTime);
-    const startT = info && info.scene.id === scene.id ? Number(Math.min(dur - 0.3, info.localTime).toFixed(1)) : 0;
-    const endT = Number(Math.min(dur, startT + Math.max(0.8, dur / 2)).toFixed(1));
-    scene.subCues.push({ start: startT, end: endT, text: scene.subCues.length === 0 ? scene.headline || '첫 번째 자막' : '다음 자막 입력' });
+    const lastCue = scene.subCues[scene.subCues.length - 1];
+    const startT = lastCue ? Number(Math.min(dur - 0.2, Number(lastCue.end) || 0).toFixed(1)) : 0;
+    const endT = Number(Math.min(dur, Math.max(startT + 0.5, startT + dur / 2)).toFixed(1));
+    scene.subCues.push({
+      start: startT,
+      end: endT,
+      text: scene.subCues.length === 0 ? scene.headline || '첫 번째 메인 자막' : '다음 구간 메인 자막',
+      subtext: scene.subCues.length === 0 ? scene.subtext || '' : '',
+    });
     scene.subCues.sort((a, b) => a.start - b.start);
     if ($('foldSceneSubCues')) $('foldSceneSubCues').open = true;
     renderSceneSubCueList(scene);
@@ -5111,32 +5547,39 @@ if ($('btnAutoSplitSubCues')) {
     const scene = state.scenes.find((s) => s.id === state.selectedSceneId);
     if (!scene) return;
     const sourceText = (scene.narration || scene.headline || '').replace(/\n/g, ' ').trim();
-    if (!sourceText) {
-      showToast('자동 분배할 자막이나 나레이션 대본을 먼저 입력해 주세요.');
-      return;
-    }
-    const rawParts = sourceText
-      .split(/[.!?·,]|\s{2,}/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    let chunks = rawParts;
-    if (chunks.length < 2) {
-      const words = sourceText.split(/\s+/);
-      const mid = Math.ceil(words.length / 2);
-      chunks = [words.slice(0, mid).join(' '), words.slice(mid).join(' ')].filter(Boolean);
+    let chunks = [];
+    if (sourceText) {
+      const rawParts = sourceText
+        .split(/[.!?·,]|\s{2,}/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      chunks = rawParts;
+      if (chunks.length < 2) {
+        const words = sourceText.split(/\s+/).filter(Boolean);
+        if (words.length >= 2) {
+          const mid = Math.ceil(words.length / 2);
+          chunks = [words.slice(0, mid).join(' '), words.slice(mid).join(' ')];
+        } else {
+          chunks = [sourceText, '두 번째 구간 메인 자막'];
+        }
+      }
+    } else {
+      chunks = ['첫 번째 구간 메인 자막', '두 번째 구간 메인 자막'];
     }
     const dur = Math.max(0.6, Number(scene.duration) || 3);
     const step = dur / Math.max(1, chunks.length);
-    pushHistory('자막 자동 분배');
+    pushHistory('초단위 분할 자막 생성');
+    scene.showSubtitle = true;
     scene.subCues = chunks.map((text, idx) => ({
       start: Number((idx * step).toFixed(2)),
       end: Number(((idx + 1) * step).toFixed(2)),
       text,
+      subtext: idx === 0 ? scene.subtext || '' : '',
     }));
     if ($('foldSceneSubCues')) $('foldSceneSubCues').open = true;
     renderSceneSubCueList(scene);
     drawCurrent();
-    showToast(`⚡ ${chunks.length}개 타이밍 자막으로 자동 분배했습니다!`);
+    showToast(`⏱️ 컷을 자르지 않고 ${chunks.length}개 초단위 구간(메인+보조 자막)으로 나누었습니다!`);
   });
 }
 
@@ -5991,6 +6434,7 @@ if ($('btnActivateLicense')) {
       return;
     }
     activeLicense = res;
+    saveAccountProfile({ licenseKey: res.key });
     if ($('inputLicenseKey')) $('inputLicenseKey').value = '';
     if ($('licenseFeedback')) {
       $('licenseFeedback').textContent = `✅ ${res.label} 활성화 완료! (${res.expiresLabel})`;
@@ -6008,6 +6452,7 @@ if ($('btnActivateLicense')) {
 if ($('btnDeactivateLicense')) {
   $('btnDeactivateLicense').addEventListener('click', () => {
     activeLicense = deactivateLicenseKey();
+    saveAccountProfile({ licenseKey: '' });
     applyUiMode('easy', false);
     refreshLicenseUi();
     showToast('🆓 무료 체험판 모드로 전환되었습니다 (워터마크 및 제한 테스트 가능).');
@@ -6526,12 +6971,18 @@ function loadVideoFromUrl(url, name) {
     video.playsInline = true;
     video.loop = false;
     video.preload = 'auto';
-    video.crossOrigin = 'anonymous';
+    if (!/^blob:|^data:/i.test(String(url || ''))) {
+      video.crossOrigin = 'anonymous';
+    }
     let settled = false;
     const finishOk = () => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      try {
+        video.addEventListener('seeked', () => drawCurrent(), { once: true });
+        video.currentTime = Math.min(0.05, Math.max(0.01, (video.duration || 1) * 0.02));
+      } catch {}
       resolve({
         id: `vid_${name.replace(/\W/g, '_')}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         type: 'video',
@@ -6690,6 +7141,63 @@ async function loadBf1002rProject() {
 
 if ($('btnLoadBf1002r')) {
   $('btnLoadBf1002r').addEventListener('click', loadBf1002rProject);
+}
+
+async function loadMixedVideoAndPhotoSample() {
+  document.querySelectorAll('.topbar-dropdown').forEach((d) => d.classList.add('hidden'));
+  stopPlayback();
+  showToast('🎬 실제 MP4 영상 + 고화질 사진 혼합 샘플을 불러오는 중입니다…', 2600);
+  try {
+    const resp = await fetch('projects/bf1002r_720p/cut01.mp4');
+    if (!resp.ok) throw new Error('샘플 MP4 클립을 찾을 수 없습니다.');
+    const mp4Blob = await resp.blob();
+    const mp4File = new File([mp4Blob], '02_sample_motion_clip.mp4', { type: 'video/mp4' });
+
+    const off = document.createElement('canvas');
+    off.width = 1080;
+    off.height = 1920;
+    const octx = off.getContext('2d');
+    const grad = octx.createLinearGradient(0, 0, 1080, 1920);
+    grad.addColorStop(0, '#1e293b');
+    grad.addColorStop(0.5, '#334155');
+    grad.addColorStop(1, '#0f172a');
+    octx.fillStyle = grad;
+    octx.fillRect(0, 0, 1080, 1920);
+    octx.fillStyle = 'rgba(250, 204, 21, 0.22)';
+    octx.beginPath();
+    octx.arc(540, 660, 340, 0, Math.PI * 2);
+    octx.fill();
+    octx.fillStyle = '#f8fafc';
+    octx.textAlign = 'center';
+    octx.font = '800 68px "Pretendard Variable", sans-serif';
+    octx.fillText('CHALKIP PHOTO CUT #1', 540, 680);
+    const jpgBlob = await new Promise((res) => off.toBlob(res, 'image/jpeg', 0.9));
+    const photoFile = new File([jpgBlob], '01_sample_intro_photo.jpg', { type: 'image/jpeg' });
+
+    pushHistory('영상+사진 혼합 샘플');
+    state.isDemoMode = false;
+    state.assets = [];
+    state.scenes = [];
+    await handleFiles([photoFile, mp4File]);
+    if (state.scenes[0]) {
+      state.scenes[0].headline = '사진과 실제 MP4 영상을 한 번에';
+      state.scenes[0].subtext = '새로고침해도 원본 그대로 유지됩니다';
+    }
+    if (state.scenes[1]) {
+      state.scenes[1].headline = '실제 MP4 클립 편집 · 초단위 분할 가능';
+      state.scenes[1].subtext = '우측 패널에서 메인+보조 자막을 같이 수정해 보세요';
+    }
+    renderSceneTimeline();
+    renderSceneInspector();
+    drawCurrent();
+    await flushWorkspaceAutoSaveNow();
+  } catch (err) {
+    showToast(`혼합 샘플 불러오기 안내: ${err.message}`, 4200);
+  }
+}
+
+if ($('btnLoadMixedVideoSample')) {
+  $('btnLoadMixedVideoSample').addEventListener('click', loadMixedVideoAndPhotoSample);
 }
 
 async function loadForceBumperProject() {
@@ -7017,12 +7525,15 @@ $('inputLoadProject').addEventListener('change', async (e) => {
 if ($('btnRestoreAutoSave')) {
   $('btnRestoreAutoSave').addEventListener('click', async () => {
     try {
-      const raw = localStorage.getItem(AUTOSAVE_STORAGE_KEY);
-      if (!raw) return;
-      const data = JSON.parse(raw);
-      const res = await restoreProjectFromData(data);
+      const found = await getBestAutoSavePayload();
+      if (!found?.payload) {
+        showToast('복구할 자동 저장 작업이 없습니다.');
+        return;
+      }
+      const res = await restoreProjectFromData(found.payload);
       $('autoSaveRestoreBanner')?.classList.add('hidden');
-      showToast(`♻️ 이전 자동 저장 작업이 복구되었습니다! (${res.restoredCount}개 소재 · ${res.sceneCount}컷)`, 4000);
+      $('topicWizardModal')?.classList.add('hidden');
+      showToast(`♻️ 이전 자동 저장 작업이 사진·영상 원본 그대로 복구되었습니다! (${res.restoredCount}개 소재 · ${res.sceneCount}컷)`, 4400);
     } catch (err) {
       showToast(`자동 저장 복구 실패: ${err.message}`, 4000);
     }
@@ -7059,7 +7570,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   closeAllTopbarMenus();
-  ['settingsModal', 'exportModal', 'thumbnailModal', 'licenseModal', 'topicWizardModal', 'shortcutsModal', 'helpFaqModal', 'visualGuideModal', 'bulkSubtitleModal', 'projectVaultModal', 'exportDoneModal'].forEach((id) => {
+  ['settingsModal', 'exportModal', 'thumbnailModal', 'licenseModal', 'topicWizardModal', 'shortcutsModal', 'helpFaqModal', 'visualGuideModal', 'bulkSubtitleModal', 'projectVaultModal', 'accountProfileModal', 'exportDoneModal'].forEach((id) => {
     const m = $(id);
     if (m && !m.classList.contains('hidden')) {
       m.classList.add('hidden');
@@ -7086,14 +7597,22 @@ function applyStudioThemeAndBrand() {
 
   const isDark = theme === 'obsidian-cinema' || theme === 'midnight-cinema';
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', isDark ? '#08080a' : '#efede8');
-  if ($('themeIconMoon')) $('themeIconMoon').classList.toggle('hidden', isDark);
-  if ($('themeIconSun')) $('themeIconSun').classList.toggle('hidden', !isDark);
-  if ($('themeToggleLabel')) $('themeToggleLabel').textContent = isDark ? '라이트' : '다크';
+  if (metaTheme) {
+    metaTheme.setAttribute('content', theme === 'midnight-cinema' ? '#0b0d12' : isDark ? '#08080a' : '#efede8');
+  }
+
+  // Item 8: 3-Way Theme Cycle (다크 -> 라이트 -> 블루)
+  if ($('themeIconSun')) $('themeIconSun').classList.toggle('hidden', theme !== 'atelier-daylight');
+  if ($('themeIconMoon')) $('themeIconMoon').classList.toggle('hidden', theme !== 'obsidian-cinema');
+  if ($('themeIconBlue')) $('themeIconBlue').classList.toggle('hidden', theme !== 'midnight-cinema');
+  if ($('themeToggleLabel')) {
+    $('themeToggleLabel').textContent =
+      theme === 'obsidian-cinema' ? '다크' : theme === 'midnight-cinema' ? '블루' : '라이트';
+  }
   if ($('btnThemeToggle')) {
-    $('btnThemeToggle').title = isDark
-      ? '밝은 테마(라이트)로 전환'
-      : '어두운 테마(다크)로 전환';
+    const nextName =
+      theme === 'obsidian-cinema' ? '라이트' : theme === 'midnight-cinema' ? '다크' : '블루(네이비)';
+    $('btnThemeToggle').title = `현재 테마 (${$('themeToggleLabel')?.textContent}) · 클릭 시 [${nextName}] 테마로 전환 (다크 → 라이트 → 블루 순환)`;
   }
 
   const brand = (state.settings.brandName || '').trim();
@@ -7107,20 +7626,25 @@ function applyStudioThemeAndBrand() {
 
 if ($('btnThemeToggle')) {
   $('btnThemeToggle').addEventListener('click', () => {
-    const cur = state.settings.studioTheme || 'atelier-daylight';
-    const isCurrentlyDark = cur === 'obsidian-cinema' || cur === 'obsidian-gold' || cur === 'midnight-cinema';
-    state.settings.studioTheme = isCurrentlyDark ? 'atelier-daylight' : 'obsidian-cinema';
+    const raw = state.settings.studioTheme || 'atelier-daylight';
+    const cur = raw === 'obsidian-gold' ? 'obsidian-cinema' : raw === 'atelier-ivory' ? 'atelier-daylight' : raw;
+    // Exact user-requested order: 다크 -> 라이트 -> 블루 -> 다크
+    const cycleOrder = ['obsidian-cinema', 'atelier-daylight', 'midnight-cinema'];
+    const curIdx = cycleOrder.indexOf(cur);
+    const nextTheme = cycleOrder[(curIdx + 1) % cycleOrder.length];
+    state.settings.studioTheme = nextTheme;
     try {
       localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(state.settings));
       localStorage.setItem(THEME_V2_DEFAULT_KEY, '1');
     } catch {}
-    if ($('setStudioTheme')) $('setStudioTheme').value = state.settings.studioTheme;
+    if ($('setStudioTheme')) $('setStudioTheme').value = nextTheme;
     applyStudioThemeAndBrand();
-    showToast(
-      state.settings.studioTheme === 'obsidian-cinema'
-        ? '어두운 테마(다크 모드)로 전환했습니다'
-        : '밝은 테마(라이트 모드)로 전환했습니다'
-    );
+    const toastLabels = {
+      'obsidian-cinema': '🌙 다크 테마(옵시디언)로 전환했습니다 · 다음 클릭: 라이트',
+      'atelier-daylight': '☀️ 라이트 테마(데이라이트)로 전환했습니다 · 다음 클릭: 블루',
+      'midnight-cinema': '🌌 다크 블루 테마(네이비 스튜디오)로 전환했습니다 · 다음 클릭: 다크',
+    };
+    showToast(toastLabels[nextTheme] || '테마를 변경했습니다.', 2600);
   });
 }
 
@@ -7870,6 +8394,7 @@ async function selectCreatorTopic(topicId, { loadSample = false, closeWizard = t
   if (shouldLoadSampleAssets) {
     const demoAssets = await createTopicDemoAssets(topic.id);
     state.isDemoMode = true;
+    state._hasUserEdits = false;
     state.assets = demoAssets;
     state.product = {
       ...state.product,
@@ -10465,91 +10990,199 @@ function saveVaultSlots(slots) {
   }
 }
 
-function renderVaultModalList() {
-  const list = $('projectVaultList');
-  if (!list) return;
-  const slots = loadVaultSlots();
-  list.innerHTML = '';
-  if (!slots.length) {
-    list.innerHTML = '<div class="wave-hint">아직 보관된 작업이 없습니다. 위에서 이름을 적고 [현재 작업 보관]을 눌러보세요.</div>';
-    return;
+async function renderVaultModalList() {
+  const autoGrid = $('workspaceAutoSaveList');
+  const savedGrid = $('projectVaultList');
+  const countPill = $('workspaceSavedCount');
+  if (!savedGrid) return;
+
+  // Migrate any legacy 5-slot localStorage projects into IndexedDB automatically
+  const legacySlots = loadVaultSlots();
+  if (legacySlots.length > 0) {
+    for (const ls of legacySlots) {
+      if (ls?.id && ls?.payload) {
+        const existing = await getWorkspaceProjectRecord(ls.id);
+        if (!existing) {
+          await saveWorkspaceProjectRecord({
+            id: ls.id,
+            title: ls.title || '보관된 작업',
+            isAutoSave: false,
+            savedAt: ls.savedAt || Date.now(),
+            cutCount: Array.isArray(ls.payload?.scenes) ? ls.payload.scenes.length : 0,
+            photoCount: (ls.payload?.assets || []).filter((a) => a.type !== 'video').length,
+            videoCount: (ls.payload?.assets || []).filter((a) => a.type === 'video').length,
+            thumbDataUrl: '',
+            payload: ls.payload,
+          });
+        }
+      }
+    }
   }
-  slots.forEach((slot) => {
-    const row = document.createElement('div');
-    row.className = 'bulk-sub-row';
-    const dateStr = new Date(slot.savedAt || Date.now()).toLocaleString('ko-KR', {
+
+  const allRecords = await listWorkspaceProjects();
+  const autoSaves = allRecords.filter((r) => r.isAutoSave || String(r.id).startsWith('autosave_'));
+  const savedProjects = allRecords.filter((r) => !r.isAutoSave && !String(r.id).startsWith('autosave_'));
+
+  if (countPill) countPill.textContent = `${savedProjects.length}개`;
+
+  const buildCardEl = (rec, isAuto = false) => {
+    const card = document.createElement('div');
+    card.className = `ws-project-card${isAuto ? ' is-autosave' : ''}`;
+    const dateStr = new Date(rec.savedAt || Date.now()).toLocaleString('ko-KR', {
       month: 'numeric',
       day: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
     });
-    const cutCount = Array.isArray(slot.payload?.scenes) ? slot.payload.scenes.length : 0;
-    row.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-        <div>
-          <strong style="font-size:12.5px;">${slot.title || '이름 없는 프로젝트'}</strong>
-          <div class="hint" style="margin:2px 0 0 0;">${cutCount}컷 · ${dateStr} 저장</div>
-        </div>
-        <div style="display:flex;gap:5px;flex-shrink:0;">
-          <button type="button" class="btn btn-primary btn-xs vault-load-btn">불러오기</button>
-          <button type="button" class="btn btn-ghost btn-xs vault-del-btn">삭제</button>
+    const cuts = rec.cutCount ?? (Array.isArray(rec.payload?.scenes) ? rec.payload.scenes.length : 0);
+    const pCnt = rec.photoCount ?? (rec.payload?.assets || []).filter((a) => a.type !== 'video').length;
+    const vCnt = rec.videoCount ?? (rec.payload?.assets || []).filter((a) => a.type === 'video').length;
+    const mediaLabel = [pCnt ? `사진 ${pCnt}` : '', vCnt ? `영상 ${vCnt}` : ''].filter(Boolean).join(' · ') || '소재 보존';
+    const safeTitle = escapeCaptureHtml(rec.title || '이름 없는 작업');
+    const thumbHtml = rec.thumbDataUrl
+      ? `<img src="${rec.thumbDataUrl}" alt="${safeTitle}" />`
+      : `<div class="ws-card-thumb-placeholder">🎬 ${cuts}컷 프로젝트</div>`;
+    const badgeLabel = isAuto
+      ? rec.id === 'autosave_current'
+        ? '🟢 최신 자동 임시저장'
+        : '🕒 이전 시점 자동백업'
+      : escapeCaptureHtml(rec.topicName || '내 작업물');
+
+    card.innerHTML = `
+      <div class="ws-card-thumb">
+        ${thumbHtml}
+        <span class="ws-card-badge">${badgeLabel}</span>
+        <span class="ws-card-media-pill">${mediaLabel} · ${cuts}컷</span>
+      </div>
+      <div class="ws-card-body">
+        <div class="ws-card-title">${safeTitle}</div>
+        <div class="ws-card-meta">${dateStr} 저장${rec.durationSec ? ` · 총 ${rec.durationSec}초` : ''}</div>
+        <div class="ws-card-actions">
+          <button type="button" class="btn btn-primary btn-xs ws-open-btn">${isAuto ? '♻️ 이어서 편집' : '📂 열기'}</button>
+          ${isAuto ? '' : '<button type="button" class="btn btn-outline btn-xs ws-overwrite-btn" style="flex:0 0 auto;" title="현재 화면 내용으로 덮어쓰기">갱신</button>'}
+          <button type="button" class="btn btn-ghost btn-xs ws-del-btn" style="flex:0 0 auto;" title="삭제">✕</button>
         </div>
       </div>
     `;
-    row.querySelector('.vault-load-btn').addEventListener('click', async () => {
-      pushHistory('보관함 프로젝트 불러오기 전');
-      await restoreProjectFromData(slot.payload);
+
+    card.querySelector('.ws-open-btn')?.addEventListener('click', async () => {
+      pushHistory('워크스페이스 작업 열기 전');
+      const res = await restoreProjectFromData(rec.payload);
       $('projectVaultModal')?.classList.add('hidden');
-      showToast(`📂 [${slot.title}] 작업을 불러왔습니다!`);
+      $('autoSaveRestoreBanner')?.classList.add('hidden');
+      $('topicWizardModal')?.classList.add('hidden');
+      showToast(`📂 [${rec.title}] 사진·동영상 원본과 자막(${res.sceneCount}컷)을 그대로 불러왔습니다!`, 4200);
     });
-    row.querySelector('.vault-del-btn').addEventListener('click', () => {
-      const next = loadVaultSlots().filter((s) => s.id !== slot.id);
-      saveVaultSlots(next);
-      renderVaultModalList();
-      showToast('보관함에서 삭제했습니다.');
+
+    card.querySelector('.ws-overwrite-btn')?.addEventListener('click', async () => {
+      await ensureAllAssetsPersistedInIdb();
+      const payload = buildSerializableProjectPayload({ stripHeavyInlineMedia: true });
+      await saveWorkspaceProjectRecord({
+        ...rec,
+        savedAt: Date.now(),
+        cutCount: state.scenes.length,
+        photoCount: state.assets.filter((a) => a.type !== 'video').length,
+        videoCount: state.assets.filter((a) => a.type === 'video').length,
+        durationSec: Number(getTotalDuration(state.scenes).toFixed(1)),
+        thumbDataUrl: captureCompactStageThumb() || rec.thumbDataUrl,
+        payload,
+      });
+      await renderVaultModalList();
+      showToast(`💾 [${rec.title}] 카드에 현재 작업 내용을 덮어써서 업데이트했습니다!`);
     });
-    list.appendChild(row);
-  });
+
+    card.querySelector('.ws-del-btn')?.addEventListener('click', async () => {
+      await deleteWorkspaceProjectRecord(rec.id);
+      const filteredLegacy = loadVaultSlots().filter((s) => s.id !== rec.id);
+      try { localStorage.setItem(PROJECT_VAULT_STORAGE_KEY, JSON.stringify(filteredLegacy)); } catch {}
+      if (rec.id === 'autosave_current') {
+        try { localStorage.removeItem(AUTOSAVE_STORAGE_KEY); } catch {}
+        $('autoSaveRestoreBanner')?.classList.add('hidden');
+      }
+      await renderVaultModalList();
+      showToast('선택한 작업 카드를 워크스페이스에서 삭제했습니다.');
+    });
+
+    return card;
+  };
+
+  if (autoGrid) {
+    autoGrid.innerHTML = '';
+    if (!autoSaves.length) {
+      autoGrid.innerHTML = '<div class="wave-hint">사진·영상을 올리거나 자막을 수정하면 실시간 자동 임시저장 카드가 여기에 즉시 생성됩니다.</div>';
+    } else {
+      autoSaves.forEach((rec) => autoGrid.appendChild(buildCardEl(rec, true)));
+    }
+  }
+
+  savedGrid.innerHTML = '';
+  if (!savedProjects.length) {
+    savedGrid.innerHTML = '<div class="wave-hint">위에서 작업물 이름을 입력하고 [💾 현재 작업 새 카드로 저장]을 누르면 미리캔버스처럼 카드별로 영구 보관됩니다.</div>';
+  } else {
+    savedProjects.forEach((rec) => savedGrid.appendChild(buildCardEl(rec, false)));
+  }
 }
 
-if ($('btnOpenProjectVault')) {
-  $('btnOpenProjectVault').addEventListener('click', () => {
-    document.querySelectorAll('.topbar-dropdown').forEach((d) => d.classList.add('hidden'));
-    if ($('vaultSlotNameInput')) {
-      $('vaultSlotNameInput').value = state.product.name || getTopicById(state.topicId)?.shortName || '내 영상 작업';
-    }
-    renderVaultModalList();
-    $('projectVaultModal')?.classList.remove('hidden');
-  });
+async function openWorkspaceGalleryModal() {
+  document.querySelectorAll('.topbar-dropdown').forEach((d) => d.classList.add('hidden'));
+  if ((!state.isDemoMode || state._hasUserEdits) && state.scenes.length) {
+    await flushWorkspaceAutoSaveNow();
+  }
+  if ($('vaultSlotNameInput')) {
+    $('vaultSlotNameInput').value = state.product.name || getTopicById(state.topicId)?.shortName || '내 영상 작업';
+  }
+  await renderVaultModalList();
+  $('projectVaultModal')?.classList.remove('hidden');
 }
+
+['btnOpenProjectVault', 'btnOpenWorkspaceTop', 'btnAutoSavePill'].forEach((id) => {
+  if ($(id)) $(id).addEventListener('click', openWorkspaceGalleryModal);
+});
 ['btnCloseVaultModal', 'btnCloseVaultFooter'].forEach((id) => {
   if ($(id)) $(id).addEventListener('click', () => $('projectVaultModal')?.classList.add('hidden'));
 });
 if ($('btnSaveToVault')) {
-  $('btnSaveToVault').addEventListener('click', () => {
+  $('btnSaveToVault').addEventListener('click', async () => {
     const title = ($('vaultSlotNameInput')?.value || '').trim() || state.product.name || '내 영상 작업';
-    // Strip multi-MB base64 video blobs if any so localStorage quota stays safe
-    const payload = buildSerializableProjectPayload();
-    payload.assets = (payload.assets || []).map((a) =>
-      a.type === 'video' && String(a.dataUrl || '').length > 500_000 ? { ...a, dataUrl: '' } : a
-    );
-    const slots = loadVaultSlots();
-    slots.unshift({
-      id: `vault_${Date.now()}`,
+    await ensureAllAssetsPersistedInIdb();
+    const payload = buildSerializableProjectPayload({ stripHeavyInlineMedia: true });
+    const topic = getTopicById(state.topicId);
+    const ok = await saveWorkspaceProjectRecord({
+      id: `ws_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       title,
+      isAutoSave: false,
       savedAt: Date.now(),
+      cutCount: state.scenes.length,
+      photoCount: state.assets.filter((a) => a.type !== 'video').length,
+      videoCount: state.assets.filter((a) => a.type === 'video').length,
+      durationSec: Number(getTotalDuration(state.scenes).toFixed(1)),
+      topicId: state.topicId,
+      topicName: topic?.shortName || '프로젝트',
+      thumbDataUrl: captureCompactStageThumb(),
       payload,
     });
-    if (saveVaultSlots(slots)) {
-      renderVaultModalList();
-      showToast(`💾 [${title}] 작업이 내 보관함에 저장되었습니다!`);
+    if (ok) {
+      await renderVaultModalList();
+      showToast(`💾 [${title}] 작업물이 사진·영상 원본과 함께 내 워크스페이스에 저장되었습니다!`, 4000);
     }
   });
 }
 
-// Accidental Browser Tab Close Protection (Only fires when user actually edited or uploaded real media)
+// Flush any pending Auto-Save immediately on refresh/close; only show browser leave-confirm during active MP4 render
+window.addEventListener('pagehide', () => {
+  if (autoSaveTimer) {
+    clearTimeout(autoSaveTimer);
+    autoSaveTimer = null;
+    flushWorkspaceAutoSaveNow();
+  }
+});
 window.addEventListener('beforeunload', (e) => {
-  if ((state._hasUserEdits || (!state.isDemoMode && state.scenes.length > 0)) && undoStack.length > 0) {
+  if (autoSaveTimer) {
+    clearTimeout(autoSaveTimer);
+    autoSaveTimer = null;
+    flushWorkspaceAutoSaveNow();
+  }
+  if (state.isExporting) {
     e.preventDefault();
     e.returnValue = '';
   }
@@ -10674,8 +11307,18 @@ const savedTopicId = (() => {
     return 'travel-vlog';
   }
 })();
-selectCreatorTopic(savedTopicId, { loadSample: true, closeWizard: false, announce: false }).then(() => {
-  checkAutoSaveRecoveryBanner();
+selectCreatorTopic(savedTopicId, { loadSample: true, closeWizard: false, announce: false }).then(async () => {
+  const profile = await initAccountAndLicenseFromDb();
+  const hasAuto = await checkAutoSaveRecoveryBanner();
+  if (profile?.autoRestoreOnLoad && hasAuto) {
+    const found = await getBestAutoSavePayload();
+    if (found?.payload) {
+      await restoreProjectFromData(found.payload);
+      $('autoSaveRestoreBanner')?.classList.add('hidden');
+      showToast('♻️ 내 계정 자동 이어열기 설정으로 마지막 작업(사진·영상 원본 포함)을 바로 열었습니다!', 4200);
+      return;
+    }
+  }
   openTopicWizard();
 });
 if (document.fonts && document.fonts.ready) {
@@ -11982,3 +12625,420 @@ $('btnCopyCaptureFlowPack')?.addEventListener('click', async () => {
 if ($('captureNoteInput')) {
   $('captureNoteInput').placeholder = `짧은 한 줄 설명 (${getCapturePlaceholderForTopic(savedTopicId)})`;
 }
+
+/* ============================================================================
+   CHALKIP v2.14 — Subtitle BgBox Tool, Final-Cut Ending CTA Manager & Persistent Account Profile
+   ============================================================================ */
+
+// --- Item 5: Direct Subtitle Background Box Controller (Default OFF = Clean Text Only!) ---
+$('chkSubtitleBoxEnabled')?.addEventListener('change', (e) => {
+  pushHistory('자막 배경 박스 토글');
+  state.design.subtitleBoxEnabled = Boolean(e.target.checked);
+  syncAllControlsFromState();
+  drawCurrent();
+  scheduleAutoSave();
+  showToast(
+    state.design.subtitleBoxEnabled
+      ? '🟫 자막 뒤 배경 박스를 켰습니다. 모양·색상·투명도를 바로 조절해 보세요!'
+      : '✨ 배경 박스를 끄고 깔끔한 글자 전용 모드로 전환했습니다.'
+  );
+});
+
+$('subtitleBoxShape')?.addEventListener('change', (e) => {
+  pushHistory('자막 박스 모양');
+  state.design.subtitleBoxEnabled = true;
+  state.design.subtitleBoxShape = e.target.value;
+  syncAllControlsFromState();
+  drawCurrent();
+  scheduleAutoSave();
+});
+
+$('subtitleBoxRadius')?.addEventListener('change', (e) => {
+  pushHistory('자막 박스 모서리');
+  state.design.subtitleBoxRadius = e.target.value;
+  drawCurrent();
+  scheduleAutoSave();
+});
+
+$('subtitleBoxColor')?.addEventListener('input', (e) => {
+  state.design.subtitleBoxEnabled = true;
+  state.design.subtitleBoxColor = e.target.value;
+  syncAllControlsFromState();
+  drawCurrent();
+  scheduleAutoSave();
+});
+
+$('subtitleBoxSwatches')?.addEventListener('click', (e) => {
+  const sw = e.target.closest('.sub-box-swatch');
+  if (!sw) return;
+  pushHistory('자막 박스 색상');
+  state.design.subtitleBoxEnabled = true;
+  const rawCol = sw.dataset.boxColor;
+  state.design.subtitleBoxColor = rawCol === 'accent' ? state.design.accentColor || '#f5d08a' : rawCol || '#0b0d14';
+  syncAllControlsFromState();
+  drawCurrent();
+  scheduleAutoSave();
+});
+
+$('subtitleBgOpacityQuick')?.addEventListener('input', (e) => {
+  const val = Number(e.target.value) || 72;
+  state.design.subtitleBgOpacity = val;
+  syncAllControlsFromState();
+  drawCurrent();
+  scheduleAutoSave();
+});
+
+// Keep legacy #subtitleStyle dropdown in harmony with the new Subtitle Box tool
+$('subtitleStyle')?.addEventListener('change', (e) => {
+  const val = e.target.value;
+  if (['glass-pill', 'neon-bar', 'cinema-box'].includes(val)) {
+    state.design.subtitleBoxEnabled = true;
+    state.design.subtitleBoxShape = val === 'glass-pill' ? 'full-pill' : val === 'neon-bar' ? 'point-bar' : 'rounded';
+  } else if (val === 'editorial' || val === 'bold-stroke') {
+    state.design.subtitleBoxEnabled = false;
+  }
+  syncAllControlsFromState();
+  drawCurrent();
+  scheduleAutoSave();
+});
+
+// --- Item 3: Relocated Final-Cut Ending CTA Manager & Saved Ending Presets ---
+let cachedAccountProfile = loadLocalAccountSync();
+
+function renderEndingPresetChips() {
+  const wrap = $('endingPresetList');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  const presets = Array.isArray(cachedAccountProfile?.endingPresets) ? cachedAccountProfile.endingPresets : [];
+  presets.forEach((phrase, idx) => {
+    const chip = document.createElement('div');
+    chip.className = 'ending-preset-chip';
+    chip.innerHTML = `
+      <button type="button" class="ending-preset-apply" title="클릭 시 이 엔딩 문구를 즉시 적용합니다">${escapeCaptureHtml(phrase)}</button>
+      <button type="button" class="ending-preset-del" title="저장 목록에서 삭제" aria-label="문구 삭제">✕</button>
+    `;
+    chip.querySelector('.ending-preset-apply').addEventListener('click', () => {
+      pushHistory('저장 엔딩 문구 적용');
+      state.product.cta = phrase;
+      if ($('prodCta')) $('prodCta').value = phrase;
+      applyEndingToTargetCutNow(true);
+    });
+    chip.querySelector('.ending-preset-del').addEventListener('click', async () => {
+      const next = presets.filter((_, i) => i !== idx);
+      cachedAccountProfile = await saveAccountProfile({ endingPresets: next });
+      renderEndingPresetChips();
+      showToast('저장된 엔딩 문구를 삭제했습니다.');
+    });
+    wrap.appendChild(chip);
+  });
+}
+
+function applyEndingToTargetCutNow(announce = true) {
+  if (!state.scenes.length) return;
+  const ctaVal = String($('prodCta')?.value ?? state.product.cta ?? '').trim();
+  state.product.cta = ctaVal;
+  const mode = state.design.endingApplyMode || 'last-only';
+  if (mode === 'off') {
+    drawCurrent();
+    if (announce) showToast('엔딩 유도 문구가 [사용 안 함] 상태입니다. 위 목록에서 적용 방식을 선택해 주세요.');
+    return;
+  }
+  let targetIdx = state.scenes.length - 1;
+  if (mode === 'selected-cut') {
+    const found = state.scenes.findIndex((s) => s.isEndingTarget);
+    targetIdx = found >= 0 ? found : Math.max(0, state.scenes.findIndex((s) => s.id === state.selectedSceneId));
+    state.scenes.forEach((s, i) => {
+      s.isEndingTarget = i === targetIdx;
+    });
+  } else {
+    enforceFinalCutEndingRule();
+    targetIdx = state.scenes.length - 1;
+  }
+
+  const targetSc = state.scenes[targetIdx];
+  if (targetSc && state.design.syncEndingHeadline !== false && ctaVal && !targetSc.isEndcard) {
+    if (!targetSc._isAutoEndingHeadline && targetSc.headline && targetSc.headline !== ctaVal) {
+      targetSc._beforeEndingHeadline = targetSc.headline;
+    }
+    targetSc.headline = ctaVal;
+    targetSc._isAutoEndingHeadline = true;
+  }
+
+  renderSceneTimeline();
+  renderSceneInspector();
+  drawCurrent();
+  scheduleAutoSave();
+  if (announce) {
+    showToast(`🏁 [${targetIdx + 1}번 컷${targetIdx === state.scenes.length - 1 ? ' · 맨 마지막 컷' : ''}]에 엔딩 문구를 반영했습니다!`);
+  }
+}
+
+$('endingApplyMode')?.addEventListener('change', (e) => {
+  pushHistory('엔딩 문구 위치 규칙');
+  state.design.endingApplyMode = e.target.value;
+  if (state.design.endingApplyMode === 'selected-cut' && !state.scenes.some((s) => s.isEndingTarget)) {
+    const cur = state.scenes.find((s) => s.id === state.selectedSceneId) || state.scenes[state.scenes.length - 1];
+    if (cur) cur.isEndingTarget = true;
+  }
+  enforceFinalCutEndingRule();
+  syncAllControlsFromState();
+  renderSceneTimeline();
+  renderSceneInspector();
+  drawCurrent();
+  scheduleAutoSave();
+});
+
+$('btnMarkCurrentAsEnding')?.addEventListener('click', () => {
+  const curIdx = state.scenes.findIndex((s) => s.id === state.selectedSceneId);
+  if (curIdx < 0) return;
+  pushHistory('특정 컷 엔딩 지정');
+  state.design.endingApplyMode = 'selected-cut';
+  state.scenes.forEach((s, i) => {
+    s.isEndingTarget = i === curIdx;
+  });
+  applyEndingToTargetCutNow(false);
+  syncAllControlsFromState();
+  showToast(`🎯 현재 선택된 [${curIdx + 1}번 컷]에만 엔딩 문구가 표시되도록 고정했습니다!`);
+});
+
+$('chkSyncEndingHeadline')?.addEventListener('change', (e) => {
+  state.design.syncEndingHeadline = Boolean(e.target.checked);
+  if (state.design.syncEndingHeadline) applyEndingToTargetCutNow(false);
+  else {
+    drawCurrent();
+    scheduleAutoSave();
+  }
+});
+
+$('chkShowEndingPill')?.addEventListener('change', (e) => {
+  state.design.showEndingPill = Boolean(e.target.checked);
+  drawCurrent();
+  scheduleAutoSave();
+});
+
+$('prodCta')?.addEventListener('input', () => {
+  state.product.cta = $('prodCta').value;
+  if (state.design.syncEndingHeadline !== false && state.scenes.length) {
+    const mode = state.design.endingApplyMode || 'last-only';
+    const tIdx = mode === 'selected-cut'
+      ? state.scenes.findIndex((s) => s.isEndingTarget)
+      : state.scenes.length - 1;
+    const tSc = state.scenes[tIdx];
+    if (tSc && !tSc.isEndcard && (tSc._isAutoEndingHeadline || tIdx === state.scenes.length - 1)) {
+      tSc.headline = state.product.cta;
+      tSc._isAutoEndingHeadline = true;
+      if (tSc.id === state.selectedSceneId && $('sceneHeadline')) {
+        $('sceneHeadline').value = tSc.headline;
+      }
+      renderSceneTimeline();
+    }
+  }
+  drawCurrent();
+  scheduleAutoSave();
+});
+
+$('btnApplyEndingNow')?.addEventListener('click', () => {
+  pushHistory('엔딩 문구 반영');
+  applyEndingToTargetCutNow(true);
+});
+
+$('btnSaveEndingPreset')?.addEventListener('click', async () => {
+  const phrase = String($('prodCta')?.value || state.product.cta || '').trim();
+  if (!phrase) {
+    showToast('저장할 엔딩 문구를 먼저 입력해 주세요!');
+    return;
+  }
+  const curList = Array.isArray(cachedAccountProfile?.endingPresets) ? cachedAccountProfile.endingPresets : [];
+  const deduped = [phrase, ...curList.filter((p) => p !== phrase)].slice(0, 12);
+  cachedAccountProfile = await saveAccountProfile({ endingPresets: deduped });
+  renderEndingPresetChips();
+  showToast(`💾 [${phrase}] 문구를 내 엔딩 목록에 영구 저장했습니다!`);
+});
+
+$('btnJumpToEndingBox')?.addEventListener('click', () => {
+  const box = $('inspectorEndingCtaBox');
+  if (box) {
+    box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    $('prodCta')?.focus();
+  }
+});
+
+// --- Item 4: Persistent Local Account Profile & Zero-Reentry PRO License Sync ---
+function renderAccountTopbarAndModal(profile) {
+  const p = profile || cachedAccountProfile || loadLocalAccountSync();
+  const nick = (p.nickname || '').trim();
+  if ($('accountTopLabel')) {
+    $('accountTopLabel').textContent = nick
+      ? `👤 ${nick.slice(0, 8)}${activeLicense.isPro ? ' · PRO' : ''}`
+      : activeLicense.isPro
+      ? '👤 내 계정 · PRO'
+      : '👤 내 계정';
+  }
+  if ($('accountAvatarInitial')) {
+    $('accountAvatarInitial').textContent = nick ? nick.slice(0, 2).toUpperCase() : 'CK';
+  }
+  if ($('accountStatusTitle')) {
+    $('accountStatusTitle').textContent = nick
+      ? `${nick}${p.accountId ? ` (${p.accountId})` : ''}`
+      : '내 로컬 크리에이터 계정';
+  }
+  if ($('accountLicensePill')) {
+    $('accountLicensePill').textContent = activeLicense.isPro ? activeLicense.plan || 'PRO' : 'FREE';
+  }
+}
+
+async function initAccountAndLicenseFromDb() {
+  const profile = await loadAccountProfileFromDb();
+  cachedAccountProfile = profile;
+  // Auto-restore PRO license from IndexedDB profile if localStorage ever reset across updates!
+  if (!activeLicense.isPro && profile?.licenseKey) {
+    const restored = activateLicenseKey(profile.licenseKey);
+    if (restored?.valid) {
+      activeLicense = restored;
+      refreshLicenseUi();
+    }
+  } else if (activeLicense.isPro && activeLicense.key && profile?.licenseKey !== activeLicense.key) {
+    cachedAccountProfile = await saveAccountProfile({ licenseKey: activeLicense.key });
+  }
+  if (profile?.brandName && !state.settings.brandName) {
+    state.settings.brandName = profile.brandName;
+  }
+  if (profile?.igHandle && state.settings.igHandle === '@my_channel') {
+    state.settings.igHandle = profile.igHandle;
+  }
+  applyStudioThemeAndBrand();
+  renderEndingPresetChips();
+  renderAccountTopbarAndModal(cachedAccountProfile);
+  return cachedAccountProfile;
+}
+
+function openAccountProfileModal() {
+  $('projectVaultModal')?.classList.add('hidden');
+  const p = cachedAccountProfile || loadLocalAccountSync();
+  if ($('accNicknameInput')) $('accNicknameInput').value = p.nickname || '';
+  if ($('accIdInput')) $('accIdInput').value = p.accountId || '';
+  if ($('accBrandInput')) $('accBrandInput').value = p.brandName || state.settings.brandName || '';
+  if ($('accHandleInput')) $('accHandleInput').value = p.igHandle || state.settings.igHandle || '@my_channel';
+  if ($('accLicenseKeyInput')) $('accLicenseKeyInput').value = activeLicense.key || p.licenseKey || '';
+  if ($('chkAccAutoRestore')) $('chkAccAutoRestore').checked = Boolean(p.autoRestoreOnLoad);
+  renderAccountTopbarAndModal(p);
+  $('accountProfileModal')?.classList.remove('hidden');
+}
+
+['btnOpenAccountModal', 'btnOpenAccountFromWs'].forEach((id) => {
+  if ($(id)) $(id).addEventListener('click', openAccountProfileModal);
+});
+['btnCloseAccountModal', 'btnCancelAccountModal'].forEach((id) => {
+  if ($(id)) $(id).addEventListener('click', () => $('accountProfileModal')?.classList.add('hidden'));
+});
+
+$('btnSaveAccountProfile')?.addEventListener('click', async () => {
+  const nickname = ($('accNicknameInput')?.value || '').trim();
+  const accountId = ($('accIdInput')?.value || '').trim();
+  const brandName = ($('accBrandInput')?.value || '').trim();
+  const igHandle = ($('accHandleInput')?.value || '').trim() || '@my_channel';
+  const rawKey = ($('accLicenseKeyInput')?.value || '').trim();
+  const autoRestoreOnLoad = Boolean($('chkAccAutoRestore')?.checked);
+
+  let validSavedKey = '';
+  if (rawKey) {
+    const check = validateLicenseKey(rawKey);
+    if (!check.valid) {
+      showToast(`❌ 라이선스 키 확인: ${check.reason}`, 4200);
+      $('accLicenseKeyInput')?.focus();
+      return;
+    }
+    activeLicense = activateLicenseKey(rawKey);
+    validSavedKey = activeLicense.key;
+  } else if (activeLicense.isPro) {
+    activeLicense = deactivateLicenseKey();
+  }
+
+  state.settings.brandName = brandName;
+  state.settings.igHandle = igHandle;
+  try {
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(state.settings));
+  } catch {}
+
+  cachedAccountProfile = await saveAccountProfile({
+    nickname,
+    accountId,
+    brandName,
+    igHandle,
+    licenseKey: validSavedKey,
+    autoRestoreOnLoad,
+  });
+
+  applyStudioThemeAndBrand();
+  refreshLicenseUi();
+  renderAccountTopbarAndModal(cachedAccountProfile);
+  $('accountProfileModal')?.classList.add('hidden');
+  showToast(
+    `👤 내 계정${nickname ? `(${nickname})` : ''}과 ${activeLicense.isPro ? `${activeLicense.label} 라이선스` : '설정'}가 브라우저 이중 저장소에 영구 등록되었습니다!`,
+    4500
+  );
+});
+
+$('btnExportAccountBackup')?.addEventListener('click', () => {
+  const backup = {
+    chalkipAccountBackupVersion: 1,
+    exportedAt: Date.now(),
+    account: cachedAccountProfile,
+    licenseKey: activeLicense.key || cachedAccountProfile?.licenseKey || '',
+    settings: {
+      brandName: state.settings.brandName,
+      igHandle: state.settings.igHandle,
+      defaultCta: state.settings.defaultCta,
+      studioTheme: state.settings.studioTheme,
+    },
+    brandKits: loadCustomBrandKits(),
+    hiddenBuiltinKits: loadHiddenBuiltinKitIds(),
+  };
+  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const safeNick = (cachedAccountProfile?.nickname || '내계정').replace(/[^\w가-힣-]+/g, '_');
+  a.href = url;
+  a.download = `CHALKIP_계정백업_${safeNick}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+  showToast('📥 내 계정 · PRO 라이선스 · 브랜드키트 통합 백업파일을 다운로드했습니다!', 4200);
+});
+
+$('inputImportAccountBackup')?.addEventListener('change', async (e) => {
+  const f = e.target.files?.[0];
+  e.target.value = '';
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    if (!data || (!data.account && !data.licenseKey)) {
+      throw new Error('올바른 CHALKIP 계정 백업파일이 아닙니다.');
+    }
+    const keyToRestore = data.licenseKey || data.account?.licenseKey || '';
+    if (keyToRestore) {
+      const act = activateLicenseKey(keyToRestore);
+      if (act?.valid) activeLicense = act;
+    }
+    if (Array.isArray(data.brandKits)) saveCustomBrandKits(data.brandKits);
+    if (Array.isArray(data.hiddenBuiltinKits)) saveHiddenBuiltinKitIds(data.hiddenBuiltinKits);
+    if (data.settings) {
+      state.settings = { ...state.settings, ...data.settings };
+      try { localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(state.settings)); } catch {}
+    }
+    cachedAccountProfile = await saveAccountProfile({
+      ...(data.account || {}),
+      licenseKey: activeLicense.key || keyToRestore,
+    });
+    applyStudioThemeAndBrand();
+    refreshLicenseUi();
+    renderBrandKitList();
+    renderEndingPresetChips();
+    openAccountProfileModal();
+    showToast('🎉 계정 백업파일 복원 완료! 프로필·라이선스·브랜드키트가 즉시 적용되었습니다.', 4600);
+  } catch (err) {
+    showToast(`백업파일 불러오기 실패: ${err.message}`, 4200);
+  }
+});
+
+renderEndingPresetChips();
+renderAccountTopbarAndModal(cachedAccountProfile);

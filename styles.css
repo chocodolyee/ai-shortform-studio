@@ -1120,12 +1120,14 @@ textarea {
   font-size: 12px;
   font-weight: 800;
   margin-bottom: 3px;
+  word-break: keep-all;
 }
 
 .tpl-info p {
   font-size: 10.5px;
   color: var(--text-sub);
   line-height: 1.35;
+  word-break: keep-all;
 }
 
 /* Center Preview */
@@ -2081,7 +2083,7 @@ textarea {
   left: 4px;
   font-size: 9.5px;
   font-weight: 700;
-  color: #0b0d12;
+  color: var(--accent-text);
   background: var(--accent);
   padding: 1px 6px;
   border-radius: 999px;
@@ -4975,7 +4977,7 @@ body.easy-mode .easy-quick-next {
 }
 .template-cat-btn.active {
   background: var(--accent);
-  color: #111216;
+  color: var(--accent-text);
   border-color: var(--accent);
   font-weight: 700;
 }
@@ -5463,11 +5465,13 @@ body.easy-mode .easy-quick-next {
   font-size: 11.5px;
   font-weight: 800;
   color: var(--text-main);
+  word-break: keep-all;
 }
 .brand-preset-card-btn span {
   font-size: 10px;
   color: var(--text-sub);
   line-height: 1.25;
+  word-break: keep-all;
 }
 .free-tts-box {
   padding: 10px;
@@ -6329,5 +6333,401 @@ html.large-text-mode .capture-rec-card-top strong {
 html.large-text-mode .capture-empty-prompt,
 html.large-text-mode .capture-rec-desc {
   font-size: 12px;
+}
+
+/* ============================================================================
+   CHALKIP v2.14 — 8-Point Creator UX Overhaul
+   (Dual SubCues + Time Guide, Subtitle BgBox Tool, Final-Cut Ending Manager,
+    MiriCanvas Workspace Gallery & Persistent Local Account Modal)
+   ============================================================================ */
+.project-pill-btn {
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+.project-pill-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.step2-ending-relocated-tip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--bg-surface);
+  border: 1px dashed var(--border-light);
+  font-size: 10.5px;
+  color: var(--text-sub);
+  line-height: 1.35;
+}
+.step2-ending-relocated-tip strong {
+  color: var(--text-main);
+}
+
+/* Item 1 & 2: Dual Main+Subtext Timed SubCues & Beginner Clip-Local vs Global Time Guide */
+.subcue-time-guide {
+  font-size: 10.5px;
+  line-height: 1.42;
+  color: var(--text-sub);
+  background: var(--gold-soft);
+  border: 1px solid var(--gold-border);
+  border-radius: 7px;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  word-break: keep-all;
+}
+.subcue-time-guide strong {
+  color: var(--text-main);
+}
+.subcue-global-pill {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--text-sub);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+.subcue-dual-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+.subcue-field-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.subcue-field-tag {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: var(--text-sub);
+  width: 30px;
+  flex-shrink: 0;
+}
+.subcue-field-line input {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  padding: 5px 7px;
+}
+
+/* Item 5: Direct Subtitle Background Box Tool */
+.subtitle-bgbox-tool {
+  border: 1px solid var(--border-light);
+  background: var(--bg-input);
+  border-radius: 9px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.subtitle-bgbox-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.subtitle-bgbox-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.subtitle-bgbox-color-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.subtitle-bgbox-color-row input[type="color"] {
+  width: 32px;
+  height: 24px;
+  padding: 1px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.subtitle-box-swatches {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.sub-box-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1.5px solid var(--border-light);
+  cursor: pointer;
+  padding: 0;
+  font-size: 10px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.sub-box-swatch:hover {
+  transform: scale(1.08);
+}
+.sub-box-swatch.active {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.sub-box-swatch.is-accent-swatch {
+  background: var(--gold-soft);
+  color: var(--text-main);
+  border-color: var(--gold-border);
+}
+
+/* Item 3: Relocated Final-Cut Ending CTA Manager */
+.ending-cta-inspector-box {
+  border: 1px solid var(--border-light);
+  background: var(--bg-input);
+  border-radius: 9px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ending-cta-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.ending-cta-manual {
+  margin: 0;
+  font-size: 10.5px;
+  color: var(--text-sub);
+  line-height: 1.38;
+  word-break: keep-all;
+}
+.ending-cta-manual strong {
+  color: var(--text-main);
+}
+.ending-cta-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ending-cta-input-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.ending-cta-input-row input {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  padding: 6px 8px;
+}
+.ending-preset-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.ending-preset-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  border-radius: 999px;
+  padding: 2px 3px 2px 8px;
+  max-width: 100%;
+}
+.ending-preset-apply {
+  border: none;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 10px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 185px;
+  padding: 0;
+}
+.ending-preset-apply:hover {
+  color: var(--gold);
+}
+.ending-preset-del {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  padding: 0 4px;
+  line-height: 1;
+}
+.ending-preset-del:hover {
+  color: var(--danger);
+}
+
+/* Item 4: MiriCanvas-Style Visual Workspace Gallery & Account Profile Modal */
+.modal-card-workspace {
+  width: min(860px, 95vw) !important;
+  max-width: 95vw !important;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+.ws-save-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+.ws-save-bar input {
+  flex: 1;
+  min-width: 0;
+}
+.ws-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.ws-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+}
+.ws-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
+  gap: 10px;
+}
+.ws-project-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: 11px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.15s ease, transform 0.14s ease, box-shadow 0.15s ease;
+}
+.ws-project-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+}
+.ws-project-card.is-autosave {
+  border-color: var(--gold-border);
+  background: linear-gradient(180deg, var(--gold-soft), var(--bg-card) 48%);
+}
+.ws-card-thumb {
+  height: 118px;
+  background: #101218;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.ws-card-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ws-card-thumb-placeholder {
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 11px;
+  font-weight: 700;
+}
+.ws-card-badge {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(12, 14, 20, 0.84);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+.ws-card-media-pill {
+  position: absolute;
+  bottom: 7px;
+  right: 7px;
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(12, 14, 20, 0.82);
+  color: #f4d37d;
+}
+.ws-card-body {
+  padding: 9px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+.ws-card-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--text-main);
+  line-height: 1.3;
+  word-break: keep-all;
+}
+.ws-card-meta {
+  font-size: 10.5px;
+  color: var(--text-sub);
+}
+.ws-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: auto;
+}
+.ws-card-actions .btn {
+  flex: 1;
+}
+
+.account-status-banner {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--gold-soft), var(--bg-surface));
+  border: 1px solid var(--gold-border);
+}
+.account-avatar-circle {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.account-backup-box {
+  padding: 10px 11px;
+  border-radius: 9px;
+  background: var(--bg-surface);
+  border: 1px dashed var(--border-light);
+  font-size: 11.5px;
 }
 

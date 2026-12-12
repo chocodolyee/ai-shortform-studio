@@ -35,10 +35,10 @@
           <span id="currentTopicLabel">여행 브이로그</span>
           <svg class="chev-svg" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
-        <div class="project-pill" title="작업 내용이 브라우저에 자동 저장됩니다">
+        <button id="btnAutoSavePill" type="button" class="project-pill project-pill-btn" title="클릭하면 실시간 임시저장본과 내 워크스페이스 보관함을 엽니다">
           <span class="save-dot"></span>
           <span id="autoSaveIndicator" class="autosave-pill">저장됨</span>
-        </div>
+        </button>
       </div>
 
       <div class="top-center">
@@ -66,8 +66,17 @@
               <span>현재 주제 샘플 불러오기</span>
               <small>선택한 장르 분위기로 빠르게 체험</small>
             </button>
+            <button id="btnLoadMixedVideoSample" type="button" class="dropdown-item" title="실제 MP4 동영상 클립과 고화질 사진을 함께 불러와 초단위 분할 자막·재생·저장 복구를 바로 체험합니다">
+              <span>🎬 영상 + 사진 혼합 샘플 체험</span>
+              <small>실제 MP4 영상 클립 + 사진 혼합 편집 테스트</small>
+            </button>
           </div>
         </div>
+
+        <!-- MiriCanvas-Style Workspace Quick Button -->
+        <button id="btnOpenWorkspaceTop" type="button" class="btn btn-outline btn-sm" title="미리캔버스처럼 임시저장본과 내가 만든 작업물(사진·영상 원본 포함)을 한눈에 보고 불러옵니다">
+          🗂️ 워크스페이스
+        </button>
 
         <!-- Compact Project Save/Open Dropdown -->
         <div class="topbar-menu" id="menuProject">
@@ -111,9 +120,10 @@
           가+
         </button>
 
-        <!-- 1-Click Light <-> Dark Mode Toggle -->
-        <button id="btnThemeToggle" type="button" class="btn btn-outline btn-sm btn-theme-toggle" title="어두운 테마(다크) ↔ 밝은 테마(라이트) 전환" aria-label="다크 모드 전환">
+        <!-- 1-Click 3-Way Theme Cycle Toggle (Dark -> Light -> Dark Blue) -->
+        <button id="btnThemeToggle" type="button" class="btn btn-outline btn-sm btn-theme-toggle" title="클릭할 때마다 다크 → 라이트 → 블루 순서로 화면 테마가 바뀝니다" aria-label="화면 테마 전환">
           <svg id="themeIconMoon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg id="themeIconBlue" aria-hidden="true" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
           <svg id="themeIconSun" aria-hidden="true" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
           <span id="themeToggleLabel">다크</span>
         </button>
@@ -122,6 +132,9 @@
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
         </button>
 
+        <button id="btnOpenAccountModal" type="button" class="btn btn-outline btn-sm" title="내 계정 프로필 및 PRO 라이선스 영구 등록 (버전 업데이트 후에도 자동 유지)">
+          <span id="accountTopLabel">👤 내 계정</span>
+        </button>
         <button id="btnLicenseStatus" type="button" class="btn btn-accent btn-sm" title="무료판 vs PRO 차이 비교 · 업그레이드 및 라이선스 키 입력">
           👑 이용권 (무료)
         </button>
@@ -506,9 +519,9 @@
                 <label id="labelProdFeatures" for="prodFeatures">기억하고 싶은 순간 · 한 줄 메모</label>
                 <textarea id="prodFeatures" rows="2" placeholder="예: 노을 지던 바다, 가장 행복했던 순간"></textarea>
               </div>
-              <div class="field">
-                <label id="labelProdCta" for="prodCta">엔딩 한 마디 (비워도 OK)</label>
-                <input id="prodCta" type="text" value="평생 간직할 우리의 기록 ✨" />
+              <div class="step2-ending-relocated-tip">
+                <span>🏁 저장 유도·엔딩 문구는 우측 <strong>[자막 · 컷 꾸미기]</strong>로 이동했습니다.</span>
+                <button id="btnJumpToEndingBox" type="button" class="flow-mini-link">바로 이동 →</button>
               </div>
             </div>
           </div>
@@ -1628,22 +1641,25 @@
             <div class="field">
               <div class="field-label-row" style="gap:4px;flex-wrap:wrap;">
                 <label for="sceneHeadline" class="inspector-key-label">메인 자막</label>
-                <div style="display:flex;align-items:center;gap:4px;margin-left:auto;">
+                <div style="display:flex;align-items:center;gap:4px;margin-left:auto;flex-wrap:wrap;">
                   <button id="btnHighlightSelection" type="button" class="micro-toggle accent-micro" title="자막에서 단어를 드래그한 뒤 누르면 강조 색상이 입혀집니다 ([대괄호] 자동 적용)">강조 색칠</button>
-                  <button id="btnAutoSplitSubCues" type="button" class="micro-toggle pro-only" title="긴 자막을 말하는 속도에 맞춰 2~3구간으로 자동 분할합니다">⚡ 속도 분할</button>
+                  <button id="btnAutoSplitSubCues" type="button" class="micro-toggle" title="컷을 자르지 않고도 초단위로 메인 자막과 보조 자막을 여러 구간으로 나누어 표시합니다">⏱️ 초단위 분할</button>
                   <button id="btnOpenBulkSubModal" type="button" class="micro-toggle" title="모든 컷의 자막을 한 화면에서 메모장처럼 한 번에 수정합니다">📝 한눈에 수정</button>
                   <button id="btnClearSubtitleText" type="button" class="micro-toggle" title="이 컷의 자막 글자를 모두 지웁니다">비우기</button>
                 </div>
               </div>
               <textarea id="sceneHeadline" rows="2" placeholder="예: 꿈만 같았던 [발리 신혼여행]"></textarea>
-              <!-- Unified Inline Multi-Cue Bar (Only appears when split cues exist — editing 메인 자막 ALWAYS updates live!) -->
+              <!-- Unified Inline Multi-Cue Bar (Supports BOTH Main + Subtext per second + Beginner Time Guide!) -->
               <div id="sceneSubCueInlineBox" class="unified-subcue-box hidden">
                 <div class="unified-subcue-head">
-                  <span id="sceneSubCueCountBadge">⏱️ 분할 자막 활성</span>
+                  <span id="sceneSubCueCountBadge">⏱️ 초단위 분할 자막</span>
                   <div style="display:flex;gap:4px;">
                     <button id="btnAddSubCue" type="button" class="micro-toggle">+ 구간 추가</button>
                     <button id="btnClearSubCues" type="button" class="micro-toggle">하나로 합치기</button>
                   </div>
+                </div>
+                <div class="subcue-time-guide" id="subCueTimeGuide">
+                  💡 <strong>시간 기준 안내:</strong> 아래 초(<code>0.0 ~ 끝</code>)는 전체 영상 시간이 아니라 <strong>지금 선택한 이 컷 안에서 자막이 보이는 시간</strong>입니다. 옆의 <code>(전체 영상 OO~OO초)</code>로 실제 재생 시점도 함께 확인할 수 있으며, 구간마다 <strong>메인 + 보조 자막</strong>을 같이 수정할 수 있습니다.
                 </div>
                 <div id="sceneSubCueList" class="overlay-item-list"></div>
               </div>
@@ -1677,6 +1693,90 @@
                 <label for="sceneDuration">길이 (초)</label>
                 <input id="sceneDuration" type="number" min="0.2" max="3600" step="0.01" value="2.5" />
               </div>
+            </div>
+
+            <!-- Item 5: Direct Subtitle Background Box Controller (Default OFF = Clean Text Only!) -->
+            <div id="subtitleBgBoxTool" class="subtitle-bgbox-tool">
+              <div class="subtitle-bgbox-head">
+                <label class="checkbox-label" style="font-size:11.5px;font-weight:800;gap:6px;">
+                  <input type="checkbox" id="chkSubtitleBoxEnabled" />
+                  <span>자막 뒤 배경 박스 넣기</span>
+                </label>
+                <span id="subtitleBoxStatePill" class="pill">기본: 글자만 깔끔</span>
+              </div>
+              <div id="subtitleBgBoxControls" class="subtitle-bgbox-controls hidden">
+                <div class="field-row">
+                  <div class="field">
+                    <label for="subtitleBoxShape">박스 모양</label>
+                    <select id="subtitleBoxShape">
+                      <option value="rounded" selected>둥근 맞춤 박스</option>
+                      <option value="highlight-strip">줄별 형광펜 박스</option>
+                      <option value="full-pill">와이드 글래스 카드</option>
+                      <option value="point-bar">좌측 포인트 바</option>
+                    </select>
+                  </div>
+                  <div class="field" style="flex:0.8;">
+                    <label for="subtitleBoxRadius">모서리</label>
+                    <select id="subtitleBoxRadius">
+                      <option value="round" selected>부드럽게</option>
+                      <option value="pill">캡슐형</option>
+                      <option value="sharp">각진 네모</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="subtitle-bgbox-color-row">
+                  <label for="subtitleBoxColor" style="margin:0;font-size:11px;font-weight:700;">박스 색상</label>
+                  <input id="subtitleBoxColor" type="color" value="#0b0d14" title="배경 박스 색상 직접 선택" />
+                  <div id="subtitleBoxSwatches" class="subtitle-box-swatches" role="group" aria-label="배경 박스 추천 색상">
+                    <button type="button" class="sub-box-swatch active" data-box-color="#0b0d14" style="background:#0b0d14;" title="시네마 블랙"></button>
+                    <button type="button" class="sub-box-swatch" data-box-color="#ffffff" style="background:#ffffff;" title="깔끔 화이트 (글자 자동 어두운색)"></button>
+                    <button type="button" class="sub-box-swatch" data-box-color="#0f172a" style="background:#0f172a;" title="다크 네이비"></button>
+                    <button type="button" class="sub-box-swatch" data-box-color="#2b1e17" style="background:#2b1e17;" title="감성 브라운"></button>
+                    <button type="button" class="sub-box-swatch is-accent-swatch" data-box-color="accent" title="현재 강조 컬러 사용">★</button>
+                  </div>
+                </div>
+                <div class="field" style="margin-top:2px;">
+                  <label for="subtitleBgOpacityQuick">박스 진하기(불투명도): <span id="subtitleBgOpacityQuickVal">72%</span></label>
+                  <input id="subtitleBgOpacityQuick" type="range" min="15" max="100" step="1" value="72" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Item 3: Relocated Ending / Save-Prompt CTA Manager (Always Locked to Final Cut + Presets!) -->
+            <div id="inspectorEndingCtaBox" class="ending-cta-inspector-box">
+              <div class="ending-cta-head">
+                <span class="inspector-key-label">🏁 <span id="labelProdCta">저장 유도 · 엔딩 문구</span></span>
+                <span id="endingTargetCutBadge" class="pill">마지막 컷 자동 고정</span>
+              </div>
+              <p class="ending-cta-manual">
+                편집 도중 사진·영상을 더 추가하거나 순서를 바꿔도 <strong>무조건 맨 마지막 컷에만</strong> 엔딩 문구가 따라가도록 고정할 수 있습니다.
+              </p>
+              <div class="field-row" style="align-items:center;">
+                <div class="field">
+                  <select id="endingApplyMode" aria-label="엔딩 문구 적용 위치 규칙">
+                    <option value="last-only" selected>📌 사진·영상 추가돼도 무조건 마지막 컷에만 적용 (추천)</option>
+                    <option value="selected-cut">🎯 내가 지정한 특정 컷에만 고정 적용</option>
+                    <option value="off">🚫 엔딩 유도 문구 사용 안 함</option>
+                  </select>
+                </div>
+                <button id="btnMarkCurrentAsEnding" type="button" class="btn btn-outline btn-xs hidden" style="white-space:nowrap;flex-shrink:0;">이 컷으로 지정</button>
+              </div>
+              <div class="ending-cta-checks">
+                <label class="checkbox-label" style="font-size:11px;">
+                  <input type="checkbox" id="chkSyncEndingHeadline" checked />
+                  <span>마지막 컷 메인 자막에도 함께 반영</span>
+                </label>
+                <label class="checkbox-label" style="font-size:11px;">
+                  <input type="checkbox" id="chkShowEndingPill" checked />
+                  <span>하단 유도 버튼 배지 표시</span>
+                </label>
+              </div>
+              <div class="ending-cta-input-row">
+                <input id="prodCta" type="text" value="평생 간직할 우리의 기록 ✨" placeholder="예: 저장해 두고 주말에 꼭 가보세요 📌" />
+                <button id="btnApplyEndingNow" type="button" class="btn btn-secondary btn-xs" title="지금 바로 마지막(또는 지정) 컷에 반영합니다">적용</button>
+                <button id="btnSaveEndingPreset" type="button" class="flow-mini-link" title="자주 쓰는 내 엔딩 문구로 영구 저장합니다">💾 저장</button>
+              </div>
+              <div id="endingPresetList" class="ending-preset-list" aria-label="저장된 내 엔딩 문구 목록"></div>
             </div>
 
             <!-- CapCut-Grade Always-Visible Video Editing Bar (Cut · Speed · Volume · Freeze · Mic!) -->
@@ -2577,22 +2677,109 @@
     </div>
   </div>
 
-  <!-- Multi-Slot Local Project Vault Modal (Up to 5 projects in browser) -->
+  <!-- MiriCanvas-Style Workspace & Auto-Save Gallery Modal (IndexedDB Full Photo + MP4 Video Persistence!) -->
   <div id="projectVaultModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="vaultModalTitle">
     <div class="modal-backdrop" data-close-modal="projectVaultModal"></div>
-    <div class="modal-card" style="max-width:520px;">
+    <div class="modal-card modal-card-workspace">
       <div class="modal-header">
-        <h2 id="vaultModalTitle">내 작업 보관함 (최근 5개)</h2>
-        <button id="btnCloseVaultModal" type="button" class="btn btn-ghost btn-sm" aria-label="보관함 닫기">✕</button>
+        <div>
+          <h2 id="vaultModalTitle">🗂️ 내 워크스페이스 · 임시저장 보관함</h2>
+          <p class="hint" style="margin:2px 0 0 0;">올린 <strong>원본 사진과 MP4 동영상까지 브라우저 대용량 저장소(IndexedDB)에 안전하게 보존</strong>되어 새로고침하거나 나갔다 와도 그대로 이어서 편집할 수 있습니다.</p>
+        </div>
+        <button id="btnCloseVaultModal" type="button" class="btn btn-ghost btn-sm" aria-label="워크스페이스 닫기">✕</button>
       </div>
-      <p class="hint" style="margin-top:0;">현재 편집 중인 구성을 브라우저 보관함에 저장해 두고 여러 영상을 오가며 작업할 수 있습니다.</p>
-      <div class="field-row">
-        <input id="vaultSlotNameInput" type="text" placeholder="보관할 작업 이름 (예: 제주도 가족여행 1편)" />
-        <button id="btnSaveToVault" type="button" class="btn btn-primary btn-sm" style="white-space:nowrap;">현재 작업 보관</button>
+
+      <div class="ws-save-bar">
+        <input id="vaultSlotNameInput" type="text" placeholder="저장할 작업물 이름 (예: 제주도 가족여행 1편)" />
+        <button id="btnSaveToVault" type="button" class="btn btn-primary btn-sm" style="white-space:nowrap;">💾 현재 작업 새 카드로 저장</button>
       </div>
-      <div id="projectVaultList" class="bulk-sub-list" style="margin-top:10px;"></div>
-      <div class="modal-footer">
-        <button id="btnCloseVaultFooter" type="button" class="btn btn-ghost btn-sm">닫기</button>
+
+      <div class="ws-section">
+        <div class="ws-section-head">
+          <strong>🕒 실시간 자동 임시저장 (작업 중 새로고침·종료 대비)</strong>
+          <span class="hint" style="margin:0;">편집할 때마다 사진·영상 원본과 자막이 자동 백업됩니다</span>
+        </div>
+        <div id="workspaceAutoSaveList" class="ws-card-grid is-autosave-grid"></div>
+      </div>
+
+      <div class="ws-section">
+        <div class="ws-section-head">
+          <strong>📁 내가 저장한 작업물</strong>
+          <span id="workspaceSavedCount" class="pill">0개</span>
+        </div>
+        <div id="projectVaultList" class="ws-card-grid"></div>
+      </div>
+
+      <div class="modal-footer" style="justify-content:space-between;">
+        <button id="btnOpenAccountFromWs" type="button" class="btn btn-outline btn-sm">👤 내 계정 · 라이선스 관리</button>
+        <button id="btnCloseVaultFooter" type="button" class="btn btn-primary btn-sm">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Personal Account Profile & Permanent License Binding Modal -->
+  <div id="accountProfileModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="accountModalTitle">
+    <div class="modal-backdrop" data-close-modal="accountProfileModal"></div>
+    <div class="modal-card" style="max-width:560px;">
+      <div class="modal-header">
+        <div>
+          <h2 id="accountModalTitle">👤 내 계정 · 라이선스 영구 등록</h2>
+          <p class="hint" style="margin:2px 0 0 0;">내 프로필에 라이선스 키와 브랜드 설정을 묶어 두면 <strong>새 버전 업데이트 후에도 다시 입력할 필요 없이 영구 유지</strong>됩니다.</p>
+        </div>
+        <button id="btnCloseAccountModal" type="button" class="btn btn-ghost btn-sm" aria-label="내 계정 닫기">✕</button>
+      </div>
+      <div class="form-grid">
+        <div class="account-status-banner" id="accountStatusBanner">
+          <div class="account-avatar-circle" id="accountAvatarInitial">CK</div>
+          <div style="flex:1;min-width:0;">
+            <strong id="accountStatusTitle">내 로컬 크리에이터 계정</strong>
+            <div id="accountStatusSub" class="hint" style="margin:2px 0 0 0;">이름과 라이선스 키를 한 번만 저장해 두면 브라우저 이중 저장소에 영구 보관됩니다.</div>
+          </div>
+          <span id="accountLicensePill" class="pill">FREE</span>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="accNicknameInput">내 이름 / 크리에이터 별명</label>
+            <input id="accNicknameInput" type="text" placeholder="예: 김대표 / 찰킵 스튜디오" />
+          </div>
+          <div class="field">
+            <label for="accIdInput">이메일 또는 내 구분 ID (선택)</label>
+            <input id="accIdInput" type="text" placeholder="예: ceo@chalkip.com" />
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="accBrandInput">기본 브랜드 / 채널명 (선택)</label>
+            <input id="accBrandInput" type="text" placeholder="예: CHALKIP" />
+          </div>
+          <div class="field">
+            <label for="accHandleInput">SNS 핸들 (@아이디)</label>
+            <input id="accHandleInput" type="text" placeholder="예: @my_channel" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="accLicenseKeyInput">👑 PRO 라이선스 키 (1회 등록 시 버전 업데이트 후에도 영구 유지)</label>
+          <input id="accLicenseKeyInput" type="text" placeholder="예: PRO-XXXX-XXXX-XXXX (무료판은 비워두셔도 됩니다)" />
+        </div>
+        <label class="checkbox-label" style="font-size:11.5px;">
+          <input type="checkbox" id="chkAccAutoRestore" />
+          <span>새로고침 시 주제 선택창 대신 마지막 작업하던 화면(사진·영상 포함) 바로 이어 열기</span>
+        </label>
+        <div class="account-backup-box">
+          <strong>🔄 다른 PC · 다른 브라우저 1초 이동 백업</strong>
+          <p class="hint" style="margin:3px 0 7px 0;">내 계정·PRO 라이선스·브랜드 키트·저장 엔딩 문구를 파일 하나로 백업해 집/회사 PC에서 클릭 한 번으로 똑같이 복원할 수 있습니다.</p>
+          <div class="field-row">
+            <button id="btnExportAccountBackup" type="button" class="btn btn-outline btn-xs">📥 내 계정 백업파일 다운로드</button>
+            <label class="btn btn-outline btn-xs file-btn" style="text-align:center;justify-content:center;">
+              📤 백업파일로 계정·PRO 복원
+              <input type="file" id="inputImportAccountBackup" accept=".json" hidden />
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content:space-between;">
+        <button id="btnCancelAccountModal" type="button" class="btn btn-ghost btn-sm">취소</button>
+        <button id="btnSaveAccountProfile" type="button" class="btn btn-primary btn-sm">💾 내 계정 · 라이선스 영구 저장</button>
       </div>
     </div>
   </div>

@@ -29,6 +29,7 @@ export const CREATOR_TOPICS = [
       keepClipAudio: true,
       multiAnglePace: '2.4',
       cropWatermark: false,
+      subtitleBoxEnabled: false,
     },
     form: {
       sectionTitle: '2단계. 브이로그 정보 (한 줄만 써도 자동 완성)',
@@ -89,6 +90,7 @@ export const CREATOR_TOPICS = [
       keepClipAudio: true,
       multiAnglePace: '1.8',
       cropWatermark: false,
+      subtitleBoxEnabled: false,
     },
     form: {
       sectionTitle: '2단계. 맛집 · 카페 정보',
@@ -149,6 +151,7 @@ export const CREATOR_TOPICS = [
       keepClipAudio: true,
       multiAnglePace: '2.2',
       cropWatermark: false,
+      subtitleBoxEnabled: false,
     },
     form: {
       sectionTitle: '2단계. 우리 아기 성장 메모',
@@ -209,6 +212,7 @@ export const CREATOR_TOPICS = [
       keepClipAudio: true,
       multiAnglePace: '1.8',
       cropWatermark: false,
+      subtitleBoxEnabled: false,
     },
     form: {
       sectionTitle: '2단계. 우리 댕냥이 이야기',
@@ -269,6 +273,7 @@ export const CREATOR_TOPICS = [
       keepClipAudio: false,
       multiAnglePace: '1.8',
       cropWatermark: false,
+      subtitleBoxEnabled: false,
     },
     form: {
       sectionTitle: '2단계. 뷰티 · 코디 컨셉',
@@ -329,6 +334,7 @@ export const CREATOR_TOPICS = [
       keepClipAudio: true,
       multiAnglePace: '2.0',
       cropWatermark: false,
+      subtitleBoxEnabled: false,
     },
     form: {
       sectionTitle: '2단계. 핵심 정보 · 리뷰 요약',
@@ -389,6 +395,7 @@ export const CREATOR_TOPICS = [
       keepClipAudio: false,
       multiAnglePace: '1.6',
       cropWatermark: false,
+      subtitleBoxEnabled: false,
     },
     form: {
       sectionTitle: '2단계. 운동 · 식단 루틴',
@@ -449,6 +456,7 @@ export const CREATOR_TOPICS = [
       keepClipAudio: false,
       multiAnglePace: '1.8',
       cropWatermark: false,
+      subtitleBoxEnabled: false,
     },
     form: {
       sectionTitle: '2단계. 상품 정보 (URL 또는 직접 입력)',
@@ -510,6 +518,7 @@ export const CREATOR_TOPICS = [
       keepClipAudio: true,
       multiAnglePace: '3.0',
       cropWatermark: false,
+      subtitleBoxEnabled: false,
     },
     form: {
       sectionTitle: '2단계. 롱폼 영상 제목 · 챕터 메모',

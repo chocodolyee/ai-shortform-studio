@@ -1,6 +1,12 @@
 // Commercial License Engine — Free ↔ PRO / TEAM / BIZ / MON Verification (Serverless 0-Cost Edition)
 
 const LICENSE_STORAGE_KEY = 'ai_shortform_studio_pro_license_v1';
+const LEGACY_LICENSE_KEYS = [
+  'chalkip_pro_license_permanent_v1',
+  'donghwa_reels_pro_license_v1',
+  'chalkip_account_profile_v1',
+];
+const LICENSE_COOKIE_NAME = 'chalkip_pro_lic';
 const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const SIG_SALT = 'AISP_2026_ATELIER_PRO_V1_9F4C';
 
@@ -93,16 +99,64 @@ export function validateLicenseKey(rawKey) {
   };
 }
 
+function readCookieLicense() {
+  if (typeof document === 'undefined') return '';
+  const m = document.cookie.match(new RegExp(`(?:^|;\\s*)${LICENSE_COOKIE_NAME}=([^;]+)`));
+  return m ? decodeURIComponent(m[1]) : '';
+}
+
+function writeCookieLicense(key) {
+  if (typeof document === 'undefined') return;
+  if (!key) {
+    document.cookie = `${LICENSE_COOKIE_NAME}=; path=/; max-age=0; SameSite=Lax`;
+    return;
+  }
+  document.cookie = `${LICENSE_COOKIE_NAME}=${encodeURIComponent(key)}; path=/; max-age=315360000; SameSite=Lax`;
+}
+
 export function loadActiveLicense() {
   try {
-    const raw = localStorage.getItem(LICENSE_STORAGE_KEY);
-    if (!raw) return { isPro: false, plan: 'FREE', label: '🆓 무료 체험판', key: '', expiresLabel: '' };
-    const saved = JSON.parse(raw);
-    const check = validateLicenseKey(saved?.key);
-    if (check.valid) {
-      return { isPro: true, ...check };
+    const candidates = [];
+    const primaryRaw = localStorage.getItem(LICENSE_STORAGE_KEY);
+    if (primaryRaw) {
+      try {
+        const p = JSON.parse(primaryRaw);
+        if (p?.key) candidates.push(p.key);
+      } catch {
+        candidates.push(primaryRaw);
+      }
     }
-    return { isPro: false, plan: 'FREE', label: '🆓 무료 체험판', key: '', expiresLabel: '', expiredReason: check.reason };
+    for (const k of LEGACY_LICENSE_KEYS) {
+      const r = localStorage.getItem(k);
+      if (!r) continue;
+      try {
+        const parsed = JSON.parse(r);
+        if (parsed?.key) candidates.push(parsed.key);
+        if (parsed?.licenseKey) candidates.push(parsed.licenseKey);
+      } catch {
+        candidates.push(r);
+      }
+    }
+    const cookieKey = readCookieLicense();
+    if (cookieKey) candidates.push(cookieKey);
+
+    let lastExpiredReason = '';
+    for (const cand of candidates) {
+      if (!cand) continue;
+      const check = validateLicenseKey(cand);
+      if (check.valid) {
+        // Self-heal all persistent slots so version updates never ask again!
+        const payload = JSON.stringify({ key: check.key, activatedAt: Date.now() });
+        try {
+          localStorage.setItem(LICENSE_STORAGE_KEY, payload);
+          localStorage.setItem('chalkip_pro_license_permanent_v1', payload);
+        } catch {}
+        writeCookieLicense(check.key);
+        return { isPro: true, ...check };
+      }
+      if (check.reason) lastExpiredReason = check.reason;
+    }
+    return { isPro: false, plan: 'FREE', label: '🆓 무료 체험판', key: '', expiresLabel: '', expiredReason: lastExpiredReason };
   } catch {
     return { isPro: false, plan: 'FREE', label: '🆓 무료 체험판', key: '', expiresLabel: '' };
   }
@@ -112,14 +166,25 @@ export function activateLicenseKey(rawKey) {
   const res = validateLicenseKey(rawKey);
   if (!res.valid) return res;
   try {
-    localStorage.setItem(LICENSE_STORAGE_KEY, JSON.stringify({ key: res.key, activatedAt: Date.now() }));
+    const payload = JSON.stringify({ key: res.key, activatedAt: Date.now() });
+    localStorage.setItem(LICENSE_STORAGE_KEY, payload);
+    localStorage.setItem('chalkip_pro_license_permanent_v1', payload);
   } catch {}
+  writeCookieLicense(res.key);
   return { ...res, isPro: true };
 }
 
 export function deactivateLicenseKey() {
   try {
     localStorage.removeItem(LICENSE_STORAGE_KEY);
+    localStorage.removeItem('chalkip_pro_license_permanent_v1');
+    const accRaw = localStorage.getItem('chalkip_account_profile_v1');
+    if (accRaw) {
+      const acc = JSON.parse(accRaw);
+      acc.licenseKey = '';
+      localStorage.setItem('chalkip_account_profile_v1', JSON.stringify(acc));
+    }
   } catch {}
+  writeCookieLicense('');
   return { isPro: false, plan: 'FREE', label: '🆓 무료 체험판', key: '', expiresLabel: '' };
 }

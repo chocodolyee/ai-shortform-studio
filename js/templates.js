@@ -1107,14 +1107,24 @@ function drawCtaButton(ctx, text, accentColor, fonts, localTime, enterT) {
   ctx.restore();
 }
 
+function hexToRgbTuple(hex, fallback = [11, 13, 20]) {
+  const m = String(hex || '').trim().match(/^#?([0-9a-f]{6}|[0-9a-f]{3})$/i);
+  if (!m) return fallback;
+  let h = m[1];
+  if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+
 function resolveSubtitleStyle(design) {
-  const explicit = design.subtitleStyle || 'auto';
-  if (explicit !== 'auto') return explicit;
-  if (design.template === 'luxury-dark' || design.template === 'beauty-editorial' || design.template === 'cinema-film') return 'editorial';
-  if (design.template === 'clean-lookbook' || design.template === 'edu-pro' || design.template === 'food-menu' || design.template === 'cute-diary') return 'glass-pill';
-  if (design.template === 'review-fact' || design.template === 'longform-docu') return 'neon-bar';
-  if (design.template === 'youtube-vlog') return 'cinema-box';
-  return 'bold-stroke';
+  // v2.14: Clean text-only is the default unless user explicitly turns ON subtitleBoxEnabled
+  if (!design.subtitleBoxEnabled) {
+    return design.subtitleStyle === 'editorial' ? 'editorial' : 'clean-text';
+  }
+  const shape = design.subtitleBoxShape || 'rounded';
+  if (shape === 'full-pill') return 'glass-pill';
+  if (shape === 'point-bar') return 'neon-bar';
+  if (shape === 'highlight-strip') return 'highlight-strip';
+  return 'cinema-box';
 }
 
 function computeSubtitleAnchorY(H, subtitlePos, offsetPct, isFinalLuxury, isEditorial) {
@@ -1152,7 +1162,18 @@ function drawTemplateOverlay(ctx, state, scene, sceneIndex, localTime) {
   const subtitleAnim = design.subtitleAnim || 'fade-up';
   const sceneDur = Math.max(1.2, Number(scene.duration) || 3);
 
-  const isFinalScene = scene.role === 'cta' || sceneIndex === scenes.length - 1;
+  const isTrueLastCut = sceneIndex === scenes.length - 1;
+  const endingMode = design.endingApplyMode || 'last-only';
+  const shouldShowEndingCtaHere =
+    !scene.isEndcard &&
+    endingMode !== 'off' &&
+    Boolean((product.cta || '').trim()) &&
+    (endingMode === 'last-only'
+      ? isTrueLastCut
+      : endingMode === 'selected-cut'
+      ? Boolean(scene.isEndingTarget)
+      : isTrueLastCut);
+  const isFinalScene = isTrueLastCut;
 
   // Dynamic sport angled speed stripes
   if (tpl === 'dynamic-sport') {
@@ -1482,9 +1503,9 @@ function drawTemplateOverlay(ctx, state, scene, sceneIndex, localTime) {
     return;
   }
 
-  // --- STYLE 2: Glass Pill / Neon Bar / Cinema Box / Bold Stroke ---
+  // --- STYLE 2: Glass Pill / Neon Bar / Cinema Box / Bold Stroke / Clean Text ---
   const headSize = Math.round((subtitleStyle === 'bold-stroke' ? 72 : 56) * fontScale * u);
-  const subSize = Math.round(32 * fontScale * u);
+  const subSize = Math.round((subtitleStyle === 'clean-text' ? 36 : 32) * fontScale * u);
   const effHeadWeight = userWeight || fonts.headWeight;
   ctx.font = `${effHeadWeight} ${headSize}px ${fonts.head}`;
   const headLines = wrapTextLines(ctx, activeHeadline, W - 160 * u);
@@ -1508,6 +1529,13 @@ function drawTemplateOverlay(ctx, state, scene, sceneIndex, localTime) {
   ctx.scale(animScale, animScale);
   ctx.translate(-W / 2, -anchorY);
 
+  const boxRgb = hexToRgbTuple(design.subtitleBoxColor || '#0b0d14', [11, 13, 20]);
+  const boxLum = 0.299 * boxRgb[0] + 0.587 * boxRgb[1] + 0.114 * boxRgb[2];
+  const boxMainTextColor = boxLum > 170 ? '#12141a' : '#F8FAFC';
+  const boxSubTextColor = boxLum > 170 ? '#2d323e' : accent;
+  const boxStrokeColor = boxLum > 170 ? 'rgba(15, 20, 30, 0.18)' : 'rgba(255, 255, 255, 0.22)';
+  const radiusScale = design.subtitleBoxRadius === 'sharp' ? 0.25 : design.subtitleBoxRadius === 'pill' ? 1.85 : 1.0;
+
   if (subtitleStyle === 'glass-pill' || subtitleStyle === 'neon-bar') {
     const isNeon = subtitleStyle === 'neon-bar';
     const blockH =
@@ -1519,12 +1547,10 @@ function drawTemplateOverlay(ctx, state, scene, sceneIndex, localTime) {
     const boxX = 64 * u;
     const boxW = W - 128 * u;
 
-    ctx.fillStyle = isNeon
-      ? `rgba(9, 12, 20, ${bgOpacityFactor.toFixed(2)})`
-      : `rgba(15, 20, 30, ${(bgOpacityFactor * 0.88).toFixed(2)})`;
-    roundRect(ctx, boxX, boxY, boxW, blockH, isNeon ? 18 * u : 28 * u);
+    ctx.fillStyle = `rgba(${boxRgb[0]}, ${boxRgb[1]}, ${boxRgb[2]}, ${bgOpacityFactor.toFixed(2)})`;
+    roundRect(ctx, boxX, boxY, boxW, blockH, Math.round((isNeon ? 18 : 28) * radiusScale * u));
     ctx.fill();
-    ctx.strokeStyle = isNeon ? `${accent}77` : 'rgba(255,255,255,0.22)';
+    ctx.strokeStyle = isNeon ? `${accent}AA` : boxStrokeColor;
     ctx.lineWidth = 2 * u;
     ctx.stroke();
 
@@ -1537,7 +1563,7 @@ function drawTemplateOverlay(ctx, state, scene, sceneIndex, localTime) {
     ctx.textBaseline = 'top';
 
     if (badgeText) {
-      ctx.fillStyle = accent;
+      ctx.fillStyle = boxLum > 170 ? '#111318' : accent;
       ctx.font = `800 ${Math.round(26 * u)}px ${fonts.badge}`;
       ctx.fillText(badgeText, boxX + 58 * u, curY);
       curY += 46 * u;
@@ -1545,96 +1571,120 @@ function drawTemplateOverlay(ctx, state, scene, sceneIndex, localTime) {
 
     ctx.font = `${effHeadWeight} ${headSize}px ${fonts.head}`;
     for (const line of headLines) {
-      drawRichTextLine(ctx, line, boxX + 58 * u, curY, 'left', '#FFFFFF', accent, false, revealRatio);
+      drawRichTextLine(ctx, line, boxX + 58 * u, curY, 'left', boxMainTextColor, accent, false, revealRatio);
       curY += headSize * lineSpacing;
     }
 
     if (activeSubtext) {
       curY += 8 * u;
-      ctx.fillStyle = 'rgba(255,255,255,0.88)';
+      ctx.fillStyle = boxSubTextColor;
       ctx.font = `600 ${subSize}px ${fonts.sub}`;
       ctx.fillText(activeSubtext, boxX + 58 * u, curY);
     }
-  } else if (subtitleStyle === 'cinema-box') {
-    const padX = 48 * u;
-    const padY = 26 * u;
+  } else if (subtitleStyle === 'highlight-strip') {
+    let curY = anchorY;
     const lineH = headSize * lineSpacing;
-    const maxLineW = headLines.reduce((mx, l) => Math.max(mx, ctx.measureText(l.replace(/[\[\]]/g, '')).width), 0);
-    const boxW = Math.min(W - 96 * u, Math.max(maxLineW + padX * 2, 360 * u));
-    const boxH = headLines.length * lineH + padY * 2 + (activeSubtext ? 46 * u : 0);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.font = `${effHeadWeight} ${headSize}px ${fonts.head}`;
+    for (const line of headLines) {
+      const cleanW = ctx.measureText(line.replace(/[\[\]]/g, '')).width;
+      const stripW = Math.min(W - 80 * u, cleanW + 46 * u);
+      const stripH = headSize + 20 * u;
+      ctx.fillStyle = `rgba(${boxRgb[0]}, ${boxRgb[1]}, ${boxRgb[2]}, ${bgOpacityFactor.toFixed(2)})`;
+      roundRect(ctx, W / 2 - stripW / 2, curY - 8 * u, stripW, stripH, Math.round(14 * radiusScale * u));
+      ctx.fill();
+      drawRichTextLine(ctx, line, W / 2, curY, 'center', boxMainTextColor, boxLum > 170 ? '#b45309' : accent, false, revealRatio);
+      curY += lineH + 8 * u;
+    }
+    if (activeSubtext) {
+      ctx.font = `600 ${subSize}px ${fonts.sub}`;
+      const subW = Math.min(W - 96 * u, ctx.measureText(activeSubtext).width + 38 * u);
+      const subH = subSize + 18 * u;
+      ctx.fillStyle = `rgba(${boxRgb[0]}, ${boxRgb[1]}, ${boxRgb[2]}, ${(bgOpacityFactor * 0.92).toFixed(2)})`;
+      roundRect(ctx, W / 2 - subW / 2, curY + 2 * u, subW, subH, Math.round(12 * radiusScale * u));
+      ctx.fill();
+      ctx.fillStyle = boxSubTextColor;
+      ctx.fillText(activeSubtext, W / 2, curY + 10 * u);
+    }
+  } else if (subtitleStyle === 'cinema-box') {
+    const padX = 44 * u;
+    const padY = 24 * u;
+    const lineH = headSize * lineSpacing;
+    const maxHeadW = headLines.reduce((mx, l) => Math.max(mx, ctx.measureText(l.replace(/[\[\]]/g, '')).width), 0);
+    ctx.font = `600 ${subSize}px ${fonts.sub}`;
+    const subMeasureW = activeSubtext ? ctx.measureText(activeSubtext).width : 0;
+    const contentW = Math.max(maxHeadW, subMeasureW);
+    const boxW = Math.min(W - 88 * u, Math.max(contentW + padX * 2, 260 * u));
+    const boxH = headLines.length * lineH + padY * 2 + (activeSubtext ? subSize + 18 * u : 0);
     const boxX = (W - boxW) / 2;
     const boxY = anchorY - padY;
 
-    ctx.fillStyle = `rgba(5, 7, 11, ${bgOpacityFactor.toFixed(2)})`;
-    roundRect(ctx, boxX, boxY, boxW, boxH, 16 * u);
+    ctx.fillStyle = `rgba(${boxRgb[0]}, ${boxRgb[1]}, ${boxRgb[2]}, ${bgOpacityFactor.toFixed(2)})`;
+    roundRect(ctx, boxX, boxY, boxW, boxH, Math.round(18 * radiusScale * u));
     ctx.fill();
+    ctx.strokeStyle = boxStrokeColor;
+    ctx.lineWidth = 1.5 * u;
+    ctx.stroke();
 
     let curY = anchorY;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.font = `${effHeadWeight} ${headSize}px ${fonts.head}`;
     for (const line of headLines) {
-      drawRichTextLine(ctx, line, W / 2, curY, 'center', '#F8FAFC', accent, false, revealRatio);
+      drawRichTextLine(ctx, line, W / 2, curY, 'center', boxMainTextColor, boxLum > 170 ? '#b45309' : accent, false, revealRatio);
       curY += lineH;
     }
     if (activeSubtext) {
-      ctx.fillStyle = accent;
+      ctx.fillStyle = boxSubTextColor;
       ctx.font = `600 ${subSize}px ${fonts.sub}`;
-      ctx.fillText(activeSubtext, W / 2, curY + 6 * u);
+      ctx.fillText(activeSubtext, W / 2, curY + 8 * u);
     }
   } else {
-    // bold-stroke (High-impact short-form reels subtitle)
+    // Clean Text-Only Default (NO opaque background box behind main OR subtext!)
     let curY = anchorY;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
 
-    if (badgeText) {
-      ctx.font = `900 ${Math.round(30 * u)}px ${fonts.badge}`;
-      const bw = ctx.measureText(badgeText).width + 60 * u;
-      const bh = 56 * u;
-      ctx.fillStyle = tpl === 'flash-promo' ? '#EF4444' : accent;
-      roundRect(ctx, W / 2 - bw / 2, curY - 74 * u, bw, bh, bh / 2);
-      ctx.fill();
-
-      ctx.fillStyle = tpl === 'flash-promo' ? '#FFFFFF' : '#0B0D12';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(badgeText, W / 2, curY - 74 * u + bh / 2);
-      ctx.textBaseline = 'top';
+    if (badgeText && design.subtitleStyle === 'bold-stroke') {
+      ctx.font = `800 ${Math.round(26 * u)}px ${fonts.badge}`;
+      ctx.shadowColor = 'rgba(0,0,0,0.75)';
+      ctx.shadowBlur = 12 * u;
+      ctx.fillStyle = accent;
+      ctx.fillText(badgeText, W / 2, curY - 46 * u);
     }
 
+    const isBoldOutline = design.subtitleStyle === 'bold-stroke';
     ctx.font = `${effHeadWeight} ${headSize}px ${fonts.head}`;
     ctx.lineJoin = 'round';
-    ctx.lineWidth = Math.max(2, Math.round((4 + bgOpacityFactor * 14) * u));
-    ctx.strokeStyle = `rgba(0,0,0,${(0.25 + bgOpacityFactor * 0.7).toFixed(2)})`;
-    ctx.shadowColor = 'rgba(0,0,0,0.62)';
-    ctx.shadowBlur = 20 * u;
+    ctx.lineWidth = Math.max(2, Math.round((isBoldOutline ? 10 : 4.5) * u));
+    ctx.strokeStyle = isBoldOutline ? 'rgba(0,0,0,0.88)' : 'rgba(0,0,0,0.52)';
+    ctx.shadowColor = 'rgba(0,0,0,0.68)';
+    ctx.shadowBlur = Math.round(18 * u);
 
     headLines.forEach((line, idx) => {
       const y = curY + idx * (headSize * lineSpacing);
       const baseColor = idx === 0 && tpl === 'dynamic-sport' ? accent : '#FFFFFF';
-      drawRichTextLine(ctx, line, W / 2, y, 'center', baseColor, accent, bgOpacityFactor > 0.04, revealRatio);
+      drawRichTextLine(ctx, line, W / 2, y, 'center', baseColor, accent, true, revealRatio);
     });
 
-    curY += headLines.length * (headSize * lineSpacing) + 16 * u;
+    curY += headLines.length * (headSize * lineSpacing) + 12 * u;
 
     if (activeSubtext) {
-      ctx.shadowBlur = 0;
-      ctx.font = `700 ${subSize}px ${fonts.sub}`;
-      const sw = Math.min(ctx.measureText(activeSubtext).width + 60 * u, W - 96 * u);
-      const sh = 62 * u;
-      ctx.fillStyle = `rgba(11, 13, 18, ${bgOpacityFactor.toFixed(2)})`;
-      roundRect(ctx, W / 2 - sw / 2, curY, sw, sh, 16 * u);
-      ctx.fill();
-
-      ctx.fillStyle = '#F3F6FC';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(activeSubtext, W / 2, curY + sh / 2);
+      ctx.font = `600 ${subSize}px ${fonts.sub}`;
+      ctx.lineWidth = Math.max(1.5, Math.round(3.5 * u));
+      ctx.strokeStyle = 'rgba(0,0,0,0.58)';
+      ctx.shadowColor = 'rgba(0,0,0,0.72)';
+      ctx.shadowBlur = Math.round(14 * u);
+      ctx.strokeText(activeSubtext, W / 2, curY);
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillText(activeSubtext, W / 2, curY);
     }
   }
   ctx.restore();
 
-  if (scene.role === 'cta' && tpl !== 'luxury-dark') {
-    drawCtaButton(ctx, product.cta || '프로필 링크에서 확인 👉', accent, fonts, localTime, enterT);
+  if (shouldShowEndingCtaHere && design.showEndingPill !== false && tpl !== 'luxury-dark') {
+    drawCtaButton(ctx, product.cta, accent, fonts, localTime, enterT);
   }
 }
 
