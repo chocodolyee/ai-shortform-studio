@@ -170,25 +170,29 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>
           <span>소재</span>
         </button>
-        <button class="rail-item tab" data-tab="template" title="8종 템플릿·색보정·자막·브랜드 키트">
+        <button class="rail-item tab" data-tab="subtitle" title="자막 입력 · 스타일 · 컷 자르기 · SRT 내보내기">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 12h6"/><path d="M14 12h4"/><path d="M6 15.5h12"/></svg>
+          <span>자막</span>
+        </button>
+        <button class="rail-item tab" data-tab="template" title="템플릿 · 색보정 · 화면 확대/회전 · 전환 · 브랜드 키트">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
           <span>디자인</span>
         </button>
-        <button class="rail-item tab" data-tab="sticker" title="움짤(GIF/WebP) 및 내장 60fps 모션 스티커 20종">
+        <button class="rail-item tab" data-tab="sticker" title="움짤(GIF/WebP) · 모션 스티커 · 모자이크/블러 · PIP">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.4 5.2L20 9l-4 3.9.9 5.6L12 15.8 7.1 18.5 8 12.9 4 9l5.6-.8Z"/></svg>
           <span>스티커</span>
+        </button>
+        <button class="rail-item tab" data-tab="audio" title="영상 원본 소리(전체) · 파형 구간 무음 · BGM · 효과음 · AI 성우">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          <span>오디오</span>
+        </button>
+        <button class="rail-item tab" data-tab="sns" title="인스타 본문 · 해시태그 · 4:5 카드뉴스">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+          <span>SNS</span>
         </button>
         <button class="rail-item tab pro-only" data-tab="avatar" title="말하는 원형 캐릭터(아바타) 및 초록 배경 투명 합성">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.6-3.8 4.5-5.5 8-5.5s6.4 1.7 8 5.5"/></svg>
           <span>아바타</span>
-        </button>
-        <button class="rail-item tab" data-tab="audio" title="배경음악(BGM) · 영상 볼륨 · AI 성우">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-          <span>오디오</span>
-        </button>
-        <button class="rail-item tab" data-tab="sns" title="인스타 본문·해시태그·4:5 카드뉴스·자막 파일">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
-          <span>SNS</span>
         </button>
         <button class="rail-item tab pro-only" data-tab="ai-kit" title="3D 카메라 연출 키트 및 멀티 AI 기획 브리프">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
@@ -205,7 +209,7 @@
 
         <!-- TAB 1: Media & Story Input (Natural 1 -> 2 -> 3 Step Flow!) -->
         <section class="tab-content active" id="tab-product">
-          <div class="card step-card">
+          <div class="card step-card" data-fav-id="card-media-upload" data-fav-label="소재 1단계 (준비)" data-fav-icon="🖼️" data-fav-tab="product">
             <div class="card-header step-card-header">
               <h2 id="step1CardTitle" class="step-heading"><span class="step-num-pill">1단계</span> <span class="step-title-text">영상 소재 준비</span></h2>
               <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
@@ -468,7 +472,7 @@
             <div id="assetList" class="asset-list"></div>
           </div>
 
-          <div class="card step-card">
+          <div class="card step-card" data-fav-id="card-media-info" data-fav-label="소재 2단계 (제목·내용)" data-fav-icon="✍️" data-fav-tab="product">
             <div class="card-header step-card-header">
               <h2 id="step2CardTitle" class="step-heading"><span class="step-num-pill">2단계</span> <span class="step-title-text">제목 · 자막 내용</span></h2>
               <span class="pill" id="step2TopicPill">여행 브이로그</span>
@@ -527,7 +531,7 @@
           </div>
 
           <!-- STEP 3: Final 1-Click Auto-Complete at the Bottom (Natural 1 -> 2 -> 3 Finish!) -->
-          <div class="card step-card step3-finish-card">
+          <div class="card step-card step3-finish-card" data-fav-id="card-media-auto" data-fav-label="소재 3단계 (자동완성)" data-fav-icon="✨" data-fav-tab="product">
             <div class="card-header step-card-header" style="margin-bottom:8px;">
               <h2 class="step-heading"><span class="step-num-pill is-gold">3단계</span> <span class="step-title-text">원클릭 자동 완성</span></h2>
             </div>
@@ -562,7 +566,7 @@
 
         <!-- TAB 2: AI Directing Kit (Universal 3D Camera Flow + Multi-AI Brief + Collapsible Omni) -->
         <section class="tab-content" id="tab-ai-kit">
-          <div class="omni-box" style="margin-top:0; border-color: rgba(56, 189, 248, 0.45);">
+          <div class="omni-box" data-fav-id="card-aikit-3d" data-fav-label="3D 카메라 연출 키트" data-fav-icon="🎥" data-fav-tab="ai-kit" style="margin-top:0; border-color: rgba(56, 189, 248, 0.45);">
             <div class="omni-box-header">
               <strong>🎥 3D 카메라 연출 &amp; Flow 시작 프레임 키트</strong>
               <span class="pill" style="background: rgba(56,189,248,0.14); color:#7dd3fc; border-color:rgba(56,189,248,0.35);">AI 무료</span>
@@ -604,7 +608,7 @@
             </div>
           </div>
 
-          <div class="omni-box" style="margin-top:0; border-color: rgba(168, 85, 247, 0.45);">
+          <div class="omni-box" data-fav-id="card-aikit-multi" data-fav-label="멀티 AI 협업 브리프" data-fav-icon="🤖" data-fav-tab="ai-kit" style="margin-top:0; border-color: rgba(168, 85, 247, 0.45);">
             <div class="omni-box-header">
               <strong>🤖 무료 멀티 AI 협업 브리프 (ChatGPT · Claude · Gemini)</strong>
               <span class="pill" style="background: rgba(168,85,247,0.14); color:#d8b4fe; border-color:rgba(168,85,247,0.35);">비용 0원</span>
@@ -680,7 +684,7 @@
 
         <!-- TAB 2: Motion Templates -->
         <section class="tab-content" id="tab-template">
-          <div class="card">
+          <div class="card" data-fav-id="card-design-templates" data-fav-label="모션 템플릿" data-fav-icon="🎬" data-fav-tab="template">
             <div class="card-header">
               <h2>카테고리별 모션 템플릿</h2>
               <span class="pill" id="templateCatCountPill">13종</span>
@@ -846,11 +850,11 @@
             </div>
           </div>
 
-          <div class="card">
+          <div class="card" data-fav-id="card-design-global" data-fav-label="전체 분위기·전환·색감" data-fav-icon="🌈" data-fav-tab="template">
             <div class="card-header">
               <h2>영상 전체 분위기 · 전환 · 색감</h2>
             </div>
-            <p class="hint" style="margin:0 0 10px 0;">자막 글꼴·크기·색상·위치는 오른쪽 <strong>[자막 · 컷 꾸미기 → 자막 디자인]</strong>에서 설정합니다.</p>
+            <p class="hint" style="margin:0 0 10px 0;">자막 글꼴·크기·색상·위치는 <strong>[자막 → 자막 디자인]</strong>에서 설정합니다.</p>
             <div class="form-grid">
               <div class="field-row">
                 <div class="field">
@@ -966,8 +970,133 @@
             </div>
           </div>
 
+          <!-- Per-Scene Design Card: Color Filters, Screen Transform, Camera Motion & Transition (Consolidated into Design Tab!) -->
+          <div class="card" id="sceneDesignCard" data-fav-id="card-design-scene" data-fav-label="이 컷 색감·화면·모션" data-fav-icon="🎨" data-fav-tab="template">
+            <div class="card-header">
+              <h2>🎨 선택한 컷 색감 · 화면 · 모션</h2>
+              <span id="designSceneBadge" class="pill">1번 컷</span>
+            </div>
+            <div class="form-grid">
+              <!-- Package B: 1-Click Cinema Filters & Color Grading -->
+              <details class="pro-fold-box" id="foldSceneColor" open>
+                <summary class="pro-fold-summary">
+                  <span class="inspector-fold-title">🎨 1클릭 색감 필터 · 밝기·대비·채도</span>
+                  <span class="pro-fold-badge" id="sceneColorBadge">기본</span>
+                </summary>
+                <div class="pro-fold-body">
+                  <div class="color-filter-chips" id="sceneColorFilterChips" aria-label="원클릭 시네마 색감 필터 6종">
+                    <button type="button" class="micro-toggle" data-b="100" data-c="100" data-s="100">원본</button>
+                    <button type="button" class="micro-toggle" data-b="104" data-c="108" data-s="86">🎞️ 감성필름</button>
+                    <button type="button" class="micro-toggle" data-b="112" data-c="104" data-s="112">☀️ 화사브이로그</button>
+                    <button type="button" class="micro-toggle" data-b="106" data-c="116" data-s="134">🍽️ 선명먹방</button>
+                    <button type="button" class="micro-toggle" data-b="116" data-c="96" data-s="104">✨ 뽀얀뷰티</button>
+                    <button type="button" class="micro-toggle" data-b="104" data-c="122" data-s="0">🖤 흑백감성</button>
+                  </div>
+                  <div class="field" style="margin-top:6px;">
+                    <label for="sceneBrightness">☀️ 밝기: <span id="sceneBrightnessVal">100%</span></label>
+                    <input id="sceneBrightness" type="range" min="50" max="160" step="2" value="100" />
+                  </div>
+                  <div class="field">
+                    <label for="sceneContrast">🌗 대비: <span id="sceneContrastVal">100%</span></label>
+                    <input id="sceneContrast" type="range" min="50" max="160" step="2" value="100" />
+                  </div>
+                  <div class="field">
+                    <label for="sceneSaturation">🌈 채도: <span id="sceneSaturationVal">100%</span></label>
+                    <input id="sceneSaturation" type="range" min="0" max="200" step="2" value="100" />
+                  </div>
+                  <div class="pro-fold-actions">
+                    <button id="btnApplyColorAllScenes" type="button" class="btn btn-accent btn-xs" title="현재 컷의 밝기·대비·채도 값을 타임라인 모든 컷에 똑같이 적용">📋 전체 컷에 일괄 적용</button>
+                    <button id="btnResetSceneColor" type="button" class="btn btn-ghost btn-xs">↺ 초기화</button>
+                  </div>
+                </div>
+              </details>
+
+              <!-- Package B: Per-Scene Visual Transform (Zoom/Pan/Flip) -->
+              <details class="pro-fold-box" id="foldSceneTransform">
+                <summary class="pro-fold-summary">
+                  <span>📐 화면 확대·위치 · 회전·좌우반전</span>
+                  <span class="pro-fold-badge" id="sceneTransformBadge">기본</span>
+                </summary>
+                <div class="pro-fold-body">
+                  <div class="field">
+                    <label for="sceneMediaScale">🔍 확대 / 축소 (Zoom): <span id="sceneMediaScaleVal">1.00x</span></label>
+                    <input id="sceneMediaScale" type="range" min="0.5" max="2.5" step="0.05" value="1" />
+                  </div>
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="sceneMediaOffsetX">좌우 위치 (X): <span id="sceneMediaOffsetXVal">0%</span></label>
+                      <input id="sceneMediaOffsetX" type="range" min="-50" max="50" step="1" value="0" />
+                    </div>
+                    <div class="field">
+                      <label for="sceneMediaOffsetY">상하 위치 (Y): <span id="sceneMediaOffsetYVal">0%</span></label>
+                      <input id="sceneMediaOffsetY" type="range" min="-50" max="50" step="1" value="0" />
+                    </div>
+                  </div>
+                  <div class="pro-fold-actions">
+                    <button id="btnRotateScene90" type="button" class="btn btn-outline btn-xs" title="옆으로 누운 사진이나 영상을 90°씩 똑바로 세웁니다">↻ 90° 회전</button>
+                    <button id="btnFlipSceneH" type="button" class="btn btn-ghost btn-xs">↔ 좌우 반전</button>
+                    <button id="btnResetSceneTransform" type="button" class="btn btn-ghost btn-xs">↺ 화면 초기화</button>
+                    <button id="btnResetSceneSubtitlePos" type="button" class="btn btn-ghost btn-xs" title="캔버스에서 드래그한 이 컷의 자막 위치를 기본값으로 되돌림">↺ 자막 위치</button>
+                  </div>
+                  <div class="wave-hint">💡 캔버스에서 자막 드래그=이 컷 자막 이동 · 배경 드래그=화면 이동 · 휠=확대/축소</div>
+                </div>
+              </details>
+
+              <!-- Per-Scene Camera Motion, Transition & Impact -->
+              <details class="pro-fold-box" id="foldSceneMotion">
+                <summary class="pro-fold-summary">
+                  <span>🎥 이 컷 카메라 모션 · 전환 · 임팩트</span>
+                  <span class="pro-fold-badge">연출</span>
+                </summary>
+                <div class="pro-fold-body form-grid">
+                  <div class="field">
+                    <label for="sceneMotion">카메라 모션</label>
+                    <select id="sceneMotion">
+                      <option value="slow-dolly-in">부드럽게 다가가기 (감성 줌)</option>
+                      <option value="luxury-reveal">천천히 멀어지기 (시네마)</option>
+                      <option value="speed-ramp">강약 배속 (임팩트)</option>
+                      <option value="static">원본 움직임 유지 (고정)</option>
+                      <option value="multi-angle">자동 구도 전환 (사진용)</option>
+                      <option value="zoom-in">천천히 확대 (줌 인)</option>
+                      <option value="zoom-out">천천히 축소 (줌 아웃)</option>
+                      <option value="pan-left">왼쪽으로 천천히 이동</option>
+                      <option value="pan-right">오른쪽으로 천천히 이동</option>
+                      <option value="punch">강한 임팩트 줌</option>
+                    </select>
+                  </div>
+                  <div class="field-row">
+                    <div class="field">
+                      <div class="field-label-row">
+                        <label for="sceneTransition">이 컷 전환 효과</label>
+                        <button id="btnApplyTransitionAll" type="button" class="micro-toggle" title="이 전환 효과를 모든 컷에 한 번에 적용합니다">전체 적용</button>
+                      </div>
+                      <select id="sceneTransition">
+                        <option value="inherit">전체 기본 전환 따르기</option>
+                        <option value="none">하드 컷 (전환 없음)</option>
+                        <option value="fade">부드러운 크로스페이드</option>
+                        <option value="whip-blur">고속 휩 팬</option>
+                        <option value="dip-black">시네마 딥 투 블랙</option>
+                        <option value="flash">화이트 플래시 컷</option>
+                        <option value="zoom">스피드 줌 크로스</option>
+                        <option value="slide">슬라이드 푸시</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label for="sceneImpact">컷 진입 임팩트 모션</label>
+                      <select id="sceneImpact">
+                        <option value="none">없음</option>
+                        <option value="bass-shake">드랍 카메라 진동</option>
+                        <option value="flash-punch">화이트 펀치 플래시</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
+
           <!-- NEW: Multi-Brand Kit Manager (Save/Load custom brand styles in localStorage) -->
-          <div class="card">
+          <div class="card" data-fav-id="card-design-brandkit" data-fav-label="내 브랜드 키트" data-fav-icon="🏷️" data-fav-tab="template">
             <div class="card-header">
               <h2>🏷️ 내 브랜드 키트 (1클릭 저장·적용)</h2>
               <span class="pill">멀티 브랜드</span>
@@ -983,11 +1112,68 @@
           </div>
         </section>
 
-        <!-- TAB 3: Audio & Voiceover -->
+        <!-- TAB 3: Audio & Voiceover (100% Consolidated Audio Hub!) -->
         <section class="tab-content" id="tab-audio">
-          <div class="card">
+          <!-- Card 1: Original Video Sound (Global + Per-Scene Waveform Mute & Corner Fade + Mic) -->
+          <div class="card" data-fav-id="card-audio-clip" data-fav-label="원본 소리·파형 무음" data-fav-icon="🔊" data-fav-tab="audio">
             <div class="card-header">
-              <h2>배경음악 (BGM)</h2>
+              <h2>🔊 영상 원본 소리 · 구간 무음</h2>
+              <span id="audioSceneBadge" class="pill">1번 컷</span>
+            </div>
+            <div class="form-grid">
+              <label class="checkbox-label audio-master-toggle" title="끄면 업로드한 동영상의 원본 소리(목소리·현장음·배경음 전체)를 모두 무음 처리합니다">
+                <input type="checkbox" id="chkKeepClipAudio" checked />
+                <span><strong>영상 원본 소리(전체) 사용</strong> <small style="color:var(--text-muted);font-weight:500;">(끄면 영상 소리 전체 무음)</small></span>
+              </label>
+
+              <div class="field">
+                <label for="globalClipVolume">업로드 동영상 원본 볼륨 (전체): <span id="globalClipVolumeVal">100%</span></label>
+                <input id="globalClipVolume" type="range" min="0" max="150" step="2" value="100" />
+                <span class="hint" style="margin:2px 0 0 0;">올린 영상의 원본 소리(목소리·현장음 전체) 크기를 조절합니다. (0% = 무음, 150% = 증폭)</span>
+              </div>
+
+              <!-- Per-Scene Audio Waveform, CapCut/Premiere Corner Fade Handles & Mic -->
+              <div id="sceneAudioEditorBox" class="audio-editor-box">
+                <div class="audio-editor-head">
+                  <span class="audio-editor-title">🎛️ 이 컷 파형 · 구간 무음 (모서리 페이드)</span>
+                  <button id="btnMuteThisScene" type="button" class="btn btn-ghost btn-xs" style="white-space:nowrap;flex-shrink:0;" title="이 컷의 영상 원본 소리(전체)만 0%로 음소거 (단축키 M)">🔇 이 컷 음소거</button>
+                </div>
+                <div class="wave-wrap">
+                  <canvas id="sceneWaveCanvas" width="320" height="76"></canvas>
+                  <div id="sceneWaveStatus" class="wave-hint">파형 드래그 = 무음 구간 지정 · 노란 모서리 점 드래그 = 페이드 인/아웃 부드럽게 조절</div>
+                </div>
+                <div class="field" style="margin-top:6px;">
+                  <label for="sceneClipVolume">이 컷 원본 볼륨: <span id="sceneClipVolumeVal">100%</span></label>
+                  <input id="sceneClipVolume" type="range" min="0" max="150" step="2" value="100" />
+                </div>
+                <div class="field-row" style="margin-top:4px; align-items:end;">
+                  <div class="field">
+                    <label for="sceneAudioMuteStart">무음 시작 (초)</label>
+                    <input id="sceneAudioMuteStart" type="number" min="0" max="3600" step="0.05" placeholder="없음" />
+                  </div>
+                  <div class="field">
+                    <label for="sceneAudioMuteEnd">무음 끝 (초)</label>
+                    <input id="sceneAudioMuteEnd" type="number" min="0" max="3600" step="0.05" placeholder="없음" />
+                  </div>
+                </div>
+                <div class="audio-editor-actions">
+                  <button id="btnClearMuteRange" type="button" class="btn btn-ghost btn-xs">🧹 무음 구간 해제</button>
+                  <button id="btnMicRecordScene" type="button" class="btn btn-secondary btn-xs" title="PC 마이크로 이 컷 대사 직접 무료 녹음">🎤 이 컷 마이크 녹음</button>
+                </div>
+                <div id="sceneMicStatus" class="wave-hint hidden"></div>
+              </div>
+
+              <!-- Shown on Photo scenes inside Audio Tab -->
+              <div id="imageMicQuickRow" class="image-mic-quick-row hidden">
+                <span class="wave-hint" style="margin:0;"><strong class="hl-em">사진 컷</strong> — 내 목소리 직접 녹음해 넣기:</span>
+                <button id="btnMicRecordImageQuick" type="button" class="btn btn-secondary btn-xs">🎤 마이크 녹음</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" data-fav-id="card-audio-bgm" data-fav-label="배경음악·효과음" data-fav-icon="🎵" data-fav-tab="audio">
+            <div class="card-header">
+              <h2>🎵 배경음악 (BGM) &amp; 효과음 (SFX)</h2>
               <span class="pill">저작권 무료</span>
             </div>
             <div class="form-grid">
@@ -1027,11 +1213,6 @@
                 </div>
               </div>
               <div class="field">
-                <label for="globalClipVolume">업로드 동영상 원본 볼륨: <span id="globalClipVolumeVal">100%</span></label>
-                <input id="globalClipVolume" type="range" min="0" max="150" step="2" value="100" />
-                <span class="hint" style="margin:2px 0 0 0;">올린 영상의 현장음·목소리 크기를 전체 조절합니다. (0% = 무음, 150% = 소리 증폭)</span>
-              </div>
-              <div class="field">
                 <label for="bgmVolume">BGM 볼륨: <span id="bgmVolumeVal">34%</span></label>
                 <input id="bgmVolume" type="range" min="0" max="100" value="34" />
               </div>
@@ -1049,18 +1230,56 @@
                   <input id="bgmFadeOut" type="range" min="0" max="5" step="0.1" value="1.5" />
                 </div>
               </div>
+              <div class="field" style="margin-top:2px;padding-top:8px;border-top:1px solid var(--border);">
+                <div class="field-label-row">
+                  <label for="sceneSfx">이 컷 효과음 (18종)</label>
+                  <button id="btnPreviewSfx" type="button" class="micro-toggle" title="선택한 효과음 즉시 미리듣기">듣기</button>
+                </div>
+                <select id="sceneSfx">
+                  <option value="none">없음</option>
+                  <option value="pop-bubble">🫧 톡! 귀여운 팝 (자막/강조)</option>
+                  <option value="ding-chime">🔔 띵동! 정답·핵심 포인트</option>
+                  <option value="cash-register">💰 짤랑! 특가·할인·결제</option>
+                  <option value="camera-shutter">📸 찰칵! 카메라 셔터</option>
+                  <option value="whoosh-fast">⚡ 쉭! 빠른 숏폼 전환</option>
+                  <option value="riser-build">📈 슈우욱! 텐션 업</option>
+                  <option value="vine-boom">💥 둥! 예능·충격 팩트</option>
+                  <option value="type-click">⌨️ 타닥! 타이핑·스펙</option>
+                  <option value="sparkle-magic">✨ 샤라랑! 뷰티·감성</option>
+                  <option value="alert-ping">🚨 삐빅! 주의·필독 경고</option>
+                  <option value="plate-slam">💥 묵직한 바닥 충격음</option>
+                  <option value="barbell-clank">🔩 메탈릭 철컥 임팩트</option>
+                  <option value="chalk-whoosh">💨 강한 바람 스윕</option>
+                  <option value="droplet">💧 물방울 공명 (인트로)</option>
+                  <option value="metallic-click">⚙️ 정밀 메탈/다이얼 틱</option>
+                  <option value="water-whoosh">🌊 수면·공기 시네마 스윕</option>
+                  <option value="bass-drop">🔊 딥 서브 임팩트 붐</option>
+                  <option value="luxury-swell">🖤 럭셔리 신스 스웰 (엔딩)</option>
+                </select>
+              </div>
             </div>
           </div>
 
-          <div class="card">
+          <div class="card" data-fav-id="card-audio-tts" data-fav-label="AI 성우 (나레이션)" data-fav-icon="🎙️" data-fav-tab="audio">
             <div class="card-header">
-              <h2>AI 성우 (나레이션)</h2>
+              <h2>🎙️ AI 성우 (나레이션)</h2>
               <span class="pill">무료 · 무제한</span>
             </div>
             <p class="hint" style="margin-bottom: 10px;">
               <strong class="hl-em">과금·API 키 없이도</strong> 고퀄리티 한국어 AI 성우를 영상에 바로 입힐 수 있습니다!
             </p>
             <div class="form-grid">
+              <!-- Per-Scene Narration Script & Single-Scene TTS -->
+              <div class="field">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;">
+                  <label for="sceneNarration">이 컷 나레이션 대본 (AI 성우 · 타이밍자막)</label>
+                  <div style="display:flex;gap:4px;flex-shrink:0;">
+                    <button id="btnScriptToSubCues" type="button" class="btn btn-accent btn-xs" style="white-space:nowrap;" title="입력한 대본을 한국어 말하기 속도에 맞춰 타이밍 자막 큐로 자동 분할 삽입">타이밍자막</button>
+                    <button id="btnRecordSingleSceneTts" type="button" class="btn btn-secondary btn-xs" style="white-space:nowrap;">AI성우</button>
+                  </div>
+                </div>
+                <textarea id="sceneNarration" rows="2" placeholder="성우가 읽을 문장을 입력하고 [AI성우] 또는 [타이밍자막]을 눌러보세요"></textarea>
+              </div>
               <!-- #1 Recommended 0-Cost Unlimited High-Quality Korean Neural Voice Workflow -->
               <div class="free-tts-box">
                 <div class="free-tts-title">🔥 무료 한국어 AI 성우 (가입·과금 없음)</div>
@@ -1128,7 +1347,7 @@
 
         <!-- TAB: GIF / WebP & 12 Built-in 60fps Motion Stickers (NEW) -->
         <section class="tab-content" id="tab-sticker">
-          <div class="card">
+          <div class="card" data-fav-id="card-sticker-picker" data-fav-label="움짤·모션 스티커" data-fav-icon="✨" data-fav-tab="sticker">
             <div class="card-header">
               <h2>움짤 · 모션 스티커</h2>
               <span class="pill">60fps · 20종</span>
@@ -1174,7 +1393,7 @@
             <div id="motionStickerGrid" class="sticker-grid"></div>
           </div>
 
-          <div class="card">
+          <div class="card" data-fav-id="card-sticker-layers" data-fav-label="현재 컷 스티커 레이어" data-fav-icon="🏷️" data-fav-tab="sticker">
             <div class="card-header">
               <h2>현재 컷 스티커 레이어</h2>
               <span class="pill" id="stickerActiveCountBadge">0개</span>
@@ -1183,11 +1402,34 @@
               <div class="wave-hint">위 스티커를 클릭하거나 움짤 파일을 올리면 캔버스에서 드래그·크기 조절할 수 있습니다.</div>
             </div>
           </div>
+
+          <!-- Package B: Mosaic / Blur Box & PIP Image Overlays (Consolidated into Sticker/Overlay Tab!) -->
+          <div class="card" data-fav-id="card-sticker-overlays" data-fav-label="모자이크·블러·PIP" data-fav-icon="🟦" data-fav-tab="sticker">
+            <div class="card-header">
+              <h2>🟦 모자이크/블러 &amp; PIP</h2>
+              <span class="pill" id="sceneOverlayCountBadge">0개</span>
+            </div>
+            <details class="pro-fold-box" id="foldSceneOverlays" open style="border:none;background:transparent;padding:0;">
+              <summary class="pro-fold-summary hidden" aria-hidden="true"></summary>
+              <div class="pro-fold-body" style="padding:0;">
+                <div class="pro-fold-actions">
+                  <button id="btnAddMosaicPixel" type="button" class="btn btn-secondary btn-xs">+ 모자이크</button>
+                  <button id="btnAddMosaicBlur" type="button" class="btn btn-secondary btn-xs">+ 블러</button>
+                  <button id="btnAddPipImage" type="button" class="btn btn-accent btn-xs">+ PIP 사진</button>
+                  <button id="btnJumpToAvatarTab" type="button" class="btn btn-outline btn-xs">+ 아바타 PIP</button>
+                  <input id="inputPipImage" type="file" accept="image/*" hidden />
+                </div>
+                <div id="sceneOverlayList" class="overlay-item-list">
+                  <div class="wave-hint">얼굴·번호판·타사 로고 가리기(모자이크/블러)나 비포/애프터 PIP 사진을 추가하고 캔버스에서 직접 드래그·크기 조절하세요.</div>
+                </div>
+              </div>
+            </details>
+          </div>
         </section>
 
         <!-- TAB: Audio-Reactive Talking Avatar & Chroma-Key Transparent Overlay (Pro Tool) -->
         <section class="tab-content" id="tab-avatar">
-          <div class="card">
+          <div class="card" data-fav-id="card-avatar-pip" data-fav-label="말하는 아바타·크로마키" data-fav-icon="🧑" data-fav-tab="avatar">
             <div class="card-header">
               <h2>말하는 캐릭터 · 배경 투명 합성</h2>
               <label class="switch-inline" title="캐릭터 / 투명 배경 영상 레이어 켜기/끄기">
@@ -1364,7 +1606,7 @@
 
         <!-- TAB 5: SNS Upload Kit, SRT Subtitles & Keyboard Shortcuts -->
         <section class="tab-content" id="tab-sns">
-          <div class="card">
+          <div class="card" data-fav-id="card-sns-caption" data-fav-label="인스타 본문·해시태그" data-fav-icon="📲" data-fav-tab="sns">
             <div class="card-header">
               <h2>인스타그램 업로드 패키지</h2>
               <button id="btnCopyCaption" class="btn btn-ghost btn-xs">📋 전체 복사</button>
@@ -1381,7 +1623,7 @@
             </div>
           </div>
 
-          <div class="card">
+          <div class="card" data-fav-id="card-sns-cardnews" data-fav-label="4:5 인스타 카드뉴스" data-fav-icon="📑" data-fav-tab="sns">
             <div class="card-header">
               <h2>📑 4:5 인스타 카드뉴스</h2>
               <span class="pill">1080×1350</span>
@@ -1404,14 +1646,399 @@
               </div>
             </div>
           </div>
+        </section>
 
-          <div class="card">
+        <!-- TAB: Subtitles & Cut Editor -->
+        <section class="tab-content" id="tab-subtitle">
+          <div class="card scene-inspector" data-fav-id="card-subtitle-edit" data-fav-label="자막 · 컷 편집" data-fav-icon="💬" data-fav-tab="subtitle">
+            <div class="card-header">
+              <h2 style="white-space:nowrap;">자막 · 컷 편집</h2>
+              <div class="header-actions" style="gap:5px;">
+                <span id="inspectorSceneBadge" class="pill">1번 컷</span>
+                <button id="btnAddScene" class="btn btn-outline btn-xs" title="새 컷 추가">+ 컷 추가</button>
+                <!-- Hidden legacy proxies so existing keyboard/timeline shortcuts keep working without duplicate visible buttons -->
+                <button id="btnMoveScenePrev" class="hidden" aria-hidden="true" tabindex="-1"></button>
+                <button id="btnMoveSceneNext" class="hidden" aria-hidden="true" tabindex="-1"></button>
+                <button id="btnSplitScene" class="hidden" aria-hidden="true" tabindex="-1"></button>
+                <button id="btnDupScene" class="hidden" aria-hidden="true" tabindex="-1"></button>
+                <button id="btnDeleteScene" class="hidden" aria-hidden="true" tabindex="-1"></button>
+              </div>
+            </div>
+
+            <div id="sceneEditorEmpty" class="empty-state">
+              왼쪽에서 내 사진·영상을 올리거나<br/>상단의 <strong>주제 선택</strong>을 눌러 시작하세요.
+            </div>
+
+            <div id="sceneEditorForm" class="form-grid hidden">
+              <!-- Priority 1: Dedicated Subtitle Add / Remove Bar + AI Auto-STT + Global Toggle -->
+              <div class="subtitle-action-bar">
+                <button id="btnAddSubtitle" type="button" class="btn btn-primary btn-xs" title="현재 컷에 자막을 켜고 바로 입력합니다">＋ 자막 넣기</button>
+                <button id="btnRemoveSubtitle" type="button" class="btn btn-ghost btn-xs" title="현재 컷의 자막만 화면에서 뺍니다 (다시 넣기 가능)">− 빼기</button>
+                <button id="btnAutoSttScene" type="button" class="btn btn-accent btn-xs hidden" style="white-space:nowrap;" title="이 컷의 영상 음성을 Gemini AI가 받아써서 타임코드 자막으로 자동 생성">🤖 AI 자막</button>
+                <label class="checkbox-label" style="font-size:11px;gap:4px;margin-left:auto;" title="영상 전체 컷의 자막을 한 번에 켜거나 끕니다">
+                  <input type="checkbox" id="chkShowSubtitles" checked />
+                  <span>자막 켜기</span>
+                </label>
+              </div>
+              <div id="sceneSubtitleHiddenHint" class="subtitle-hidden-notice hidden">
+                이 컷의 자막이 빠져 있습니다. <strong>[＋ 자막 넣기]</strong>를 누르면 바로 다시 표시됩니다.
+              </div>
+
+              <div class="field">
+                <div class="field-label-row" style="gap:4px;flex-wrap:wrap;">
+                  <label for="sceneHeadline" class="inspector-key-label">메인 자막</label>
+                  <div style="display:flex;align-items:center;gap:4px;margin-left:auto;flex-wrap:wrap;">
+                    <button id="btnHighlightSelection" type="button" class="micro-toggle accent-micro" title="자막에서 단어를 드래그한 뒤 누르면 강조 색상이 입혀집니다 ([대괄호] 자동 적용)">강조 색칠</button>
+                    <button id="btnAutoSplitSubCues" type="button" class="micro-toggle" title="컷을 자르지 않고도 초단위로 메인 자막과 보조 자막을 여러 구간으로 나누어 표시합니다">⏱️ 초단위 분할</button>
+                    <button id="btnOpenBulkSubModal" type="button" class="micro-toggle" title="모든 컷의 자막을 한 화면에서 메모장처럼 한 번에 수정합니다">📝 한눈에 수정</button>
+                    <button id="btnClearSubtitleText" type="button" class="micro-toggle" title="이 컷의 자막 글자를 모두 지웁니다">비우기</button>
+                  </div>
+                </div>
+                <textarea id="sceneHeadline" rows="2" placeholder="예: 꿈만 같았던 [발리 신혼여행]"></textarea>
+                <!-- Unified Inline Multi-Cue Bar -->
+                <div id="sceneSubCueInlineBox" class="unified-subcue-box hidden">
+                  <div class="unified-subcue-head">
+                    <span id="sceneSubCueCountBadge">⏱️ 초단위 분할 자막</span>
+                    <div style="display:flex;gap:4px;">
+                      <button id="btnAddSubCue" type="button" class="micro-toggle">+ 구간 추가</button>
+                      <button id="btnClearSubCues" type="button" class="micro-toggle">하나로 합치기</button>
+                    </div>
+                  </div>
+                  <div class="subcue-time-guide" id="subCueTimeGuide">
+                    💡 <strong>시간 기준 안내:</strong> 아래 초(<code>0.0 ~ 끝</code>)는 전체 영상 시간이 아니라 <strong>지금 선택한 이 컷 안에서 자막이 보이는 시간</strong>입니다. 옆의 <code>(전체 영상 OO~OO초)</code>로 실제 재생 시점도 함께 확인할 수 있으며, 구간마다 <strong>메인 + 보조 자막</strong>을 같이 수정할 수 있습니다.
+                  </div>
+                  <div id="sceneSubCueList" class="overlay-item-list"></div>
+                </div>
+                <div class="quick-emoji-bar" id="quickEmojiBar" aria-label="자주 쓰는 이모티콘 1클릭 삽입">
+                  <button type="button" class="emoji-chip" data-emoji="✨">✨</button>
+                  <button type="button" class="emoji-chip" data-emoji="🔥">🔥</button>
+                  <button type="button" class="emoji-chip" data-emoji="❤️">❤️</button>
+                  <button type="button" class="emoji-chip" data-emoji="👍">👍</button>
+                  <button type="button" class="emoji-chip" data-emoji="🎉">🎉</button>
+                  <button type="button" class="emoji-chip" data-emoji="💡">💡</button>
+                  <button type="button" class="emoji-chip" data-emoji="📌">📌</button>
+                  <button type="button" class="emoji-chip" data-emoji="😍">😍</button>
+                  <button type="button" class="emoji-chip" data-emoji="👏">👏</button>
+                </div>
+                <!-- Screen-Aware Auto Subtitle Recommendations -->
+                <div id="sceneAutoSubRecBox" class="auto-sub-rec-box">
+                  <div class="auto-sub-rec-head">
+                    <span>✨ <strong class="hl-em">이 화면 추천 자막</strong> (클릭 시 바로 적용)</span>
+                    <button id="btnRefreshAutoSubRecs" type="button" class="flow-mini-link" title="현재 컷의 화면·색감·주제를 다시 분석해 새 추천 자막 3안을 제안합니다 (API 키 있으면 AI 화면 직접 인식)">🔍 화면 인식</button>
+                  </div>
+                  <div id="sceneAutoSubRecList" class="auto-sub-rec-list"></div>
+                </div>
+              </div>
+
+              <div class="field-row">
+                <div class="field" style="flex:1.4;">
+                  <label for="sceneSubtext">보조 자막</label>
+                  <input id="sceneSubtext" type="text" placeholder="예: 우리의 가장 빛나던 순간" />
+                </div>
+                <div class="field" style="flex:0.8;">
+                  <label for="sceneDuration">길이 (초)</label>
+                  <input id="sceneDuration" type="number" min="0.2" max="3600" step="0.01" value="2.5" />
+                </div>
+              </div>
+
+              <!-- Direct Subtitle Background Box Controller -->
+              <div id="subtitleBgBoxTool" class="subtitle-bgbox-tool">
+                <div class="subtitle-bgbox-head">
+                  <label class="checkbox-label" style="font-size:11.5px;font-weight:800;gap:6px;">
+                    <input type="checkbox" id="chkSubtitleBoxEnabled" />
+                    <span>자막 뒤 배경 박스 넣기</span>
+                  </label>
+                  <span id="subtitleBoxStatePill" class="pill">기본: 글자만 깔끔</span>
+                </div>
+                <div id="subtitleBgBoxControls" class="subtitle-bgbox-controls hidden">
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="subtitleBoxShape">박스 모양</label>
+                      <select id="subtitleBoxShape">
+                        <option value="rounded" selected>둥근 맞춤 박스</option>
+                        <option value="highlight-strip">줄별 형광펜 박스</option>
+                        <option value="full-pill">와이드 글래스 카드</option>
+                        <option value="point-bar">좌측 포인트 바</option>
+                      </select>
+                    </div>
+                    <div class="field" style="flex:0.8;">
+                      <label for="subtitleBoxRadius">모서리</label>
+                      <select id="subtitleBoxRadius">
+                        <option value="round" selected>부드럽게</option>
+                        <option value="pill">캡슐형</option>
+                        <option value="sharp">각진 네모</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="subtitle-bgbox-color-row">
+                    <label for="subtitleBoxColor" style="margin:0;font-size:11px;font-weight:700;">박스 색상</label>
+                    <input id="subtitleBoxColor" type="color" value="#0b0d14" title="배경 박스 색상 직접 선택" />
+                    <div id="subtitleBoxSwatches" class="subtitle-box-swatches" role="group" aria-label="배경 박스 추천 색상">
+                      <button type="button" class="sub-box-swatch active" data-box-color="#0b0d14" style="background:#0b0d14;" title="시네마 블랙"></button>
+                      <button type="button" class="sub-box-swatch" data-box-color="#ffffff" style="background:#ffffff;" title="깔끔 화이트 (글자 자동 어두운색)"></button>
+                      <button type="button" class="sub-box-swatch" data-box-color="#0f172a" style="background:#0f172a;" title="다크 네이비"></button>
+                      <button type="button" class="sub-box-swatch" data-box-color="#2b1e17" style="background:#2b1e17;" title="감성 브라운"></button>
+                      <button type="button" class="sub-box-swatch is-accent-swatch" data-box-color="accent" title="현재 강조 컬러 사용">★</button>
+                    </div>
+                  </div>
+                  <div class="field" style="margin-top:2px;">
+                    <label for="subtitleBgOpacityQuick">박스 진하기(불투명도): <span id="subtitleBgOpacityQuickVal">72%</span></label>
+                    <input id="subtitleBgOpacityQuick" type="range" min="15" max="100" step="1" value="72" />
+                  </div>
+                </div>
+              </div>
+
+              <!-- Unified Subtitle Design Group -->
+              <details class="pro-fold-box" id="foldSubtitleDesign">
+                <summary class="pro-fold-summary">
+                  <span class="inspector-fold-title">자막 디자인 (폰트 20종 · 크기 · 색상 · 위치)</span>
+                  <span class="pro-fold-badge">핵심</span>
+                </summary>
+                <div class="pro-fold-body form-grid">
+                  <div class="field">
+                    <label for="fontPreset">자막 폰트 (상업적 무료 20종)</label>
+                    <select id="fontPreset">
+                      <option value="modern-trend">프리텐다드 (모던 표준 · 추천)</option>
+                      <option value="noto-sans">노토산스 KR (깔끔 정보/유튜브)</option>
+                      <option value="ibm-plex">IBM 플렉스 (세련된 에디토리얼)</option>
+                      <option value="gowun-dodum">고운돋움 (감성 브이로그 · 담백)</option>
+                      <option value="gowun-batang">고운바탕 (신혼여행 · 감성 영화)</option>
+                      <option value="noto-serif">본명조 (매거진 · 고급 화보)</option>
+                      <option value="nanum-myeongjo">나눔명조 (따뜻한 에세이 · 추억)</option>
+                      <option value="song-myung">송명 (시네마 포스터 타이틀)</option>
+                      <option value="sport-impact">배민 도현체 (예능 · 스포츠 임팩트)</option>
+                      <option value="bold-poster">검은고딕 (시선강탈 굵은 제목)</option>
+                      <option value="soft-friendly">배민 주아체 (귀여운 육아 · 펫)</option>
+                      <option value="bagel-fat">베이글팻원 (통통 팝 · 디저트)</option>
+                      <option value="sunflower">해바라기 (산뜻 깔끔 · 카페/일상)</option>
+                      <option value="nanum-gothic">나눔고딕 (친숙 가독성 · 설명)</option>
+                      <option value="gamja-flower">감자꽃 (아기자기 손글씨 · 아기)</option>
+                      <option value="gaegu">개구 (장난꾸러기 손글씨 · 펫)</option>
+                      <option value="hi-melody">하이멜로디 (포근 손글씨 · 일기)</option>
+                      <option value="nanum-pen">나눔펜스크립트 (감성 캘리 손글씨)</option>
+                      <option value="single-day">싱글데이 (귀염 뽀짝 · 일상/먹방)</option>
+                      <option value="poor-story">서툰이야기 (소박 담백 · 브이로그)</option>
+                    </select>
+                  </div>
+
+                  <div class="field-row">
+                    <div class="field">
+                      <div class="field-label-row">
+                        <label for="fontScale">자막 크기</label>
+                        <button type="button" class="micro-toggle" data-detail="fontScale" title="자막 줄간격 슬라이더 열기/닫기">행간</button>
+                      </div>
+                      <select id="fontScale" data-detail-trigger="fontScale">
+                        <option value="1">표준</option>
+                        <option value="1.15">크게 (추천)</option>
+                        <option value="0.9">작게</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label for="accentColor">강조 컬러</label>
+                      <input id="accentColor" type="color" value="#f5d08a" />
+                    </div>
+                  </div>
+                  <div id="detail-fontScale" class="context-detail hidden">
+                    <div class="field">
+                      <label for="subtitleLineHeight">자막 줄간격(행간): <span id="subtitleLineHeightVal">1.30x</span></label>
+                      <input id="subtitleLineHeight" type="range" min="1.0" max="1.8" step="0.05" value="1.3" />
+                    </div>
+                  </div>
+
+                  <div class="field-row">
+                    <div class="field">
+                      <div class="field-label-row">
+                        <label for="subtitlePos">자막 위치</label>
+                        <button type="button" class="micro-toggle" data-detail="subtitlePos" title="세로 미세 위치 슬라이더 열기/닫기">미세</button>
+                      </div>
+                      <select id="subtitlePos" data-detail-trigger="subtitlePos">
+                        <option value="bottom">하단 (안전영역)</option>
+                        <option value="center">중앙 임팩트</option>
+                        <option value="top">상단 후킹형</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <div class="field-label-row">
+                        <label for="subtitleStyle">자막 스타일</label>
+                        <button type="button" class="micro-toggle" data-detail="subtitleStyle" title="글자 두께·배경 진하기 슬라이더">두께</button>
+                      </div>
+                      <select id="subtitleStyle" data-detail-trigger="subtitleStyle">
+                        <option value="auto" selected>템플릿 기본</option>
+                        <option value="editorial">미니멀 (깔끔)</option>
+                        <option value="glass-pill">반투명 글래스 카드</option>
+                        <option value="bold-stroke">굵은 외곽선 임팩트</option>
+                        <option value="neon-bar">좌측 포인트 바</option>
+                        <option value="cinema-box">시네마 자막 바</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div id="detail-subtitlePos" class="context-detail hidden">
+                    <div class="field">
+                      <label for="subtitleOffsetY">자막 세로 미세 위치: <span id="subtitleOffsetYVal">0%</span></label>
+                      <input id="subtitleOffsetY" type="range" min="-20" max="20" step="1" value="0" />
+                    </div>
+                  </div>
+                  <div id="detail-subtitleStyle" class="context-detail hidden">
+                    <div class="field">
+                      <label for="subtitleWeight">글자 굵기: <span id="subtitleWeightVal">자동</span></label>
+                      <input id="subtitleWeight" type="range" min="300" max="900" step="100" value="600" />
+                    </div>
+                    <div class="field" style="margin-top:6px;">
+                      <label for="subtitleBgOpacity">외곽선 · 배경 진하기: <span id="subtitleBgOpacityVal">78%</span></label>
+                      <input id="subtitleBgOpacity" type="range" min="0" max="100" step="2" value="78" />
+                    </div>
+                  </div>
+
+                  <div class="field">
+                    <div class="field-label-row">
+                      <label for="subtitleAnim">자막 등장 모션</label>
+                      <button type="button" class="micro-toggle" data-detail="subtitleAnim" title="모션 속도 슬라이더">속도</button>
+                    </div>
+                    <select id="subtitleAnim" data-detail-trigger="subtitleAnim">
+                      <option value="fade-up" selected>부드럽게 위로 페이드인</option>
+                      <option value="pop">숏폼 탄력 팝업 (Pop)</option>
+                      <option value="slide-left">좌측 슬라이드 인</option>
+                      <option value="type-reveal">타자기 라인 리빌</option>
+                      <option value="none">모션 없음 (즉시 표시)</option>
+                    </select>
+                  </div>
+                  <div id="detail-subtitleAnim" class="context-detail hidden">
+                    <div class="field">
+                      <label for="subtitleAnimSpeed">등장 모션 속도: <span id="subtitleAnimSpeedVal">1.0x</span></label>
+                      <input id="subtitleAnimSpeed" type="range" min="0.4" max="2.0" step="0.1" value="1.0" />
+                    </div>
+                  </div>
+                </div>
+              </details>
+
+              <!-- Ending / Save-Prompt CTA Manager -->
+              <div id="inspectorEndingCtaBox" class="ending-cta-inspector-box">
+                <div class="ending-cta-head">
+                  <span class="inspector-key-label">🏁 <span id="labelProdCta">저장 유도 · 엔딩 문구</span></span>
+                  <span id="endingTargetCutBadge" class="pill">마지막 컷 자동 고정</span>
+                </div>
+                <p class="ending-cta-manual">
+                  편집 도중 사진·영상을 더 추가하거나 순서를 바꿔도 <strong>무조건 맨 마지막 컷에만</strong> 엔딩 문구가 따라가도록 고정할 수 있습니다.
+                </p>
+                <div class="field-row" style="align-items:center;">
+                  <div class="field" style="flex:1;min-width:0;">
+                    <select id="endingApplyMode" aria-label="엔딩 문구 적용 위치 규칙" style="width:100%;">
+                      <option value="last-only" selected>📌 사진·영상 추가돼도 무조건 마지막 컷에만 적용 (추천)</option>
+                      <option value="selected-cut">🎯 내가 지정한 특정 컷에만 고정 적용</option>
+                      <option value="off">🚫 엔딩 유도 문구 사용 안 함</option>
+                    </select>
+                  </div>
+                  <button id="btnMarkCurrentAsEnding" type="button" class="btn btn-outline btn-xs hidden" style="white-space:nowrap;flex-shrink:0;">이 컷으로 지정</button>
+                </div>
+                <div class="ending-cta-checks">
+                  <label class="checkbox-label" style="font-size:11px;">
+                    <input type="checkbox" id="chkSyncEndingHeadline" checked />
+                    <span>마지막 컷 메인 자막에도 함께 반영</span>
+                  </label>
+                  <label class="checkbox-label" style="font-size:11px;">
+                    <input type="checkbox" id="chkShowEndingPill" checked />
+                    <span>하단 유도 버튼 배지 표시</span>
+                  </label>
+                </div>
+                <div class="ending-cta-input-row">
+                  <input id="prodCta" type="text" value="평생 간직할 우리의 기록 ✨" placeholder="예: 저장해 두고 주말에 꼭 가보세요 📌" />
+                  <button id="btnApplyEndingNow" type="button" class="btn btn-secondary btn-xs" title="지금 바로 마지막(또는 지정) 컷에 반영합니다">적용</button>
+                  <button id="btnSaveEndingPreset" type="button" class="flow-mini-link" title="자주 쓰는 내 엔딩 문구로 영구 저장합니다">💾 저장</button>
+                </div>
+                <div id="endingPresetList" class="ending-preset-list" aria-label="저장된 내 엔딩 문구 목록"></div>
+              </div>
+
+              <!-- Pure Video Cut Trim & Speed Bar (Audio controls moved 100% into Audio Tab!) -->
+              <div id="easySceneVideoVolBox" class="easy-video-vol-box hidden">
+                <div class="video-edit-box-head">
+                  <span class="inspector-key-label">🎬 동영상 컷 자르기 · 배속</span>
+                </div>
+                <div class="speed-pill-bar" id="easySpeedPills" role="group" aria-label="영상 재생 배속 빠른 선택">
+                  <button type="button" class="speed-pill-btn" data-speed="0.5x" title="0.5배 슬로우 모션">0.5x</button>
+                  <button type="button" class="speed-pill-btn" data-speed="0.75x" title="0.75배 감성 슬로우">0.75x</button>
+                  <button type="button" class="speed-pill-btn active" data-speed="normal" title="1.0배 원본 속도">1.0x</button>
+                  <button type="button" class="speed-pill-btn" data-speed="1.5x" title="1.5배 숏폼 빠르게">1.5x</button>
+                  <button type="button" class="speed-pill-btn" data-speed="2.0x" title="2.0배 타임랩스 빠르게">2.0x</button>
+                </div>
+                <div class="easy-quick-trim-row" style="margin-top:6px;">
+                  <button id="btnSetClipInHere" type="button" class="btn btn-outline btn-xs" title="지금 보이는 장면부터 시작하도록 앞부분을 잘라냅니다">[여기서 시작</button>
+                  <button id="btnSetClipOutHere" type="button" class="btn btn-outline btn-xs" title="지금 보이는 장면에서 끝나도록 뒷부분을 잘라냅니다">여기서 끝]</button>
+                  <button id="btnSnapToAudioPeak" type="button" class="btn btn-outline btn-xs" title="박수·비트·강한 소리가 나는 지점을 자동 찾아 컷 끝을 딱 맞춥니다">⚡ 소리피크 컷</button>
+                  <button id="btnFreezeFrameEasy" type="button" class="hidden" aria-hidden="true" tabindex="-1"></button>
+                </div>
+              </div>
+
+              <!-- Video-Only Box: Pro Video Trim (In/Out) & Speed Ramp -->
+              <div id="sceneVideoTrimBox" class="pro-edit-box pro-only">
+                <div class="pro-edit-title">✂️ 영상 컷 정밀 자르기 &amp; ⚡ 구간 배속</div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="sceneClipStart">클립 시작점 (초)</label>
+                    <input id="sceneClipStart" type="number" min="0" max="3600" step="0.01" value="0" />
+                  </div>
+                  <div class="field">
+                    <label for="sceneClipEnd">클립 끝점 (초)</label>
+                    <input id="sceneClipEnd" type="number" min="0.2" max="3600" step="0.01" value="3.0" />
+                  </div>
+                </div>
+                <div class="field" style="margin-top:6px;">
+                  <label for="sceneSpeedMode">배속 · 부분 스피드 램프 곡선</label>
+                  <select id="sceneSpeedMode">
+                    <option value="normal">1.0x 정속 (원본)</option>
+                    <option value="ramp-pro">🔥 프로 스피드 램프 (빠름 → 하이라이트 슬로우 → 빠름)</option>
+                    <option value="ramp-hook">⚡ 훅 급가속 (2x 진입 → 슬로우 정착)</option>
+                    <option value="ramp-out">🚀 아웃 가속 (슬로우 → 2x 휩 탈출)</option>
+                    <option value="0.5x">0.5x 극슬로우 모션</option>
+                    <option value="0.75x">0.75x 시네마 슬로우</option>
+                    <option value="1.5x">1.5x 숏폼 빠르게</option>
+                    <option value="2.0x">2.0x 초고속 타임랩스</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Cut Metadata: Badge, Role & Media Clip -->
+              <details class="pro-fold-box" id="foldSceneAdvanced">
+                <summary class="pro-fold-summary">
+                  <span>컷 배지 · 역할 · 소재 교체</span>
+                  <span class="pro-fold-badge">선택</span>
+                </summary>
+                <div class="pro-fold-body form-grid">
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="sceneBadge">상단 배지</label>
+                      <input id="sceneBadge" type="text" placeholder="예: DAY 01" />
+                    </div>
+                    <div class="field">
+                      <label for="sceneRole">씬 역할</label>
+                      <select id="sceneRole">
+                        <option value="hook">인트로 훅 (Hook)</option>
+                        <option value="feature">핵심 장면</option>
+                        <option value="detail">디테일 · 포인트</option>
+                        <option value="offer">혜택 · 정보</option>
+                        <option value="cta">마무리 엔딩</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <div class="field-label-row">
+                      <label for="sceneImageSelect">사용할 이미지 / 영상 클립</label>
+                      <button id="btnAiGenCurrentScene" type="button" class="btn btn-outline btn-xs" title="현재 선택된 컷의 자막에 맞춰 Gemini AI로 새 이미지 생성">AI 이미지 생성</button>
+                    </div>
+                    <select id="sceneImageSelect"></select>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
+
+          <!-- SRT Subtitle Export Card (Consolidated into Subtitle Tab!) -->
+          <div class="card" data-fav-id="card-subtitle-srt" data-fav-label="SRT 자막 내보내기" data-fav-icon="📄" data-fav-tab="subtitle">
             <div class="card-header">
               <h2>자막 파일 내보내기 (SRT)</h2>
               <span class="pill">유튜브·릴스</span>
             </div>
             <p class="hint" style="margin-top:0; margin-bottom:10px;">
-              타임라인의 모든 씬 자막을 표준 <code>.srt</code> 타임코드 파일로 저장합니다. 유튜브 쇼츠·인스타 자동 자막·캡컷에 바로 올릴 수 있습니다.
+              타임라인의 모든 컷 자막을 표준 <code>.srt</code> 타임코드 파일로 저장합니다. 유튜브 쇼츠·인스타 자동 자막·캡컷에 바로 올릴 수 있습니다.
             </p>
             <button id="btnExportSrt" type="button" class="btn btn-secondary full-width">
               📄 SRT 자막 파일 (.srt) 다운로드
@@ -1544,7 +2171,7 @@
               <span id="currentTimeLabel" class="time-label">0.00s / 0.0s</span>
             </div>
             <div class="quick-mute-bar" id="quickMuteBar">
-              <button type="button" id="btnToggleClipAudio" class="qm-btn active" title="영상 원본 소리 켜기/끄기">원본음</button>
+              <button type="button" id="btnToggleClipAudio" class="qm-btn active" title="영상 원본 소리(전체) 켜기/끄기">원본음</button>
               <button type="button" id="btnToggleTtsVoice" class="qm-btn active pro-only" title="AI 성우 켜기/끄기">성우</button>
               <button type="button" id="btnToggleSfx" class="qm-btn active pro-only" title="효과음 켜기/끄기">효과음</button>
               <button type="button" id="btnToggleBgm" class="qm-btn active" title="배경음악 켜기/끄기">배경음</button>
@@ -1603,599 +2230,28 @@
       <!-- Draggable Right Panel Resize Splitter -->
       <div id="splitterRight" class="panel-splitter" role="separator" aria-orientation="vertical" title="드래그하여 우측 편집창 너비 조절 (더블클릭: 기본 크기)"></div>
 
-      <!-- RIGHT PANEL: Scene Inspector -->
-      <aside class="panel panel-right">
-        <div class="card scene-inspector">
-          <div class="card-header">
-            <h2 style="white-space:nowrap;">자막 · 컷 꾸미기</h2>
-            <div class="header-actions" style="gap:5px;">
-              <span id="inspectorSceneBadge" class="pill">1번 컷</span>
-              <button id="btnAddScene" class="btn btn-outline btn-xs" title="새 컷 추가">+ 컷 추가</button>
-              <!-- Hidden legacy proxies so existing keyboard/timeline shortcuts keep working without duplicate visible buttons -->
-              <button id="btnMoveScenePrev" class="hidden" aria-hidden="true" tabindex="-1"></button>
-              <button id="btnMoveSceneNext" class="hidden" aria-hidden="true" tabindex="-1"></button>
-              <button id="btnSplitScene" class="hidden" aria-hidden="true" tabindex="-1"></button>
-              <button id="btnDupScene" class="hidden" aria-hidden="true" tabindex="-1"></button>
-              <button id="btnDeleteScene" class="hidden" aria-hidden="true" tabindex="-1"></button>
+      <!-- RIGHT PANEL: Customizable ⭐ Card-Level Favorites Workspace -->
+      <aside class="panel panel-right" id="rightFavoritesDock" aria-label="오른쪽 즐겨찾기 창">
+        <div class="right-dock-header">
+          <div class="right-dock-title-row">
+            <span class="right-dock-label">⭐ 나만의 즐겨찾기</span>
+            <div style="display:flex;align-items:center;gap:5px;">
+              <span id="rightDockCountPill" class="pill">1개 고정</span>
+              <button type="button" id="btnFocusRightOnly" class="btn btn-ghost btn-xs" title="왼쪽 패널을 접어두고 오른쪽 즐겨찾기 창만으로 넓게 편집합니다">◧ 왼쪽 접기</button>
             </div>
           </div>
-
-          <div id="sceneEditorEmpty" class="empty-state">
-            왼쪽에서 내 사진·영상을 올리거나<br/>상단의 <strong>주제 선택</strong>을 눌러 시작하세요.
-          </div>
-
-          <div id="sceneEditorForm" class="form-grid hidden">
-            <!-- Priority 1: Dedicated Subtitle Add / Remove Bar + Unified Subtitle Hub -->
-            <div class="subtitle-action-bar">
-              <button id="btnAddSubtitle" type="button" class="btn btn-primary btn-xs" title="현재 컷에 자막을 켜고 바로 입력합니다">＋ 자막 넣기</button>
-              <button id="btnRemoveSubtitle" type="button" class="btn btn-ghost btn-xs" title="현재 컷의 자막만 화면에서 뺍니다 (다시 넣기 가능)">− 이 컷 자막 빼기</button>
-              <label class="checkbox-label" style="font-size:11px;gap:4px;margin-left:auto;" title="영상 전체 컷의 자막을 한 번에 켜거나 끕니다">
-                <input type="checkbox" id="chkShowSubtitles" checked />
-                <span>자막 켜기</span>
-              </label>
-            </div>
-            <div id="sceneSubtitleHiddenHint" class="subtitle-hidden-notice hidden">
-              이 컷의 자막이 빠져 있습니다. <strong>[＋ 자막 넣기]</strong>를 누르면 바로 다시 표시됩니다.
-            </div>
-
-            <div class="field">
-              <div class="field-label-row" style="gap:4px;flex-wrap:wrap;">
-                <label for="sceneHeadline" class="inspector-key-label">메인 자막</label>
-                <div style="display:flex;align-items:center;gap:4px;margin-left:auto;flex-wrap:wrap;">
-                  <button id="btnHighlightSelection" type="button" class="micro-toggle accent-micro" title="자막에서 단어를 드래그한 뒤 누르면 강조 색상이 입혀집니다 ([대괄호] 자동 적용)">강조 색칠</button>
-                  <button id="btnAutoSplitSubCues" type="button" class="micro-toggle" title="컷을 자르지 않고도 초단위로 메인 자막과 보조 자막을 여러 구간으로 나누어 표시합니다">⏱️ 초단위 분할</button>
-                  <button id="btnOpenBulkSubModal" type="button" class="micro-toggle" title="모든 컷의 자막을 한 화면에서 메모장처럼 한 번에 수정합니다">📝 한눈에 수정</button>
-                  <button id="btnClearSubtitleText" type="button" class="micro-toggle" title="이 컷의 자막 글자를 모두 지웁니다">비우기</button>
-                </div>
-              </div>
-              <textarea id="sceneHeadline" rows="2" placeholder="예: 꿈만 같았던 [발리 신혼여행]"></textarea>
-              <!-- Unified Inline Multi-Cue Bar (Supports BOTH Main + Subtext per second + Beginner Time Guide!) -->
-              <div id="sceneSubCueInlineBox" class="unified-subcue-box hidden">
-                <div class="unified-subcue-head">
-                  <span id="sceneSubCueCountBadge">⏱️ 초단위 분할 자막</span>
-                  <div style="display:flex;gap:4px;">
-                    <button id="btnAddSubCue" type="button" class="micro-toggle">+ 구간 추가</button>
-                    <button id="btnClearSubCues" type="button" class="micro-toggle">하나로 합치기</button>
-                  </div>
-                </div>
-                <div class="subcue-time-guide" id="subCueTimeGuide">
-                  💡 <strong>시간 기준 안내:</strong> 아래 초(<code>0.0 ~ 끝</code>)는 전체 영상 시간이 아니라 <strong>지금 선택한 이 컷 안에서 자막이 보이는 시간</strong>입니다. 옆의 <code>(전체 영상 OO~OO초)</code>로 실제 재생 시점도 함께 확인할 수 있으며, 구간마다 <strong>메인 + 보조 자막</strong>을 같이 수정할 수 있습니다.
-                </div>
-                <div id="sceneSubCueList" class="overlay-item-list"></div>
-              </div>
-              <div class="quick-emoji-bar" id="quickEmojiBar" aria-label="자주 쓰는 이모티콘 1클릭 삽입">
-                <button type="button" class="emoji-chip" data-emoji="✨">✨</button>
-                <button type="button" class="emoji-chip" data-emoji="🔥">🔥</button>
-                <button type="button" class="emoji-chip" data-emoji="❤️">❤️</button>
-                <button type="button" class="emoji-chip" data-emoji="👍">👍</button>
-                <button type="button" class="emoji-chip" data-emoji="🎉">🎉</button>
-                <button type="button" class="emoji-chip" data-emoji="💡">💡</button>
-                <button type="button" class="emoji-chip" data-emoji="📌">📌</button>
-                <button type="button" class="emoji-chip" data-emoji="😍">😍</button>
-                <button type="button" class="emoji-chip" data-emoji="👏">👏</button>
-              </div>
-              <!-- Screen-Aware Auto Subtitle Recommendations (1-Click Apply!) -->
-              <div id="sceneAutoSubRecBox" class="auto-sub-rec-box">
-                <div class="auto-sub-rec-head">
-                  <span>✨ <strong class="hl-em">이 화면 추천 자막</strong> (클릭 시 바로 적용)</span>
-                  <button id="btnRefreshAutoSubRecs" type="button" class="flow-mini-link" title="현재 컷의 화면·색감·주제를 다시 분석해 새 추천 자막 3안을 제안합니다 (API 키 있으면 AI 화면 직접 인식)">🔍 화면 인식</button>
-                </div>
-                <div id="sceneAutoSubRecList" class="auto-sub-rec-list"></div>
-              </div>
-            </div>
-
-            <div class="field-row">
-              <div class="field" style="flex:1.4;">
-                <label for="sceneSubtext">보조 자막</label>
-                <input id="sceneSubtext" type="text" placeholder="예: 우리의 가장 빛나던 순간" />
-              </div>
-              <div class="field" style="flex:0.8;">
-                <label for="sceneDuration">길이 (초)</label>
-                <input id="sceneDuration" type="number" min="0.2" max="3600" step="0.01" value="2.5" />
-              </div>
-            </div>
-
-            <!-- Item 5: Direct Subtitle Background Box Controller (Default OFF = Clean Text Only!) -->
-            <div id="subtitleBgBoxTool" class="subtitle-bgbox-tool">
-              <div class="subtitle-bgbox-head">
-                <label class="checkbox-label" style="font-size:11.5px;font-weight:800;gap:6px;">
-                  <input type="checkbox" id="chkSubtitleBoxEnabled" />
-                  <span>자막 뒤 배경 박스 넣기</span>
-                </label>
-                <span id="subtitleBoxStatePill" class="pill">기본: 글자만 깔끔</span>
-              </div>
-              <div id="subtitleBgBoxControls" class="subtitle-bgbox-controls hidden">
-                <div class="field-row">
-                  <div class="field">
-                    <label for="subtitleBoxShape">박스 모양</label>
-                    <select id="subtitleBoxShape">
-                      <option value="rounded" selected>둥근 맞춤 박스</option>
-                      <option value="highlight-strip">줄별 형광펜 박스</option>
-                      <option value="full-pill">와이드 글래스 카드</option>
-                      <option value="point-bar">좌측 포인트 바</option>
-                    </select>
-                  </div>
-                  <div class="field" style="flex:0.8;">
-                    <label for="subtitleBoxRadius">모서리</label>
-                    <select id="subtitleBoxRadius">
-                      <option value="round" selected>부드럽게</option>
-                      <option value="pill">캡슐형</option>
-                      <option value="sharp">각진 네모</option>
-                    </select>
-                  </div>
-                </div>
-                <div class="subtitle-bgbox-color-row">
-                  <label for="subtitleBoxColor" style="margin:0;font-size:11px;font-weight:700;">박스 색상</label>
-                  <input id="subtitleBoxColor" type="color" value="#0b0d14" title="배경 박스 색상 직접 선택" />
-                  <div id="subtitleBoxSwatches" class="subtitle-box-swatches" role="group" aria-label="배경 박스 추천 색상">
-                    <button type="button" class="sub-box-swatch active" data-box-color="#0b0d14" style="background:#0b0d14;" title="시네마 블랙"></button>
-                    <button type="button" class="sub-box-swatch" data-box-color="#ffffff" style="background:#ffffff;" title="깔끔 화이트 (글자 자동 어두운색)"></button>
-                    <button type="button" class="sub-box-swatch" data-box-color="#0f172a" style="background:#0f172a;" title="다크 네이비"></button>
-                    <button type="button" class="sub-box-swatch" data-box-color="#2b1e17" style="background:#2b1e17;" title="감성 브라운"></button>
-                    <button type="button" class="sub-box-swatch is-accent-swatch" data-box-color="accent" title="현재 강조 컬러 사용">★</button>
-                  </div>
-                </div>
-                <div class="field" style="margin-top:2px;">
-                  <label for="subtitleBgOpacityQuick">박스 진하기(불투명도): <span id="subtitleBgOpacityQuickVal">72%</span></label>
-                  <input id="subtitleBgOpacityQuick" type="range" min="15" max="100" step="1" value="72" />
-                </div>
-              </div>
-            </div>
-
-            <!-- Item 3: Relocated Ending / Save-Prompt CTA Manager (Always Locked to Final Cut + Presets!) -->
-            <div id="inspectorEndingCtaBox" class="ending-cta-inspector-box">
-              <div class="ending-cta-head">
-                <span class="inspector-key-label">🏁 <span id="labelProdCta">저장 유도 · 엔딩 문구</span></span>
-                <span id="endingTargetCutBadge" class="pill">마지막 컷 자동 고정</span>
-              </div>
-              <p class="ending-cta-manual">
-                편집 도중 사진·영상을 더 추가하거나 순서를 바꿔도 <strong>무조건 맨 마지막 컷에만</strong> 엔딩 문구가 따라가도록 고정할 수 있습니다.
-              </p>
-              <div class="field-row" style="align-items:center;">
-                <div class="field">
-                  <select id="endingApplyMode" aria-label="엔딩 문구 적용 위치 규칙">
-                    <option value="last-only" selected>📌 사진·영상 추가돼도 무조건 마지막 컷에만 적용 (추천)</option>
-                    <option value="selected-cut">🎯 내가 지정한 특정 컷에만 고정 적용</option>
-                    <option value="off">🚫 엔딩 유도 문구 사용 안 함</option>
-                  </select>
-                </div>
-                <button id="btnMarkCurrentAsEnding" type="button" class="btn btn-outline btn-xs hidden" style="white-space:nowrap;flex-shrink:0;">이 컷으로 지정</button>
-              </div>
-              <div class="ending-cta-checks">
-                <label class="checkbox-label" style="font-size:11px;">
-                  <input type="checkbox" id="chkSyncEndingHeadline" checked />
-                  <span>마지막 컷 메인 자막에도 함께 반영</span>
-                </label>
-                <label class="checkbox-label" style="font-size:11px;">
-                  <input type="checkbox" id="chkShowEndingPill" checked />
-                  <span>하단 유도 버튼 배지 표시</span>
-                </label>
-              </div>
-              <div class="ending-cta-input-row">
-                <input id="prodCta" type="text" value="평생 간직할 우리의 기록 ✨" placeholder="예: 저장해 두고 주말에 꼭 가보세요 📌" />
-                <button id="btnApplyEndingNow" type="button" class="btn btn-secondary btn-xs" title="지금 바로 마지막(또는 지정) 컷에 반영합니다">적용</button>
-                <button id="btnSaveEndingPreset" type="button" class="flow-mini-link" title="자주 쓰는 내 엔딩 문구로 영구 저장합니다">💾 저장</button>
-              </div>
-              <div id="endingPresetList" class="ending-preset-list" aria-label="저장된 내 엔딩 문구 목록"></div>
-            </div>
-
-            <!-- CapCut-Grade Always-Visible Video Editing Bar (Cut · Speed · Volume · Freeze · Mic!) -->
-            <div id="easySceneVideoVolBox" class="easy-video-vol-box hidden">
-              <div class="video-edit-box-head">
-                <span class="inspector-key-label">🎬 동영상 컷 편집 (자르기 · 배속 · 소리)</span>
-                <button id="btnEasyMicVideo" type="button" class="micro-toggle accent-micro" title="이 컷 위에 내 목소리 직접 녹음">🎤 녹음</button>
-              </div>
-              <div class="speed-pill-bar" id="easySpeedPills" role="group" aria-label="영상 재생 배속 빠른 선택">
-                <button type="button" class="speed-pill-btn" data-speed="0.5x" title="0.5배 슬로우 모션">0.5x</button>
-                <button type="button" class="speed-pill-btn" data-speed="0.75x" title="0.75배 감성 슬로우">0.75x</button>
-                <button type="button" class="speed-pill-btn active" data-speed="normal" title="1.0배 원본 속도">1.0x</button>
-                <button type="button" class="speed-pill-btn" data-speed="1.5x" title="1.5배 숏폼 빠르게">1.5x</button>
-                <button type="button" class="speed-pill-btn" data-speed="2.0x" title="2.0배 타임랩스 빠르게">2.0x</button>
-              </div>
-              <div class="easy-quick-trim-row" style="margin-top:6px;">
-                <button id="btnSetClipInHere" type="button" class="btn btn-outline btn-xs" title="지금 보이는 장면부터 시작하도록 앞부분을 잘라냅니다">[여기서 시작</button>
-                <button id="btnSetClipOutHere" type="button" class="btn btn-outline btn-xs" title="지금 보이는 장면에서 끝나도록 뒷부분을 잘라냅니다">여기서 끝]</button>
-                <button id="btnSnapToAudioPeak" type="button" class="btn btn-outline btn-xs" title="박수·비트·강한 소리가 나는 지점을 자동 찾아 컷 끝을 딱 맞춥니다">⚡ 소리피크 컷</button>
-                <button id="btnFreezeFrameEasy" type="button" class="hidden" aria-hidden="true" tabindex="-1"></button>
-              </div>
-              <div class="field-label-row" style="margin-top:7px;margin-bottom:2px;">
-                <label for="easySceneClipVolume">원본 소리 크기: <span id="easySceneClipVolumeVal">100%</span></label>
-                <button id="btnEasyMuteScene" type="button" class="micro-toggle" title="이 영상 소리 0% 음소거">음소거</button>
-              </div>
-              <input id="easySceneClipVolume" type="range" min="0" max="150" step="2" value="100" />
-            </div>
-
-            <!-- Single Unified Subtitle Design Group (Collapsed by default in Easy Mode!) -->
-            <details class="pro-fold-box" id="foldSubtitleDesign">
-              <summary class="pro-fold-summary">
-                <span class="inspector-fold-title">자막 디자인 (폰트 20종 · 크기 · 색상)</span>
-                <span class="pro-fold-badge">핵심</span>
-              </summary>
-              <div class="pro-fold-body form-grid">
-                <div class="field">
-                  <label for="fontPreset">자막 폰트 (상업적 무료 20종)</label>
-                  <select id="fontPreset">
-                    <option value="modern-trend">프리텐다드 (모던 표준 · 추천)</option>
-                    <option value="noto-sans">노토산스 KR (깔끔 정보/유튜브)</option>
-                    <option value="ibm-plex">IBM 플렉스 (세련된 에디토리얼)</option>
-                    <option value="gowun-dodum">고운돋움 (감성 브이로그 · 담백)</option>
-                    <option value="gowun-batang">고운바탕 (신혼여행 · 감성 영화)</option>
-                    <option value="noto-serif">본명조 (매거진 · 고급 화보)</option>
-                    <option value="nanum-myeongjo">나눔명조 (따뜻한 에세이 · 추억)</option>
-                    <option value="song-myung">송명 (시네마 포스터 타이틀)</option>
-                    <option value="sport-impact">배민 도현체 (예능 · 스포츠 임팩트)</option>
-                    <option value="bold-poster">검은고딕 (시선강탈 굵은 제목)</option>
-                    <option value="soft-friendly">배민 주아체 (귀여운 육아 · 펫)</option>
-                    <option value="bagel-fat">베이글팻원 (통통 팝 · 디저트)</option>
-                    <option value="sunflower">해바라기 (산뜻 깔끔 · 카페/일상)</option>
-                    <option value="nanum-gothic">나눔고딕 (친숙 가독성 · 설명)</option>
-                    <option value="gamja-flower">감자꽃 (아기자기 손글씨 · 아기)</option>
-                    <option value="gaegu">개구 (장난꾸러기 손글씨 · 펫)</option>
-                    <option value="hi-melody">하이멜로디 (포근 손글씨 · 일기)</option>
-                    <option value="nanum-pen">나눔펜스크립트 (감성 캘리 손글씨)</option>
-                    <option value="single-day">싱글데이 (귀염 뽀짝 · 일상/먹방)</option>
-                    <option value="poor-story">서툰이야기 (소박 담백 · 브이로그)</option>
-                  </select>
-                </div>
-
-                <div class="field-row">
-                  <div class="field">
-                    <div class="field-label-row">
-                      <label for="fontScale">자막 크기</label>
-                      <button type="button" class="micro-toggle" data-detail="fontScale" title="자막 줄간격 슬라이더 열기/닫기">행간</button>
-                    </div>
-                    <select id="fontScale" data-detail-trigger="fontScale">
-                      <option value="1">표준</option>
-                      <option value="1.15">크게 (추천)</option>
-                      <option value="0.9">작게</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label for="accentColor">강조 컬러</label>
-                    <input id="accentColor" type="color" value="#f5d08a" />
-                  </div>
-                </div>
-                <div id="detail-fontScale" class="context-detail hidden">
-                  <div class="field">
-                    <label for="subtitleLineHeight">자막 줄간격(행간): <span id="subtitleLineHeightVal">1.30x</span></label>
-                    <input id="subtitleLineHeight" type="range" min="1.0" max="1.8" step="0.05" value="1.3" />
-                  </div>
-                </div>
-
-                <div class="field-row">
-                  <div class="field">
-                    <div class="field-label-row">
-                      <label for="subtitlePos">자막 위치</label>
-                      <button type="button" class="micro-toggle" data-detail="subtitlePos" title="세로 미세 위치 슬라이더 열기/닫기">미세</button>
-                    </div>
-                    <select id="subtitlePos" data-detail-trigger="subtitlePos">
-                      <option value="bottom">하단 (안전영역)</option>
-                      <option value="center">중앙 임팩트</option>
-                      <option value="top">상단 후킹형</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <div class="field-label-row">
-                      <label for="subtitleStyle">자막 스타일</label>
-                      <button type="button" class="micro-toggle" data-detail="subtitleStyle" title="글자 두께·배경 진하기 슬라이더">두께</button>
-                    </div>
-                    <select id="subtitleStyle" data-detail-trigger="subtitleStyle">
-                      <option value="auto" selected>템플릿 기본</option>
-                      <option value="editorial">미니멀 (깔끔)</option>
-                      <option value="glass-pill">반투명 글래스 카드</option>
-                      <option value="bold-stroke">굵은 외곽선 임팩트</option>
-                      <option value="neon-bar">좌측 포인트 바</option>
-                      <option value="cinema-box">시네마 자막 바</option>
-                    </select>
-                  </div>
-                </div>
-                <div id="detail-subtitlePos" class="context-detail hidden">
-                  <div class="field">
-                    <label for="subtitleOffsetY">자막 세로 미세 위치: <span id="subtitleOffsetYVal">0%</span></label>
-                    <input id="subtitleOffsetY" type="range" min="-20" max="20" step="1" value="0" />
-                  </div>
-                </div>
-                <div id="detail-subtitleStyle" class="context-detail hidden">
-                  <div class="field">
-                    <label for="subtitleWeight">글자 굵기: <span id="subtitleWeightVal">자동</span></label>
-                    <input id="subtitleWeight" type="range" min="300" max="900" step="100" value="600" />
-                  </div>
-                  <div class="field" style="margin-top:6px;">
-                    <label for="subtitleBgOpacity">외곽선 · 배경 진하기: <span id="subtitleBgOpacityVal">78%</span></label>
-                    <input id="subtitleBgOpacity" type="range" min="0" max="100" step="2" value="78" />
-                  </div>
-                </div>
-
-                <div class="field">
-                  <div class="field-label-row">
-                    <label for="subtitleAnim">자막 등장 모션</label>
-                    <button type="button" class="micro-toggle" data-detail="subtitleAnim" title="모션 속도 슬라이더">속도</button>
-                  </div>
-                  <select id="subtitleAnim" data-detail-trigger="subtitleAnim">
-                    <option value="fade-up" selected>부드럽게 위로 페이드인</option>
-                    <option value="pop">숏폼 탄력 팝업 (Pop)</option>
-                    <option value="slide-left">좌측 슬라이드 인</option>
-                    <option value="type-reveal">타자기 라인 리빌</option>
-                    <option value="none">모션 없음 (즉시 표시)</option>
-                  </select>
-                </div>
-                <div id="detail-subtitleAnim" class="context-detail hidden">
-                  <div class="field">
-                    <label for="subtitleAnimSpeed">등장 모션 속도: <span id="subtitleAnimSpeedVal">1.0x</span></label>
-                    <input id="subtitleAnimSpeed" type="range" min="0.4" max="2.0" step="0.1" value="1.0" />
-                  </div>
-                </div>
-              </div>
-            </details>
-
-            <!-- Video-Only Box 1: Pro Video Trim (In/Out) & Speed Ramp (auto-hidden on image scenes!) -->
-            <div id="sceneVideoTrimBox" class="pro-edit-box pro-only">
-              <div class="pro-edit-title">✂️ 영상 컷 자르기 &amp; ⚡ 구간 배속</div>
-              <div class="field-row">
-                <div class="field">
-                  <label for="sceneClipStart">클립 시작점 (초)</label>
-                  <input id="sceneClipStart" type="number" min="0" max="3600" step="0.01" value="0" />
-                </div>
-                <div class="field">
-                  <label for="sceneClipEnd">클립 끝점 (초)</label>
-                  <input id="sceneClipEnd" type="number" min="0.2" max="3600" step="0.01" value="3.0" />
-                </div>
-              </div>
-              <div class="field" style="margin-top:6px;">
-                <label for="sceneSpeedMode">배속 · 부분 스피드 램프 곡선</label>
-                <select id="sceneSpeedMode">
-                  <option value="normal">1.0x 정속 (원본)</option>
-                  <option value="ramp-pro">🔥 프로 스피드 램프 (빠름 → 하이라이트 슬로우 → 빠름)</option>
-                  <option value="ramp-hook">⚡ 훅 급가속 (2x 진입 → 슬로우 정착)</option>
-                  <option value="ramp-out">🚀 아웃 가속 (슬로우 → 2x 휩 탈출)</option>
-                  <option value="0.5x">0.5x 극슬로우 모션</option>
-                  <option value="0.75x">0.75x 시네마 슬로우</option>
-                  <option value="1.5x">1.5x 숏폼 빠르게</option>
-                  <option value="2.0x">2.0x 초고속 타임랩스</option>
-                </select>
-              </div>
-            </div>
-
-            <!-- Video-Only Box 2: Per-Scene Audio Waveform, Range Mute & AI STT (auto-hidden on image scenes!) -->
-            <div id="sceneAudioEditorBox" class="audio-editor-box pro-only">
-              <div class="audio-editor-head">
-                <span class="audio-editor-title">🎛️ 영상 파형 · 구간 무음 & AI 자막</span>
-                <div style="display:flex;gap:4px;flex-shrink:0;">
-                  <button id="btnAutoSttScene" type="button" class="btn btn-accent btn-xs" style="white-space:nowrap;" title="이 컷의 영상 음성을 Gemini AI가 받아써서 타임코드 자막으로 자동 생성">🤖 AI 자동자막</button>
-                  <button id="btnMuteThisScene" type="button" class="btn btn-ghost btn-xs" style="white-space:nowrap;flex-shrink:0;" title="이 씬의 원본 소리만 0%로 음소거 (단축키 M)">🔇 음소거</button>
-                </div>
-              </div>
-              <div class="wave-wrap">
-                <canvas id="sceneWaveCanvas" width="304" height="58"></canvas>
-                <div id="sceneWaveStatus" class="wave-hint">파형 위를 마우스로 드래그하면 원하는 구간만 무음(🔇) 처리됩니다</div>
-              </div>
-              <div class="field" style="margin-top:6px;">
-                <label for="sceneClipVolume">이 컷 원본 볼륨: <span id="sceneClipVolumeVal">100%</span></label>
-                <input id="sceneClipVolume" type="range" min="0" max="150" step="2" value="100" />
-              </div>
-              <div class="field-row" style="margin-top:4px; align-items:end;">
-                <div class="field">
-                  <label for="sceneAudioMuteStart">무음 시작 (초)</label>
-                  <input id="sceneAudioMuteStart" type="number" min="0" max="3600" step="0.05" placeholder="없음" />
-                </div>
-                <div class="field">
-                  <label for="sceneAudioMuteEnd">무음 끝 (초)</label>
-                  <input id="sceneAudioMuteEnd" type="number" min="0" max="3600" step="0.05" placeholder="없음" />
-                </div>
-              </div>
-              <div class="audio-editor-actions">
-                <button id="btnClearMuteRange" type="button" class="btn btn-ghost btn-xs">🧹 무음 구간 해제</button>
-                <button id="btnMicRecordScene" type="button" class="btn btn-secondary btn-xs" title="PC 마이크로 이 씬 대사 직접 무료 녹음">🎤 이 씬 마이크 녹음</button>
-              </div>
-              <div id="sceneMicStatus" class="wave-hint hidden"></div>
-            </div>
-
-            <!-- Compact 1-line Mic Recorder shown on Photo scenes (Unlocked in Easy Mode!) -->
-            <div id="imageMicQuickRow" class="image-mic-quick-row hidden">
-              <span class="wave-hint" style="margin:0;"><strong class="hl-em">내 목소리</strong> 직접 녹음해 넣기:</span>
-              <button id="btnMicRecordImageQuick" type="button" class="btn btn-secondary btn-xs">🎤 마이크 녹음</button>
-            </div>
-
-            <!-- Beginner-Friendly Fold: Secondary Scene Details (Collapsed in Easy Mode, Open in Pro Mode) -->
-            <details class="pro-fold-box" id="foldSceneAdvanced">
-              <summary class="pro-fold-summary">
-                <span>세부 컷 설정 (모션 · 효과음 · 전환 · 성우)</span>
-                <span class="pro-fold-badge">선택</span>
-              </summary>
-              <div class="pro-fold-body form-grid">
-                <div class="field-row">
-                  <div class="field">
-                    <label for="sceneBadge">상단 배지</label>
-                    <input id="sceneBadge" type="text" placeholder="예: DAY 01" />
-                  </div>
-                  <div class="field">
-                    <label for="sceneRole">씬 역할</label>
-                    <select id="sceneRole">
-                      <option value="hook">인트로 훅 (Hook)</option>
-                      <option value="feature">핵심 장면</option>
-                      <option value="detail">디테일 · 포인트</option>
-                      <option value="offer">혜택 · 정보</option>
-                      <option value="cta">마무리 엔딩</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div class="field">
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;">
-                    <label for="sceneNarration">나레이션 대본 (AI 성우 · 타이밍자막)</label>
-                    <div style="display:flex;gap:4px;flex-shrink:0;">
-                      <button id="btnScriptToSubCues" type="button" class="btn btn-accent btn-xs" style="white-space:nowrap;" title="입력한 대본을 한국어 말하기 속도에 맞춰 타이밍 자막 큐로 자동 분할 삽입">타이밍자막</button>
-                      <button id="btnRecordSingleSceneTts" type="button" class="btn btn-secondary btn-xs" style="white-space:nowrap;">AI성우</button>
-                    </div>
-                  </div>
-                  <textarea id="sceneNarration" rows="2" placeholder="성우가 읽을 문장을 입력하고 [AI성우] 또는 [타이밍자막]을 눌러보세요"></textarea>
-                </div>
-
-                <div class="field-row">
-                  <div class="field">
-                    <label for="sceneMotion">카메라 모션</label>
-                    <select id="sceneMotion">
-                      <option value="slow-dolly-in">부드럽게 다가가기 (감성 줌)</option>
-                      <option value="luxury-reveal">천천히 멀어지기 (시네마)</option>
-                      <option value="speed-ramp">강약 배속 (임팩트)</option>
-                      <option value="static">원본 움직임 유지 (고정)</option>
-                      <option value="multi-angle">자동 구도 전환 (사진용)</option>
-                      <option value="zoom-in">천천히 확대 (줌 인)</option>
-                      <option value="zoom-out">천천히 축소 (줌 아웃)</option>
-                      <option value="pan-left">왼쪽으로 천천히 이동</option>
-                      <option value="pan-right">오른쪽으로 천천히 이동</option>
-                      <option value="punch">강한 임팩트 줌</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <div class="field-label-row">
-                      <label for="sceneSfx">효과음 (18종)</label>
-                      <button id="btnPreviewSfx" type="button" class="micro-toggle" title="선택한 효과음 즉시 미리듣기">듣기</button>
-                    </div>
-                    <select id="sceneSfx">
-                      <option value="none">없음</option>
-                      <option value="pop-bubble">🫧 톡! 귀여운 팝 (자막/강조)</option>
-                      <option value="ding-chime">🔔 띵동! 정답·핵심 포인트</option>
-                      <option value="cash-register">💰 짤랑! 특가·할인·결제</option>
-                      <option value="camera-shutter">📸 찰칵! 카메라 셔터</option>
-                      <option value="whoosh-fast">⚡ 쉭! 빠른 숏폼 전환</option>
-                      <option value="riser-build">📈 슈우욱! 텐션 업</option>
-                      <option value="vine-boom">💥 둥! 예능·충격 팩트</option>
-                      <option value="type-click">⌨️ 타닥! 타이핑·스펙</option>
-                      <option value="sparkle-magic">✨ 샤라랑! 뷰티·감성</option>
-                      <option value="alert-ping">🚨 삐빅! 주의·필독 경고</option>
-                      <option value="plate-slam">💥 묵직한 바닥 충격음</option>
-                      <option value="barbell-clank">🔩 메탈릭 철컥 임팩트</option>
-                      <option value="chalk-whoosh">💨 강한 바람 스윕</option>
-                      <option value="droplet">💧 물방울 공명 (인트로)</option>
-                      <option value="metallic-click">⚙️ 정밀 메탈/다이얼 틱</option>
-                      <option value="water-whoosh">🌊 수면·공기 시네마 스윕</option>
-                      <option value="bass-drop">🔊 딥 서브 임팩트 붐</option>
-                      <option value="luxury-swell">🖤 럭셔리 신스 스웰 (엔딩)</option>
-                    </select>
-                  </div>
-                </div>
-                <div class="field-row">
-                  <div class="field">
-                    <div class="field-label-row">
-                      <label for="sceneTransition">이 컷 전환 효과</label>
-                      <button id="btnApplyTransitionAll" type="button" class="micro-toggle" title="이 전환 효과를 모든 컷에 한 번에 적용합니다">전체 적용</button>
-                    </div>
-                    <select id="sceneTransition">
-                      <option value="inherit">전체 기본 전환 따르기</option>
-                      <option value="none">하드 컷 (전환 없음)</option>
-                      <option value="fade">부드러운 크로스페이드</option>
-                      <option value="whip-blur">고속 휩 팬</option>
-                      <option value="dip-black">시네마 딥 투 블랙</option>
-                      <option value="flash">화이트 플래시 컷</option>
-                      <option value="zoom">스피드 줌 크로스</option>
-                      <option value="slide">슬라이드 푸시</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label for="sceneImpact">컷 진입 임팩트 모션</label>
-                    <select id="sceneImpact">
-                      <option value="none">없음</option>
-                      <option value="bass-shake">드랍 카메라 진동</option>
-                      <option value="flash-punch">화이트 펀치 플래시</option>
-                    </select>
-                  </div>
-                </div>
-                <div class="field">
-                  <div class="field-label-row">
-                    <label for="sceneImageSelect">사용할 이미지 / 영상 클립</label>
-                    <button id="btnAiGenCurrentScene" type="button" class="btn btn-outline btn-xs" title="현재 선택된 컷의 자막에 맞춰 Gemini AI로 새 이미지 생성">AI 이미지 생성</button>
-                  </div>
-                  <select id="sceneImageSelect"></select>
-                </div>
-              </div>
-            </details>
-
-            <!-- Package B: Per-Scene Visual Transform (Zoom/Pan/Flip) & Subtitle Offset -->
-            <details class="pro-fold-box" id="foldSceneTransform">
-              <summary class="pro-fold-summary">
-                <span>📐 화면 확대·위치 · 좌우반전 & 자막 위치</span>
-                <span class="pro-fold-badge" id="sceneTransformBadge">기본</span>
-              </summary>
-              <div class="pro-fold-body">
-                <div class="field">
-                  <label for="sceneMediaScale">🔍 확대 / 축소 (Zoom): <span id="sceneMediaScaleVal">1.00x</span></label>
-                  <input id="sceneMediaScale" type="range" min="0.5" max="2.5" step="0.05" value="1" />
-                </div>
-                <div class="field-row">
-                  <div class="field">
-                    <label for="sceneMediaOffsetX">좌우 위치 (X): <span id="sceneMediaOffsetXVal">0%</span></label>
-                    <input id="sceneMediaOffsetX" type="range" min="-50" max="50" step="1" value="0" />
-                  </div>
-                  <div class="field">
-                    <label for="sceneMediaOffsetY">상하 위치 (Y): <span id="sceneMediaOffsetYVal">0%</span></label>
-                    <input id="sceneMediaOffsetY" type="range" min="-50" max="50" step="1" value="0" />
-                  </div>
-                </div>
-                <div class="pro-fold-actions">
-                  <button id="btnRotateScene90" type="button" class="btn btn-outline btn-xs" title="옆으로 누운 사진이나 영상을 90°씩 똑바로 세웁니다">↻ 90° 회전</button>
-                  <button id="btnFlipSceneH" type="button" class="btn btn-ghost btn-xs">↔ 좌우 반전</button>
-                  <button id="btnResetSceneTransform" type="button" class="btn btn-ghost btn-xs">↺ 화면 초기화</button>
-                  <button id="btnResetSceneSubtitlePos" type="button" class="btn btn-ghost btn-xs" title="캔버스에서 드래그한 이 컷의 자막 위치를 기본값으로 되돌림">↺ 자막 위치</button>
-                </div>
-                <div class="wave-hint">💡 캔버스에서 자막 드래그=이 컷 자막 이동 · 배경 드래그=화면 이동 · 휠=확대/축소</div>
-              </div>
-            </details>
-
-            <!-- Package B: 1-Click Cinema Filters & Color Grading (Unlocked in Easy Mode!) -->
-            <details class="pro-fold-box" id="foldSceneColor">
-              <summary class="pro-fold-summary">
-                <span class="inspector-fold-title">🎨 1클릭 색감 필터 · 밝기·대비·채도</span>
-                <span class="pro-fold-badge" id="sceneColorBadge">기본</span>
-              </summary>
-              <div class="pro-fold-body">
-                <div class="color-filter-chips" id="sceneColorFilterChips" aria-label="원클릭 시네마 색감 필터 6종">
-                  <button type="button" class="micro-toggle" data-b="100" data-c="100" data-s="100">원본</button>
-                  <button type="button" class="micro-toggle" data-b="104" data-c="108" data-s="86">🎞️ 감성필름</button>
-                  <button type="button" class="micro-toggle" data-b="112" data-c="104" data-s="112">☀️ 화사브이로그</button>
-                  <button type="button" class="micro-toggle" data-b="106" data-c="116" data-s="134">🍽️ 선명먹방</button>
-                  <button type="button" class="micro-toggle" data-b="116" data-c="96" data-s="104">✨ 뽀얀뷰티</button>
-                  <button type="button" class="micro-toggle" data-b="104" data-c="122" data-s="0">🖤 흑백감성</button>
-                </div>
-                <div class="field" style="margin-top:6px;">
-                  <label for="sceneBrightness">☀️ 밝기: <span id="sceneBrightnessVal">100%</span></label>
-                  <input id="sceneBrightness" type="range" min="50" max="160" step="2" value="100" />
-                </div>
-                <div class="field">
-                  <label for="sceneContrast">🌗 대비: <span id="sceneContrastVal">100%</span></label>
-                  <input id="sceneContrast" type="range" min="50" max="160" step="2" value="100" />
-                </div>
-                <div class="field">
-                  <label for="sceneSaturation">🌈 채도: <span id="sceneSaturationVal">100%</span></label>
-                  <input id="sceneSaturation" type="range" min="0" max="200" step="2" value="100" />
-                </div>
-                <div class="pro-fold-actions">
-                  <button id="btnApplyColorAllScenes" type="button" class="btn btn-accent btn-xs" title="현재 컷의 밝기·대비·채도 값을 타임라인 모든 컷에 똑같이 적용">📋 전체 컷에 일괄 적용</button>
-                  <button id="btnResetSceneColor" type="button" class="btn btn-ghost btn-xs">↺ 초기화</button>
-                </div>
-              </div>
-            </details>
-
-            <!-- Package B: Mosaic / Blur Box & PIP Image/Sticker Overlays -->
-            <details class="pro-fold-box" id="foldSceneOverlays">
-              <summary class="pro-fold-summary">
-                <span>🟦 모자이크/블러 & 🖼️ PIP 이미지 오버레이</span>
-                <span class="pro-fold-badge" id="sceneOverlayCountBadge">0개</span>
-              </summary>
-              <div class="pro-fold-body">
-                <div class="pro-fold-actions">
-                  <button id="btnAddMosaicPixel" type="button" class="btn btn-secondary btn-xs">+ 모자이크</button>
-                  <button id="btnAddMosaicBlur" type="button" class="btn btn-secondary btn-xs">+ 블러</button>
-                  <button id="btnAddPipImage" type="button" class="btn btn-accent btn-xs">+ PIP 사진</button>
-                  <button id="btnJumpToStickerTab" type="button" class="btn btn-outline btn-xs">+ 스티커/움짤</button>
-                  <button id="btnJumpToAvatarTab" type="button" class="btn btn-outline btn-xs">+ 아바타 PIP</button>
-                  <input id="inputPipImage" type="file" accept="image/*" hidden />
-                </div>
-                <div id="sceneOverlayList" class="overlay-item-list">
-                  <div class="wave-hint">얼굴·번호판·타사 로고 가리기(모자이크/블러)나 비포/애프터 PIP 사진을 추가하고 캔버스에서 직접 드래그·크기 조절하세요.</div>
-                </div>
-              </div>
-            </details>
+          <div id="rightDockTabs" class="right-dock-tabs" role="navigation" aria-label="고정된 기능 바로가기"></div>
+        </div>
+        <div id="rightDockBody" class="right-dock-body"></div>
+        <div id="rightDockEmpty" class="right-dock-empty hidden">
+          <div class="right-dock-empty-icon">☆</div>
+          <strong>나만의 즐겨찾기 창이 비어 있어요</strong>
+          <p>왼쪽 메뉴의 각 기능 카드 오른쪽 위 <strong>☆ 별 버튼</strong>을 눌러 원하는 핵심 기능만 쏙쏙 모아두고, 왼쪽 창은 닫아 넓게 편집해 보세요!</p>
+          <div class="right-dock-quick-pins">
+            <button type="button" class="btn btn-outline btn-xs" data-quick-pin="card-media-upload">☆ 소재 1단계</button>
+            <button type="button" class="btn btn-outline btn-xs" data-quick-pin="card-subtitle-edit">☆ 자막·컷 편집</button>
+            <button type="button" class="btn btn-outline btn-xs" data-quick-pin="card-design-templates">☆ 모션 템플릿</button>
+            <button type="button" class="btn btn-outline btn-xs" data-quick-pin="card-audio-clip">☆ 원본 소리·파형</button>
           </div>
         </div>
       </aside>

@@ -208,13 +208,16 @@ export class AudioEngine {
     const mStart = scene.audioMuteStart != null && scene.audioMuteStart !== '' ? Number(scene.audioMuteStart) : null;
     const mEnd = scene.audioMuteEnd != null && scene.audioMuteEnd !== '' ? Number(scene.audioMuteEnd) : null;
     if (mStart != null && mEnd != null && mEnd > mStart + 0.02) {
-      const fade = 0.04;
+      const fadeIn = Math.max(0, Math.min(2.0, scene.audioMuteFadeIn != null && scene.audioMuteFadeIn !== '' ? Number(scene.audioMuteFadeIn) : 0.08));
+      const fadeOut = Math.max(0, Math.min(2.0, scene.audioMuteFadeOut != null && scene.audioMuteFadeOut !== '' ? Number(scene.audioMuteFadeOut) : 0.08));
       if (clipTime >= mStart && clipTime <= mEnd) return 0;
-      if (clipTime > mStart - fade && clipTime < mStart) {
-        return vol * ((mStart - clipTime) / fade);
+      if (fadeIn > 0.004 && clipTime > mStart - fadeIn && clipTime < mStart) {
+        const t = (mStart - clipTime) / fadeIn; // 1 -> 0 approaching silence
+        return vol * (t * t * (3 - 2 * t));
       }
-      if (clipTime > mEnd && clipTime < mEnd + fade) {
-        return vol * ((clipTime - mEnd) / fade);
+      if (fadeOut > 0.004 && clipTime > mEnd && clipTime < mEnd + fadeOut) {
+        const t = (clipTime - mEnd) / fadeOut; // 0 -> 1 leaving silence
+        return vol * (t * t * (3 - 2 * t));
       }
     }
 

@@ -1482,7 +1482,7 @@ textarea {
 
 #sceneWaveCanvas {
   width: 100%;
-  height: 58px;
+  height: 76px;
   display: block;
   background: #090d16;
   border: 1px solid rgba(56, 189, 248, 0.25);
@@ -6833,4 +6833,288 @@ html.large-text-mode .capture-rec-desc {
   border: 1px dashed var(--border-light);
   font-size: 11.5px;
 }
+
+/* ============================================================================
+   v2.14 ⭐ Card-Level Custom Favorites Workspace + Audio Master Toggle
+   ============================================================================ */
+.rail-item.tab.is-pinned-right {
+  position: relative;
+}
+.rail-item.tab.is-pinned-right::after {
+  content: '★';
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  font-size: 9px;
+  line-height: 1;
+  color: var(--gold, #f5b942);
+  pointer-events: none;
+}
+
+/* Per-Card ⭐ Pin & Right-Only Reorder/Fold Controls */
+.card-fav-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  margin-left: 4px;
+}
+.card-fav-star-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid var(--border-light);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+}
+.card-fav-star-btn:hover {
+  border-color: var(--gold, #f5b942);
+  color: var(--gold, #f5b942);
+  transform: scale(1.06);
+}
+.card-fav-star-btn.is-pinned {
+  background: var(--gold-soft, rgba(245, 185, 66, 0.18));
+  border-color: var(--gold-border, rgba(245, 185, 66, 0.55));
+  color: var(--gold, #f5b942);
+}
+.card-fav-mini {
+  display: none;
+  width: 21px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-sub);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.card-fav-mini:hover:not(:disabled) {
+  border-color: var(--border-light);
+  color: var(--text-main);
+}
+.card-fav-mini:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.is-fav-pinned > .card-header .card-fav-mini,
+.is-fav-pinned > .omni-box-header .card-fav-mini {
+  display: inline-flex;
+}
+
+/* Folded Card State in Right Favorites Dock */
+.is-fav-collapsed > *:not(.card-header):not(.omni-box-header) {
+  display: none !important;
+}
+.is-fav-collapsed > .card-header,
+.is-fav-collapsed > .omni-box-header {
+  margin-bottom: 0 !important;
+  padding-bottom: 0 !important;
+  border-bottom: none !important;
+}
+
+/* Origin Placeholder Slot Shown in Left Tab While Card Lives on the Right */
+.fav-origin-slot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--gold-soft, rgba(245, 185, 66, 0.08));
+  border: 1px dashed var(--gold-border, rgba(245, 185, 66, 0.45));
+  font-size: 11.5px;
+  color: var(--text-sub);
+}
+.fav-origin-text {
+  min-width: 0;
+  line-height: 1.35;
+}
+.fav-origin-text strong {
+  color: var(--text-main);
+}
+.fav-origin-btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* Right Favorites Dock Shell */
+#rightFavoritesDock {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.right-dock-header {
+  flex: 0 0 auto;
+  padding: 10px 12px 9px;
+  background: var(--bg-rail);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.right-dock-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.right-dock-label {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--text-main);
+  letter-spacing: -0.01em;
+}
+.right-dock-tabs {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.right-dock-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.right-dock-chip.active {
+  background: var(--gold-soft, rgba(245, 185, 66, 0.14));
+  border-color: var(--gold-border, rgba(245, 185, 66, 0.45));
+}
+.right-dock-chip-label {
+  border: none;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 6px 4px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.right-dock-chip-unpin {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 4px 6px 4px 2px;
+  cursor: pointer;
+  line-height: 1;
+}
+.right-dock-chip-unpin:hover {
+  color: #ef4444;
+}
+
+.right-dock-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 12px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.right-dock-body > .card,
+.right-dock-body > .omni-box {
+  flex-shrink: 0;
+}
+.right-dock-body .scene-inspector {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 13px;
+}
+.right-dock-body .scene-inspector > .card-header {
+  position: static;
+  padding: 0 0 8px 0;
+  margin-bottom: 10px;
+  background: transparent;
+  border-bottom: 1px solid var(--border);
+}
+.right-dock-body #sceneEditorForm {
+  padding: 0;
+}
+.right-dock-body #sceneEditorEmpty {
+  padding: 24px 12px;
+}
+.panel-left .scene-inspector > .card-header {
+  position: static;
+}
+
+.right-dock-empty {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 28px 18px;
+  gap: 8px;
+  color: var(--text-sub);
+}
+.right-dock-empty-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--bg-surface);
+  border: 1px dashed var(--border-light);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  color: var(--gold, #f5b942);
+}
+.right-dock-empty strong {
+  font-size: 13.5px;
+  color: var(--text-main);
+}
+.right-dock-empty p {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  max-width: 245px;
+}
+.right-dock-quick-pins {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+@keyframes favCardFlash {
+  0% { box-shadow: 0 0 0 2px var(--gold, #f5b942); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+.fav-card-flash {
+  animation: favCardFlash 0.65s ease-out;
+}
+
+/* Audio Master Toggle Highlight */
+.audio-master-toggle {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  font-size: 12px;
+}
+
 

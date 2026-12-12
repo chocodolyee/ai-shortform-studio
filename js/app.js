@@ -2128,6 +2128,7 @@ function renderSceneInspector() {
   const isVideoScene = clipAsset?.type === 'video';
   if ($('sceneVideoTrimBox')) $('sceneVideoTrimBox').classList.toggle('hidden', !isVideoScene);
   if ($('sceneAudioEditorBox')) $('sceneAudioEditorBox').classList.toggle('hidden', !isVideoScene);
+  if ($('btnAutoSttScene')) $('btnAutoSttScene').classList.toggle('hidden', !isVideoScene);
   if ($('imageMicQuickRow')) $('imageMicQuickRow').classList.toggle('hidden', isVideoScene);
   const defaultEnd = isVideoScene ? Number((clipAsset.duration || 3).toFixed(1)) : Number(scene.duration || 3);
   if ($('sceneClipEnd')) $('sceneClipEnd').value = Number(scene.clipEnd != null ? scene.clipEnd : defaultEnd).toFixed(1);
@@ -2233,7 +2234,10 @@ function renderSceneInspector() {
   if ($('sceneSaturationVal')) $('sceneSaturationVal').textContent = `${Math.round(sSat)}%`;
 
   const scIdx = state.scenes.findIndex((s) => s.id === scene.id);
-  if ($('inspectorSceneBadge')) $('inspectorSceneBadge').textContent = `${scIdx + 1}번 컷`;
+  const cutLabel = `${scIdx + 1}번 컷`;
+  if ($('inspectorSceneBadge')) $('inspectorSceneBadge').textContent = cutLabel;
+  if ($('audioSceneBadge')) $('audioSceneBadge').textContent = cutLabel;
+  if ($('designSceneBadge')) $('designSceneBadge').textContent = cutLabel;
   if ($('chkFlowAutoCropWm')) $('chkFlowAutoCropWm').checked = Boolean(state.design.cropWatermark);
   renderSceneOverlayList(scene);
   renderSceneSubCueList(scene);
@@ -2411,7 +2415,46 @@ function renderSceneSubCueList(scene) {
 
 // --- Per-Scene Audio Waveform Renderer & Drag-to-Mute Controller ---
 let activeWaveData = null; // { url, duration, peaks }
-let waveDragState = null;  // { startSec, curSec }
+let waveDragState = null;  // { mode: 'create'|'fade-in'|'fade-out'|'edge-start'|'edge-end', ... }
+let waveHoverTarget = null; // 'fade-in'|'fade-out'|'edge-start'|'edge-end'|null
+
+function getSceneMuteGeometry(scene, dur, W) {
+  let mStart = scene.audioMuteStart != null && scene.audioMuteStart !== '' ? Number(scene.audioMuteStart) : null;
+  let mEnd = scene.audioMuteEnd != null && scene.audioMuteEnd !== '' ? Number(scene.audioMuteEnd) : null;
+  let fadeIn = scene.audioMuteFadeIn != null && scene.audioMuteFadeIn !== '' ? Math.max(0, Number(scene.audioMuteFadeIn)) : 0.08;
+  let fadeOut = scene.audioMuteFadeOut != null && scene.audioMuteFadeOut !== '' ? Math.max(0, Number(scene.audioMuteFadeOut)) : 0.08;
+
+  if (waveDragState) {
+    if (waveDragState.mode === 'create') {
+      mStart = Math.min(waveDragState.startSec, waveDragState.curSec);
+      mEnd = Math.max(waveDragState.startSec, waveDragState.curSec);
+    } else if (waveDragState.mode === 'edge-start') {
+      mStart = Math.max(0, Math.min(waveDragState.origEnd - 0.05, waveDragState.curSec));
+      mEnd = waveDragState.origEnd;
+    } else if (waveDragState.mode === 'edge-end') {
+      mStart = waveDragState.origStart;
+      mEnd = Math.min(dur, Math.max(waveDragState.origStart + 0.05, waveDragState.curSec));
+    } else if (waveDragState.mode === 'fade-in') {
+      mStart = waveDragState.origStart;
+      mEnd = waveDragState.origEnd;
+      fadeIn = Math.max(0, Math.min(Math.min(1.5, mStart), mStart - waveDragState.curSec));
+    } else if (waveDragState.mode === 'fade-out') {
+      mStart = waveDragState.origStart;
+      mEnd = waveDragState.origEnd;
+      fadeOut = Math.max(0, Math.min(Math.min(1.5, dur - mEnd), waveDragState.curSec - mEnd));
+    }
+  }
+
+  const hasMute = mStart != null && mEnd != null && mEnd > mStart + 0.02;
+  if (!hasMute) return { hasMute: false, mStart: null, mEnd: null, fadeIn: 0, fadeOut: 0, x1: 0, x2: 0, xFadeIn: 0, xFadeOut: 0 };
+  fadeIn = Math.max(0, Math.min(mStart, Math.min(1.5, fadeIn)));
+  fadeOut = Math.max(0, Math.min(dur - mEnd, Math.min(1.5, fadeOut)));
+  const x1 = (mStart / dur) * W;
+  const x2 = (mEnd / dur) * W;
+  const xFadeIn = ((mStart - fadeIn) / dur) * W;
+  const xFadeOut = ((mEnd + fadeOut) / dur) * W;
+  return { hasMute: true, mStart, mEnd, fadeIn, fadeOut, x1, x2, xFadeIn, xFadeOut };
+}
 
 async function drawSceneWaveform(scene, playheadClipSec = null) {
   const waveCanvas = $('sceneWaveCanvas');
@@ -2449,13 +2492,8 @@ async function drawSceneWaveform(scene, playheadClipSec = null) {
     const cEnd = scene.clipEnd != null ? Number(scene.clipEnd) : dur;
     const vol = scene.clipVolume != null ? Number(scene.clipVolume) : 100;
 
-    let mStart = scene.audioMuteStart != null && scene.audioMuteStart !== '' ? Number(scene.audioMuteStart) : null;
-    let mEnd = scene.audioMuteEnd != null && scene.audioMuteEnd !== '' ? Number(scene.audioMuteEnd) : null;
-    if (waveDragState) {
-      mStart = Math.min(waveDragState.startSec, waveDragState.curSec);
-      mEnd = Math.max(waveDragState.startSec, waveDragState.curSec);
-    }
-    const hasMute = mStart != null && mEnd != null && mEnd > mStart + 0.02;
+    const geo = getSceneMuteGeometry(scene, dur, W);
+    const { hasMute, mStart, mEnd, fadeIn, fadeOut, x1, x2, xFadeIn, xFadeOut } = geo;
 
     // Dim trimmed-out areas
     const xClipStart = (cStart / dur) * W;
@@ -2464,37 +2502,136 @@ async function drawSceneWaveform(scene, playheadClipSec = null) {
     if (xClipStart > 0) wCtx.fillRect(0, 0, xClipStart, H);
     if (xClipEnd < W) wCtx.fillRect(xClipEnd, 0, W - xClipEnd, H);
 
-    // Waveform bars
+    // Waveform bars (with live tapered amplitude inside fade zones!)
     const barW = W / peaks.length;
     for (let i = 0; i < peaks.length; i++) {
       const tSec = ((i + 0.5) / peaks.length) * dur;
-      const inMute = hasMute && tSec >= mStart && tSec <= mEnd;
       const inClip = tSec >= cStart && tSec <= cEnd;
-      const amp = Math.max(0.06, peaks[i]) * (H * 0.42);
+      const inMute = hasMute && tSec >= mStart && tSec <= mEnd;
+      const inFadeIn = hasMute && fadeIn > 0.004 && tSec >= mStart - fadeIn && tSec < mStart;
+      const inFadeOut = hasMute && fadeOut > 0.004 && tSec > mEnd && tSec <= mEnd + fadeOut;
+
+      let scale = 1;
+      if (inFadeIn) {
+        const t = (mStart - tSec) / fadeIn;
+        scale = Math.max(0.12, t * t * (3 - 2 * t));
+      } else if (inFadeOut) {
+        const t = (tSec - mEnd) / fadeOut;
+        scale = Math.max(0.12, t * t * (3 - 2 * t));
+      }
+
+      const amp = Math.max(0.06, peaks[i]) * (H * 0.40) * scale;
       if (!inClip || vol === 0) {
         wCtx.fillStyle = 'rgba(100,116,139,0.35)';
       } else if (inMute) {
-        wCtx.fillStyle = 'rgba(239,68,68,0.45)';
+        wCtx.fillStyle = 'rgba(239,68,68,0.35)';
+      } else if (inFadeIn || inFadeOut) {
+        wCtx.fillStyle = 'rgba(251,191,36,0.85)';
       } else {
         wCtx.fillStyle = '#38bdf8';
       }
       wCtx.fillRect(i * barW + 0.4, H / 2 - amp, Math.max(1, barW - 0.8), amp * 2);
     }
 
-    // Mute Range Overlay Band
+    // Mute Range Overlay Band + CapCut/Premiere Corner Fade Ramps & Handles
     if (hasMute) {
-      const x1 = (mStart / dur) * W;
-      const x2 = (mEnd / dur) * W;
+      const topY = 12;
+      const botY = H - 12;
+
+      // Left Fade-In-to-Silence Ramp (smooth S-curve)
+      if (x1 - xFadeIn > 1) {
+        wCtx.beginPath();
+        wCtx.moveTo(xFadeIn, topY);
+        wCtx.bezierCurveTo(
+          xFadeIn + (x1 - xFadeIn) * 0.45, topY,
+          xFadeIn + (x1 - xFadeIn) * 0.55, botY,
+          x1, botY
+        );
+        wCtx.lineTo(x1, topY);
+        wCtx.closePath();
+        wCtx.fillStyle = 'rgba(251, 191, 36, 0.16)';
+        wCtx.fill();
+
+        wCtx.beginPath();
+        wCtx.moveTo(xFadeIn, topY);
+        wCtx.bezierCurveTo(
+          xFadeIn + (x1 - xFadeIn) * 0.45, topY,
+          xFadeIn + (x1 - xFadeIn) * 0.55, botY,
+          x1, botY
+        );
+        wCtx.strokeStyle = '#fbbf24';
+        wCtx.lineWidth = 2;
+        wCtx.stroke();
+      }
+
+      // Right Fade-Out-of-Silence Ramp (smooth S-curve)
+      if (xFadeOut - x2 > 1) {
+        wCtx.beginPath();
+        wCtx.moveTo(x2, botY);
+        wCtx.bezierCurveTo(
+          x2 + (xFadeOut - x2) * 0.45, botY,
+          x2 + (xFadeOut - x2) * 0.55, topY,
+          xFadeOut, topY
+        );
+        wCtx.lineTo(x2, topY);
+        wCtx.closePath();
+        wCtx.fillStyle = 'rgba(251, 191, 36, 0.16)';
+        wCtx.fill();
+
+        wCtx.beginPath();
+        wCtx.moveTo(x2, botY);
+        wCtx.bezierCurveTo(
+          x2 + (xFadeOut - x2) * 0.45, botY,
+          x2 + (xFadeOut - x2) * 0.55, topY,
+          xFadeOut, topY
+        );
+        wCtx.strokeStyle = '#fbbf24';
+        wCtx.lineWidth = 2;
+        wCtx.stroke();
+      }
+
+      // Core Mute Box
       wCtx.fillStyle = 'rgba(239, 68, 68, 0.28)';
       wCtx.fillRect(x1, 0, Math.max(2, x2 - x1), H);
-      wCtx.strokeStyle = '#ef4444';
-      wCtx.lineWidth = 1.5;
-      wCtx.strokeRect(x1, 0.75, Math.max(2, x2 - x1), H - 1.5);
+
+      // Draggable Left & Right Edge Bars
+      const activeMode = waveDragState?.mode || waveHoverTarget;
+      wCtx.strokeStyle = activeMode === 'edge-start' ? '#ffffff' : '#ef4444';
+      wCtx.lineWidth = activeMode === 'edge-start' ? 2.5 : 1.7;
+      wCtx.beginPath();
+      wCtx.moveTo(x1, 0);
+      wCtx.lineTo(x1, H);
+      wCtx.stroke();
+
+      wCtx.strokeStyle = activeMode === 'edge-end' ? '#ffffff' : '#ef4444';
+      wCtx.lineWidth = activeMode === 'edge-end' ? 2.5 : 1.7;
+      wCtx.beginPath();
+      wCtx.moveTo(x2, 0);
+      wCtx.lineTo(x2, H);
+      wCtx.stroke();
+
+      // CapCut/Premiere Top-Left & Top-Right Corner Fade Knobs
+      const drawFadeKnob = (kx, ky, isActive) => {
+        wCtx.save();
+        wCtx.beginPath();
+        wCtx.arc(Math.max(6, Math.min(W - 6, kx)), ky, isActive ? 5.5 : 4.5, 0, Math.PI * 2);
+        wCtx.fillStyle = isActive ? '#ffffff' : '#fbbf24';
+        wCtx.fill();
+        wCtx.lineWidth = 1.6;
+        wCtx.strokeStyle = '#090d16';
+        wCtx.stroke();
+        wCtx.restore();
+      };
+      drawFadeKnob(xFadeIn, topY, activeMode === 'fade-in');
+      drawFadeKnob(xFadeOut, topY, activeMode === 'fade-out');
+
+      // Label centered on mute box
       wCtx.fillStyle = '#fecaca';
       wCtx.font = 'bold 10px Pretendard, sans-serif';
       wCtx.textAlign = 'center';
       wCtx.textBaseline = 'top';
-      wCtx.fillText(`🔇 ${mStart.toFixed(2)}~${mEnd.toFixed(2)}s`, (x1 + x2) / 2, 3);
+      const labelX = Math.max(46, Math.min(W - 46, (x1 + x2) / 2));
+      wCtx.fillText(`🔇 ${mStart.toFixed(2)}~${mEnd.toFixed(2)}s`, labelX, 3);
     }
 
     // Live Playhead Line
@@ -2521,11 +2658,17 @@ async function drawSceneWaveform(scene, playheadClipSec = null) {
 
     if ($('sceneWaveStatus')) {
       if (waveDragState) {
-        $('sceneWaveStatus').textContent = `🔇 무음 구간 지정 중: ${mStart.toFixed(2)}s ~ ${mEnd.toFixed(2)}s`;
+        if (waveDragState.mode === 'fade-in') {
+          $('sceneWaveStatus').textContent = `🎚️ 무음 진입 페이드(서서히 줄임): ${fadeIn.toFixed(2)}초`;
+        } else if (waveDragState.mode === 'fade-out') {
+          $('sceneWaveStatus').textContent = `🎚️ 무음 해제 페이드(서서히 커짐): ${fadeOut.toFixed(2)}초`;
+        } else {
+          $('sceneWaveStatus').textContent = `🔇 무음 구간 조절 중: ${mStart.toFixed(2)}s ~ ${mEnd.toFixed(2)}s`;
+        }
       } else if (hasMute) {
-        $('sceneWaveStatus').textContent = `🔇 무음 구간 활성 (${mStart.toFixed(2)}s ~ ${mEnd.toFixed(2)}s) · 다시 드래그하면 변경됩니다`;
+        $('sceneWaveStatus').textContent = `🔇 무음 ${mStart.toFixed(2)}~${mEnd.toFixed(2)}s · 페이드 ◀${fadeIn.toFixed(2)}s / ▶${fadeOut.toFixed(2)}s (노란 모서리 점 드래그)`;
       } else {
-        $('sceneWaveStatus').textContent = '파형 위를 드래그해 원치 않는 단어만 무음 처리 · 클릭 시 위치 이동';
+        $('sceneWaveStatus').textContent = '파형 드래그 = 무음 구간 지정 · 노란 모서리 점 드래그 = 페이드 인/아웃 · 클릭 = 위치 이동';
       }
     }
   };
@@ -2753,12 +2896,280 @@ function stopPlayback() {
   renderCanvasInteractLayer();
 }
 
-// --- Event Bindings ---
-// Left Icon Rail Tabs (clicking any rail tool automatically opens the drawer if collapsed)
+// --- Event Bindings & ⭐ Card-Level Custom Favorites Workspace ---
+const FAV_CARDS_STORAGE_KEY = 'chalkip_right_pinned_cards_v2';
+const favCardRegistry = new Map(); // id -> { el, slot, label, icon, tabId }
+const collapsedFavCards = new Set();
+
+function initFavCardRegistry() {
+  document.querySelectorAll('[data-fav-id]').forEach((cardEl) => {
+    const id = cardEl.dataset.favId;
+    if (!id || favCardRegistry.has(id)) return;
+    const label = cardEl.dataset.favLabel || id;
+    const icon = cardEl.dataset.favIcon || '⭐';
+    const tabId = cardEl.dataset.favTab || cardEl.closest('.tab-content')?.id?.replace(/^tab-/, '') || '';
+
+    // Create origin placeholder anchor right before the card in its home tab
+    const slot = document.createElement('div');
+    slot.className = 'fav-origin-slot hidden';
+    slot.dataset.favOrigin = id;
+    slot.innerHTML = `
+      <span class="fav-origin-text">★ <strong>${icon} ${label}</strong> · 오른쪽 즐겨찾기 창에서 사용 중</span>
+      <div class="fav-origin-btns">
+        <button type="button" class="btn btn-outline btn-xs fav-goto-btn" title="오른쪽 즐겨찾기 창에서 바로 보기">보기 ↗</button>
+        <button type="button" class="btn btn-ghost btn-xs fav-return-btn" title="원래 위치(왼쪽)로 돌려놓기">돌려놓기</button>
+      </div>
+    `;
+    cardEl.parentElement?.insertBefore(slot, cardEl);
+    slot.querySelector('.fav-return-btn')?.addEventListener('click', () => toggleFavCardPin(id));
+    slot.querySelector('.fav-goto-btn')?.addEventListener('click', () => focusPinnedFavCard(id));
+
+    // Inject compact ⭐ + Right-only reorder/collapse controls into card header
+    const header = cardEl.querySelector(':scope > .card-header, :scope > .omni-box-header');
+    if (header && !header.querySelector('.card-fav-actions')) {
+      const actions = document.createElement('div');
+      actions.className = 'card-fav-actions';
+      actions.innerHTML = `
+        <button type="button" class="card-fav-mini card-fav-up" title="즐겨찾기 순서 위로">↑</button>
+        <button type="button" class="card-fav-mini card-fav-down" title="즐겨찾기 순서 아래로">↓</button>
+        <button type="button" class="card-fav-mini card-fav-fold" title="이 카드 접기/펼치기">▾</button>
+        <button type="button" class="card-fav-star-btn" data-fav-toggle="${id}" title="이 기능만 오른쪽 즐겨찾기 창에 고정/해제" aria-label="${label} 즐겨찾기 토글">☆</button>
+      `;
+      header.appendChild(actions);
+      actions.querySelector('.card-fav-star-btn')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleFavCardPin(id);
+      });
+      actions.querySelector('.card-fav-up')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        movePinnedFavCard(id, -1);
+      });
+      actions.querySelector('.card-fav-down')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        movePinnedFavCard(id, 1);
+      });
+      actions.querySelector('.card-fav-fold')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (collapsedFavCards.has(id)) collapsedFavCards.delete(id);
+        else collapsedFavCards.add(id);
+        syncCardFavoritesDock();
+      });
+    }
+
+    favCardRegistry.set(id, { el: cardEl, slot, label, icon, tabId });
+  });
+}
+
+initFavCardRegistry();
+
+function loadPinnedRightCards() {
+  try {
+    const raw = localStorage.getItem(FAV_CARDS_STORAGE_KEY);
+    if (raw === null) return ['card-subtitle-edit']; // Default ⭐ pinned on first visit (freely unpinnable!)
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return ['card-subtitle-edit'];
+    return parsed.filter((id) => favCardRegistry.has(id));
+  } catch {
+    return ['card-subtitle-edit'];
+  }
+}
+
+let pinnedRightCards = loadPinnedRightCards();
+
+function savePinnedRightCards() {
+  try {
+    localStorage.setItem(FAV_CARDS_STORAGE_KEY, JSON.stringify(pinnedRightCards));
+  } catch {}
+}
+
+function syncFocusRightOnlyBtn() {
+  const ws = document.querySelector('.workspace');
+  const btn = $('btnFocusRightOnly');
+  if (!ws || !btn) return;
+  const isLeftHidden = ws.classList.contains('hide-left');
+  btn.textContent = isLeftHidden ? '◨ 왼쪽 열기' : '◧ 왼쪽 접기';
+  btn.classList.toggle('btn-accent', isLeftHidden);
+  btn.classList.toggle('btn-ghost', !isLeftHidden);
+}
+
+function focusPinnedFavCard(id) {
+  const entry = favCardRegistry.get(id);
+  if (!entry || !pinnedRightCards.includes(id)) return;
+  const ws = document.querySelector('.workspace');
+  if (ws && ws.classList.contains('hide-right')) {
+    ws.classList.remove('hide-right');
+    if ($('btnToggleRightPanel')) {
+      $('btnToggleRightPanel').classList.remove('btn-accent');
+      $('btnToggleRightPanel').classList.add('btn-ghost');
+    }
+  }
+  if (collapsedFavCards.has(id)) {
+    collapsedFavCards.delete(id);
+    syncCardFavoritesDock();
+  }
+  entry.el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  entry.el.classList.remove('fav-card-flash');
+  void entry.el.offsetWidth;
+  entry.el.classList.add('fav-card-flash');
+}
+
+function movePinnedFavCard(id, delta) {
+  const idx = pinnedRightCards.indexOf(id);
+  if (idx < 0) return;
+  const nextIdx = idx + delta;
+  if (nextIdx < 0 || nextIdx >= pinnedRightCards.length) return;
+  const [item] = pinnedRightCards.splice(idx, 1);
+  pinnedRightCards.splice(nextIdx, 0, item);
+  savePinnedRightCards();
+  syncCardFavoritesDock();
+}
+
+function syncCardFavoritesDock() {
+  const rightBody = $('rightDockBody');
+  const rightTabsEl = $('rightDockTabs');
+  const rightEmpty = $('rightDockEmpty');
+  const rightCountPill = $('rightDockCountPill');
+  if (!rightBody) return;
+
+  const pinnedSet = new Set(pinnedRightCards);
+  const tabsWithPins = new Set();
+
+  // 1. Return any unpinned cards cleanly to their exact original home position
+  favCardRegistry.forEach((entry, id) => {
+    const isPinned = pinnedSet.has(id);
+    if (!isPinned) {
+      if (entry.el.parentElement === rightBody && entry.slot.parentElement) {
+        entry.slot.parentElement.insertBefore(entry.el, entry.slot.nextSibling);
+      }
+      entry.slot.classList.add('hidden');
+      entry.el.classList.remove('is-fav-pinned', 'is-fav-collapsed');
+    } else {
+      tabsWithPins.add(entry.tabId);
+      entry.slot.classList.remove('hidden');
+      entry.el.classList.add('is-fav-pinned');
+      entry.el.classList.toggle('is-fav-collapsed', collapsedFavCards.has(id));
+    }
+
+    const starBtn = entry.el.querySelector(`.card-fav-star-btn[data-fav-toggle="${id}"]`);
+    if (starBtn) {
+      starBtn.textContent = isPinned ? '★' : '☆';
+      starBtn.classList.toggle('is-pinned', isPinned);
+      starBtn.title = isPinned ? '즐겨찾기 해제 (원래 왼쪽 위치로)' : '이 기능만 오른쪽 즐겨찾기 창에 고정';
+    }
+    const foldBtn = entry.el.querySelector('.card-fav-fold');
+    if (foldBtn) {
+      foldBtn.textContent = collapsedFavCards.has(id) ? '▸' : '▾';
+    }
+  });
+
+  // 2. Append pinned cards into #rightDockBody in exact user order (reparenting = 0 broken listeners!)
+  pinnedRightCards.forEach((id, index) => {
+    const entry = favCardRegistry.get(id);
+    if (!entry) return;
+    rightBody.appendChild(entry.el);
+    const upBtn = entry.el.querySelector('.card-fav-up');
+    const downBtn = entry.el.querySelector('.card-fav-down');
+    if (upBtn) upBtn.disabled = index === 0;
+    if (downBtn) downBtn.disabled = index === pinnedRightCards.length - 1;
+  });
+
+  // 3. Update Left Icon Rail gold ★ indicator for tabs containing pinned cards
+  document.querySelectorAll('.icon-rail .tab').forEach((btn) => {
+    btn.classList.toggle('is-pinned-right', tabsWithPins.has(btn.dataset.tab));
+  });
+
+  // 4. Update Right Dock header count, empty state & quick-jump chips
+  if (rightCountPill) {
+    rightCountPill.textContent = pinnedRightCards.length > 0 ? `${pinnedRightCards.length}개 고정` : '비어 있음';
+  }
+  if (rightEmpty) {
+    rightEmpty.classList.toggle('hidden', pinnedRightCards.length > 0);
+  }
+  if (rightTabsEl) {
+    rightTabsEl.classList.toggle('hidden', pinnedRightCards.length === 0);
+    rightTabsEl.innerHTML = '';
+    pinnedRightCards.forEach((id) => {
+      const entry = favCardRegistry.get(id);
+      if (!entry) return;
+      const chip = document.createElement('div');
+      chip.className = 'right-dock-chip active';
+      chip.innerHTML = `
+        <button type="button" class="right-dock-chip-label" title="${entry.label} 카드로 바로 이동">${entry.icon} ${entry.label}</button>
+        <button type="button" class="right-dock-chip-unpin" title="${entry.label} 즐겨찾기 해제 (왼쪽으로 돌려놓기)" aria-label="${entry.label} 즐겨찾기 해제">✕</button>
+      `;
+      chip.querySelector('.right-dock-chip-label')?.addEventListener('click', () => focusPinnedFavCard(id));
+      chip.querySelector('.right-dock-chip-unpin')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleFavCardPin(id);
+      });
+      rightTabsEl.appendChild(chip);
+    });
+  }
+
+  syncFocusRightOnlyBtn();
+
+  // 5. Refresh waveform canvas if the audio waveform card is currently visible
+  if (pinnedSet.has('card-audio-clip') || $('tab-audio')?.classList.contains('active')) {
+    const curScene = state.scenes.find((s) => s.id === state.selectedSceneId);
+    if (curScene) drawSceneWaveform(curScene, null);
+  }
+}
+
+function toggleFavCardPin(cardId) {
+  const entry = favCardRegistry.get(cardId);
+  if (!entry) return;
+  const ws = document.querySelector('.workspace');
+  const idx = pinnedRightCards.indexOf(cardId);
+  if (idx >= 0) {
+    pinnedRightCards.splice(idx, 1);
+    collapsedFavCards.delete(cardId);
+    savePinnedRightCards();
+    syncCardFavoritesDock();
+    showToast(`↩️ [${entry.label}] 카드를 원래 왼쪽 위치로 돌려놓았습니다.`);
+  } else {
+    pinnedRightCards.push(cardId);
+    if (ws && ws.classList.contains('hide-right')) {
+      ws.classList.remove('hide-right');
+      if ($('btnToggleRightPanel')) {
+        $('btnToggleRightPanel').classList.remove('btn-accent');
+        $('btnToggleRightPanel').classList.add('btn-ghost');
+      }
+    }
+    savePinnedRightCards();
+    syncCardFavoritesDock();
+    focusPinnedFavCard(cardId);
+    showToast(`⭐ [${entry.label}] 카드를 오른쪽 즐겨찾기 창에 담았습니다!`);
+  }
+}
+
+// Quick-pin buttons shown when Right Favorites Dock is empty
+document.querySelectorAll('[data-quick-pin]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const id = btn.dataset.quickPin;
+    if (id && !pinnedRightCards.includes(id)) toggleFavCardPin(id);
+  });
+});
+
+// 1-Click "Close Left Panel & Edit with Right Favorites Only" button
+if ($('btnFocusRightOnly')) {
+  $('btnFocusRightOnly').addEventListener('click', () => {
+    const ws = document.querySelector('.workspace');
+    if (!ws) return;
+    const hidden = ws.classList.toggle('hide-left');
+    if ($('btnToggleLeftPanel')) {
+      $('btnToggleLeftPanel').classList.toggle('btn-accent', hidden);
+      $('btnToggleLeftPanel').classList.toggle('btn-ghost', !hidden);
+    }
+    syncFocusRightOnlyBtn();
+    showToast(hidden ? '◧ 왼쪽 패널을 접었습니다. 오른쪽 즐겨찾기 창으로 넓게 편집하세요!' : '◨ 왼쪽 패널을 다시 열었습니다.');
+  });
+}
+
+// Left Icon Rail Tabs (always opens the chosen category cleanly on the Left Drawer!)
 document.querySelectorAll('.tab').forEach((btn) => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
-    document.querySelectorAll('.tab-content').forEach((c) => c.classList.remove('active'));
+    document.querySelectorAll('.panel-left > .tab-content').forEach((c) => c.classList.remove('active'));
     btn.classList.add('active');
     const targetPane = $(`tab-${btn.dataset.tab}`);
     if (targetPane) targetPane.classList.add('active');
@@ -2769,9 +3180,17 @@ document.querySelectorAll('.tab').forEach((btn) => {
         $('btnToggleLeftPanel').classList.remove('btn-accent');
         $('btnToggleLeftPanel').classList.add('btn-ghost');
       }
+      syncFocusRightOnlyBtn();
+    }
+    if (btn.dataset.tab === 'audio') {
+      const curScene = state.scenes.find((s) => s.id === state.selectedSceneId);
+      if (curScene) drawSceneWaveform(curScene, null);
     }
   });
 });
+
+// Initialize Card-Level ⭐ Favorites Dock immediately on startup
+syncCardFavoritesDock();
 
 // Product Form Inputs
 const bindInput = (id, obj, key, redraw = true) => {
@@ -3067,21 +3486,21 @@ function applyAudioAndFxState() {
   drawCurrent();
 }
 
-function wireTogglePair(chkId, btnId, obj, key, labelName) {
+function wireTogglePair(chkId, btnId, section, key, labelName) {
   const onChange = (nextVal) => {
-    obj[key] = nextVal;
+    state[section][key] = nextVal;
     applyAudioAndFxState();
     showToast(nextVal ? `✅ ${labelName} 켜짐` : `🔇 ${labelName} 제거됨`);
   };
   if ($(chkId)) $(chkId).addEventListener('change', (e) => onChange(e.target.checked));
-  if ($(btnId)) $(btnId).addEventListener('click', () => onChange(!(obj[key] !== false)));
+  if ($(btnId)) $(btnId).addEventListener('click', () => onChange(!(state[section][key] !== false)));
 }
 
-wireTogglePair('chkKeepClipAudio', 'btnToggleClipAudio', state.audio, 'keepClipAudio', '영상 원본 목소리');
-wireTogglePair('chkEnableTtsVoice', 'btnToggleTtsVoice', state.audio, 'enableTtsVoice', 'AI 성우(TTS)');
-wireTogglePair('chkEnableSfx', 'btnToggleSfx', state.audio, 'enableSfx', '사운드 이펙트(SFX)');
-wireTogglePair('chkEnableBgm', 'btnToggleBgm', state.audio, 'enableBgm', 'BGM');
-wireTogglePair('chkEnableVisualFx', 'btnToggleVisualFx', state.design, 'enableVisualFx', '화면 시각 이펙트');
+wireTogglePair('chkKeepClipAudio', 'btnToggleClipAudio', 'audio', 'keepClipAudio', '영상 원본 소리(전체)');
+wireTogglePair('chkEnableTtsVoice', 'btnToggleTtsVoice', 'audio', 'enableTtsVoice', 'AI 성우(TTS)');
+wireTogglePair('chkEnableSfx', 'btnToggleSfx', 'audio', 'enableSfx', '사운드 이펙트(SFX)');
+wireTogglePair('chkEnableBgm', 'btnToggleBgm', 'audio', 'enableBgm', 'BGM');
+wireTogglePair('chkEnableVisualFx', 'btnToggleVisualFx', 'design', 'enableVisualFx', '화면 시각 이펙트');
 
 if ($('btnClearTtsVoice')) {
   $('btnClearTtsVoice').addEventListener('click', () => {
@@ -3656,6 +4075,7 @@ if ($('btnToggleLeftPanel')) {
     const hidden = ws.classList.toggle('hide-left');
     $('btnToggleLeftPanel').classList.toggle('btn-accent', hidden);
     $('btnToggleLeftPanel').classList.toggle('btn-ghost', !hidden);
+    if (typeof syncFocusRightOnlyBtn === 'function') syncFocusRightOnlyBtn();
   });
 }
 if ($('btnToggleRightPanel')) {
@@ -4295,7 +4715,8 @@ function updateSelectedScene(key, val) {
   scene[key] = val;
   renderSceneTimeline();
   drawCurrent();
-  if (key === 'assetId' || key === 'duration') drawSceneWaveform(scene, null);
+  if (key === 'assetId') renderSceneInspector();
+  else if (key === 'duration') drawSceneWaveform(scene, null);
 }
 
 $('sceneRole').addEventListener('change', (e) => updateSelectedScene('role', e.target.value));
@@ -5262,68 +5683,148 @@ if ($('btnClearMuteRange')) {
     pushHistory('무음 구간 해제');
     scene.audioMuteStart = null;
     scene.audioMuteEnd = null;
+    scene.audioMuteFadeIn = null;
+    scene.audioMuteFadeOut = null;
     renderSceneTimeline();
     renderSceneInspector();
-    showToast('🧹 선택한 씬의 구간 무음이 해제되었습니다.');
+    showToast('🧹 선택한 컷의 구간 무음이 해제되었습니다.');
   });
 }
 
-// Interactive Waveform Drag-to-Mute & Click-to-Seek
+// CapCut/Premiere-Grade Interactive Waveform: Drag-to-Mute + Corner Fade Handles + Edge Resize + Click-to-Seek
 if ($('sceneWaveCanvas')) {
   const waveCanvas = $('sceneWaveCanvas');
-  const clientXToSec = (clientX) => {
+  const getPointerCoords = (e) => {
     const rect = waveCanvas.getBoundingClientRect();
-    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    const scaleX = waveCanvas.width / Math.max(1, rect.width);
+    const scaleY = waveCanvas.height / Math.max(1, rect.height);
+    const x = Math.max(0, Math.min(waveCanvas.width, (e.clientX - rect.left) * scaleX));
+    const y = Math.max(0, Math.min(waveCanvas.height, (e.clientY - rect.top) * scaleY));
     const dur = activeWaveData?.duration || Number(state.scenes.find((s) => s.id === state.selectedSceneId)?.duration) || 3;
-    return ratio * dur;
+    const sec = (x / Math.max(1, waveCanvas.width)) * dur;
+    return { x, y, sec, dur };
+  };
+
+  const hitTestWaveHandle = (scene, x, y, dur) => {
+    const geo = getSceneMuteGeometry(scene, dur, waveCanvas.width);
+    if (!geo.hasMute) return null;
+    const topY = 12;
+    const knobHitR = 11;
+    const kxIn = Math.max(6, Math.min(waveCanvas.width - 6, geo.xFadeIn));
+    const kxOut = Math.max(6, Math.min(waveCanvas.width - 6, geo.xFadeOut));
+    // Priority 1: Top-left & top-right corner fade knobs
+    const dIn = Math.hypot(x - kxIn, y - topY);
+    const dOut = Math.hypot(x - kxOut, y - topY);
+    if (dIn <= knobHitR && dIn <= dOut) return 'fade-in';
+    if (dOut <= knobHitR) return 'fade-out';
+    // Priority 2: Left & right mute range edges
+    if (Math.abs(x - geo.x1) <= 7) return 'edge-start';
+    if (Math.abs(x - geo.x2) <= 7) return 'edge-end';
+    return null;
   };
 
   waveCanvas.addEventListener('pointerdown', (e) => {
     const scene = state.scenes.find((s) => s.id === state.selectedSceneId);
     if (!scene || !activeWaveData) return;
     waveCanvas.setPointerCapture(e.pointerId);
-    const sec = clientXToSec(e.clientX);
-    waveDragState = { startSec: sec, curSec: sec };
+    const { x, y, sec, dur } = getPointerCoords(e);
+    const hit = hitTestWaveHandle(scene, x, y, dur);
+    if (hit) {
+      const geo = getSceneMuteGeometry(scene, dur, waveCanvas.width);
+      waveDragState = {
+        mode: hit,
+        startSec: sec,
+        curSec: sec,
+        origStart: geo.mStart,
+        origEnd: geo.mEnd,
+        origFadeIn: geo.fadeIn,
+        origFadeOut: geo.fadeOut,
+      };
+    } else {
+      waveDragState = { mode: 'create', startSec: sec, curSec: sec };
+    }
     drawSceneWaveform(scene, sec);
   });
 
   waveCanvas.addEventListener('pointermove', (e) => {
-    if (!waveDragState) return;
     const scene = state.scenes.find((s) => s.id === state.selectedSceneId);
-    if (!scene) return;
-    waveDragState.curSec = clientXToSec(e.clientX);
-    drawSceneWaveform(scene, waveDragState.curSec);
+    if (!scene || !activeWaveData) return;
+    const { x, y, sec, dur } = getPointerCoords(e);
+    if (!waveDragState) {
+      const hit = hitTestWaveHandle(scene, x, y, dur);
+      waveCanvas.style.cursor = hit ? 'ew-resize' : 'crosshair';
+      if (hit !== waveHoverTarget) {
+        waveHoverTarget = hit;
+        drawSceneWaveform(scene, null);
+      }
+      return;
+    }
+    waveDragState.curSec = sec;
+    drawSceneWaveform(scene, waveDragState.mode === 'create' ? sec : null);
+  });
+
+  waveCanvas.addEventListener('pointerleave', () => {
+    if (!waveDragState && waveHoverTarget) {
+      waveHoverTarget = null;
+      waveCanvas.style.cursor = 'crosshair';
+      const scene = state.scenes.find((s) => s.id === state.selectedSceneId);
+      if (scene) drawSceneWaveform(scene, null);
+    }
   });
 
   const finishWaveDrag = (e) => {
     if (!waveDragState) return;
+    const drag = waveDragState;
     const scene = state.scenes.find((s) => s.id === state.selectedSceneId);
-    const startSec = Math.min(waveDragState.startSec, waveDragState.curSec);
-    const endSec = Math.max(waveDragState.startSec, waveDragState.curSec);
+    const dur = activeWaveData?.duration || Number(scene?.duration) || 3;
+    const geo = scene ? getSceneMuteGeometry(scene, dur, waveCanvas.width) : null;
     waveDragState = null;
     try { waveCanvas.releasePointerCapture(e.pointerId); } catch {}
-    if (!scene) return;
+    if (!scene || !geo) return;
 
-    if (endSec - startSec >= 0.08) {
-      pushHistory('파형 구간 무음 지정');
-      scene.audioMuteStart = Number(startSec.toFixed(2));
-      scene.audioMuteEnd = Number(endSec.toFixed(2));
+    if (drag.mode === 'fade-in') {
+      pushHistory('무음 진입 페이드 조절');
+      scene.audioMuteFadeIn = Number(geo.fadeIn.toFixed(2));
+      renderSceneInspector();
+      showToast(`🎚️ 무음 진입 페이드(서서히 줄임): ${scene.audioMuteFadeIn.toFixed(2)}초`);
+    } else if (drag.mode === 'fade-out') {
+      pushHistory('무음 해제 페이드 조절');
+      scene.audioMuteFadeOut = Number(geo.fadeOut.toFixed(2));
+      renderSceneInspector();
+      showToast(`🎚️ 무음 해제 페이드(서서히 커짐): ${scene.audioMuteFadeOut.toFixed(2)}초`);
+    } else if (drag.mode === 'edge-start' || drag.mode === 'edge-end') {
+      pushHistory('무음 구간 경계 조절');
+      scene.audioMuteStart = Number(geo.mStart.toFixed(2));
+      scene.audioMuteEnd = Number(geo.mEnd.toFixed(2));
       renderSceneTimeline();
       renderSceneInspector();
-      showToast(`🔇 구간 무음 적용됨 (${scene.audioMuteStart.toFixed(2)}s ~ ${scene.audioMuteEnd.toFixed(2)}s)`);
+      showToast(`🔇 무음 구간 조절됨 (${scene.audioMuteStart.toFixed(2)}s ~ ${scene.audioMuteEnd.toFixed(2)}s)`);
     } else {
-      // Single click -> seek preview directly to this moment inside the scene!
-      stopPlayback();
-      let sceneGlobalStart = 0;
-      for (const sc of state.scenes) {
-        if (sc.id === scene.id) break;
-        sceneGlobalStart += Number(sc.duration) || 2.5;
+      const startSec = Math.min(drag.startSec, drag.curSec);
+      const endSec = Math.max(drag.startSec, drag.curSec);
+      if (endSec - startSec >= 0.08) {
+        pushHistory('파형 구간 무음 지정');
+        scene.audioMuteStart = Number(startSec.toFixed(2));
+        scene.audioMuteEnd = Number(endSec.toFixed(2));
+        if (scene.audioMuteFadeIn == null) scene.audioMuteFadeIn = 0.12;
+        if (scene.audioMuteFadeOut == null) scene.audioMuteFadeOut = 0.12;
+        renderSceneTimeline();
+        renderSceneInspector();
+        showToast(`🔇 구간 무음 적용됨 (${scene.audioMuteStart.toFixed(2)}s ~ ${scene.audioMuteEnd.toFixed(2)}s · 노란 모서리 점으로 페이드 조절)`);
+      } else {
+        // Single click -> seek preview directly to this moment inside the scene!
+        stopPlayback();
+        let sceneGlobalStart = 0;
+        for (const sc of state.scenes) {
+          if (sc.id === scene.id) break;
+          sceneGlobalStart += Number(sc.duration) || 2.5;
+        }
+        const cStart = Number(scene.clipStart) || 0;
+        const offsetInScene = Math.max(0, Math.min(Number(scene.duration) - 0.05, startSec - cStart));
+        state.playback.currentTime = sceneGlobalStart + offsetInScene;
+        drawCurrent();
+        drawSceneWaveform(scene, startSec);
       }
-      const cStart = Number(scene.clipStart) || 0;
-      const offsetInScene = Math.max(0, Math.min(Number(scene.duration) - 0.05, startSec - cStart));
-      state.playback.currentTime = sceneGlobalStart + offsetInScene;
-      drawCurrent();
-      drawSceneWaveform(scene, startSec);
     }
   };
   waveCanvas.addEventListener('pointerup', finishWaveDrag);
@@ -5481,16 +5982,16 @@ if ($('btnSplitScene')) {
       ? Number(Math.min(vidMaxDur, splitClipTime + secondDur).toFixed(2))
       : end;
 
-    // Preserve per-scene mute range accurately across the split boundary
+    // Preserve per-scene mute range & corner fades accurately across the split boundary
     const hasMute = sc.audioMuteStart != null && sc.audioMuteEnd != null && Number(sc.audioMuteEnd) > Number(sc.audioMuteStart);
     const firstMute =
       hasMute && Number(sc.audioMuteStart) < splitClipTime
-        ? { audioMuteStart: Number(sc.audioMuteStart), audioMuteEnd: Math.min(Number(sc.audioMuteEnd), splitClipTime) }
-        : { audioMuteStart: null, audioMuteEnd: null };
+        ? { audioMuteStart: Number(sc.audioMuteStart), audioMuteEnd: Math.min(Number(sc.audioMuteEnd), splitClipTime), audioMuteFadeIn: sc.audioMuteFadeIn ?? null, audioMuteFadeOut: sc.audioMuteFadeOut ?? null }
+        : { audioMuteStart: null, audioMuteEnd: null, audioMuteFadeIn: null, audioMuteFadeOut: null };
     const secondMute =
       hasMute && Number(sc.audioMuteEnd) > splitClipTime
-        ? { audioMuteStart: Math.max(Number(sc.audioMuteStart), splitClipTime), audioMuteEnd: Number(sc.audioMuteEnd) }
-        : { audioMuteStart: null, audioMuteEnd: null };
+        ? { audioMuteStart: Math.max(Number(sc.audioMuteStart), splitClipTime), audioMuteEnd: Number(sc.audioMuteEnd), audioMuteFadeIn: sc.audioMuteFadeIn ?? null, audioMuteFadeOut: sc.audioMuteFadeOut ?? null }
+        : { audioMuteStart: null, audioMuteEnd: null, audioMuteFadeIn: null, audioMuteFadeOut: null };
 
     const cloneOverlays = (list) =>
       Array.isArray(list) ? list.map(({ _img, ...ov }) => ({ ...ov, id: `ov_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` })) : undefined;
