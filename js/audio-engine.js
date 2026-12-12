@@ -425,6 +425,76 @@ export class AudioEngine {
   }
 
   /**
+   * Finds the sharpest/loudest transient audio peak (finger snap, clap, impact beat)
+   * within [clipStart, clipEnd] for 1-click Match-Cut trimming.
+   */
+  async findStrongestAudioPeak(url, { clipStart = 0, clipEnd = null } = {}) {
+    if (!url) return { hasAudio: false, peakTime: 0, peakAmp: 0, duration: 0 };
+    try {
+      this.ensureContext();
+      const resp = await fetch(url);
+      const arr = await resp.arrayBuffer();
+      let buf;
+      try {
+        buf = await this.ctx.decodeAudioData(arr);
+      } catch {
+        return { hasAudio: false, peakTime: 0, peakAmp: 0, duration: 0 };
+      }
+      const sr = buf.sampleRate;
+      const ch = buf.getChannelData(0);
+      const sSec = Math.max(0, Number(clipStart) || 0);
+      const eSec = clipEnd != null ? Math.min(buf.duration, Number(clipEnd)) : buf.duration;
+      const startSample = Math.floor(sSec * sr);
+      const endSample = Math.min(ch.length, Math.floor(eSec * sr));
+      if (endSample - startSample < Math.floor(sr * 0.1)) {
+        return { hasAudio: false, peakTime: sSec, peakAmp: 0, duration: buf.duration };
+      }
+
+      const win = Math.max(64, Math.floor(sr * 0.025));
+      const winPeaks = [];
+      for (let i = startSample; i < endSample; i += win) {
+        let p = 0;
+        const limit = Math.min(endSample, i + win);
+        for (let j = i; j < limit; j++) {
+          const a = Math.abs(ch[j]);
+          if (a > p) p = a;
+        }
+        winPeaks.push({ t: i / sr, amp: p });
+      }
+      if (!winPeaks.length) {
+        return { hasAudio: false, peakTime: sSec, peakAmp: 0, duration: buf.duration };
+      }
+
+      let bestScore = 0;
+      let bestIdx = 0;
+      let maxAmp = 0;
+      for (let k = 0; k < winPeaks.length; k++) {
+        const cur = winPeaks[k].amp;
+        if (cur > maxAmp) maxAmp = cur;
+        const prev = k > 0 ? winPeaks[k - 1].amp : 0;
+        const prev2 = k > 1 ? winPeaks[k - 2].amp : 0;
+        const localBase = (prev + prev2) * 0.5;
+        const transientBonus = Math.max(0, cur - localBase) * 0.65;
+        const score = cur + transientBonus;
+        if (score > bestScore) {
+          bestScore = score;
+          bestIdx = k;
+        }
+      }
+
+      return {
+        hasAudio: maxAmp >= 0.05,
+        peakTime: Number(winPeaks[bestIdx].t.toFixed(2)),
+        peakAmp: Number(winPeaks[bestIdx].amp.toFixed(3)),
+        maxAmp: Number(maxAmp.toFixed(3)),
+        duration: Number(buf.duration.toFixed(3)),
+      };
+    } catch {
+      return { hasAudio: false, peakTime: 0, peakAmp: 0, duration: 0 };
+    }
+  }
+
+  /**
    * Extracts normalized waveform bars (cached per URL) for the interactive Scene Audio Waveform Editor
    */
   async extractWaveformPeaks(url, numBars = 120) {

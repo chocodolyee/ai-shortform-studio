@@ -279,6 +279,10 @@
                   <button type="button" class="micro-toggle" data-style="realistic" data-title="제주 감성 카페 브이로그" data-concept="따뜻한 오후 햇살이 들어오는 제주 감성 카페, 라떼와 크루아상, 잔잔한 바다 풍경">제주 카페</button>
                   <button type="button" class="micro-toggle" data-style="watercolor" data-title="봄꽃 길 가족 산책 기록" data-concept="따뜻한 수채화 동화 스타일로 그린 할머니와 손주가 손잡고 봄꽃 길을 걷는 행복한 풍경">동화 가족</button>
                 </div>
+                <label class="anti-ai-toggle-pill" title="인위적인 8K 광택·완벽한 AI 피부 표현을 빼고 35mm 필름 자연 실사 톤을 자동 적용합니다">
+                  <input type="checkbox" id="chkAiImageAntiAi" checked />
+                  <span>📷 AI 티 빼기 <small>(35mm 자연 실사 · 인위적 광택 제외)</small></span>
+                </label>
                 <button id="btnCopyPromptToGemini" type="button" class="btn btn-primary full-width" title="완성 프롬프트를 복사하고 Google Gemini(무료 구글 계정 OK) 창을 바로 엽니다">
                   📋 프롬프트 복사 → Gemini 무료 생성 ↗
                 </button>
@@ -313,9 +317,12 @@
                 </div>
 
                 <div class="field" id="flowRecSection">
-                  <div class="flow-subhead">
+                  <div class="flow-subhead flow-subhead-stack">
                     <label id="flowRecHeading" class="inspector-key-label">맞춤 움직임 추천 (1클릭)</label>
-                    <button id="btnFlowVisionAnalyze" type="button" class="flow-mini-link" title="Gemini API 키 연결 시 AI가 사진 속 물체·배경을 직접 보고 초정밀 추천을 생성합니다">🔍 AI 정밀분석</button>
+                    <div class="flow-subhead-actions">
+                      <button id="btnFlowOneTakeToggle" type="button" class="flow-mini-link flow-onetake-pill" title="어깨 가림막 · 핑거스냅 반전 · 후진 달리 · 손바닥 와이프 5종 원테이크 레시피">🎞️ 원테이크팩</button>
+                      <button id="btnFlowVisionAnalyze" type="button" class="flow-mini-link" title="Gemini API 키 연결 시 AI가 사진 속 물체·배경을 직접 보고 초정밀 추천을 생성합니다">🔍 AI 정밀분석</button>
+                    </div>
                   </div>
                   <div id="flowRecCards" class="flow-rec-cards"></div>
                 </div>
@@ -331,6 +338,10 @@
                     <button type="button" class="micro-toggle" data-wish="모락모락 김이 피어오르게">+ 김 모락모락</button>
                     <button type="button" class="micro-toggle" data-wish="카메라가 부드럽게 줌인">+ 줌인</button>
                   </div>
+                  <label class="anti-ai-toggle-pill" style="margin-top:6px;" title="인위적 광택·8K 과보정 대신 35mm 필름 카메라 자연 실사 질감을 프롬프트에 자동 반영합니다">
+                    <input type="checkbox" id="chkFlowAntiAi" checked />
+                    <span>📷 AI 티 빼기 <small>(35mm 자연 실사)</small></span>
+                  </label>
                 </div>
 
                 <details class="flow-prompt-fold" id="flowPromptFold">
@@ -465,6 +476,14 @@
             <div class="field-row" style="margin-top:6px;">
               <button id="btnDynamicPhotoMotionAll" type="button" class="btn btn-accent btn-sm full-width" title="멈춰있는 사진 컷들에 줌인·패닝·리빌 등 살아 움직이는 시네마 카메라 모션과 전환을 한 번에 입힙니다!">
                 🎞️ 정지 사진 전체 → 움직이는 영상 모션 입히기
+              </button>
+            </div>
+            <div class="quick-next-grid" style="margin-top:6px;">
+              <button id="btnCinemaOneTakePreset" type="button" class="btn btn-outline btn-sm" title="자막·배지·꾸밈을 끄고 하드컷 + 럭셔리 BGM으로 영화 같은 원테이크 톤을 1클릭 적용합니다">
+                🎬 시네마 무자막
+              </button>
+              <button id="btnOpenEndcardModal" type="button" class="btn btn-outline btn-sm" title="마지막에 2초짜리 고급 블랙 브랜드 로고 엔드카드를 1클릭 생성해 붙입니다">
+                🖤 블랙 엔드카드
               </button>
             </div>
             <div class="field-row pro-only" style="margin-top:6px;">
@@ -1479,6 +1498,7 @@
               </button>
               <button id="btnFreezeFrameBottom" type="button" class="btn btn-outline btn-xs" title="지금 보이는 순간을 2초 정지화면 컷으로 바로 뒤에 삽입합니다 (하이라이트 강조)">❄️ 정지컷</button>
               <button id="btnAutoJumpCut" type="button" class="btn btn-accent btn-xs" title="말 없는 구간·앞뒤 지루한 공백을 자동으로 감지해 깔끔하게 컷편집">🔇 무음컷</button>
+              <button id="btnSeamInspector" type="button" class="btn btn-outline btn-xs" title="앞 컷 끝 3프레임 ↔ 뒤 컷 시작 3프레임을 나란히 보며 스냅 2연타·끊김을 0.05초 단위로 미세 조정합니다">✂️ 컷경계 검수</button>
               <button id="btnDupSceneBottom" type="button" class="btn btn-outline btn-xs" title="선택한 컷 복제">복제</button>
               <button id="btnDelSceneBottom" type="button" class="btn btn-ghost btn-xs" title="선택한 컷 삭제 (Del)">삭제</button>
               <button id="btnMoveSceneLeftBottom" type="button" class="btn btn-outline btn-xs" title="선택한 컷 순서 앞으로 이동">◀</button>
@@ -1605,7 +1625,7 @@
               </div>
               <div class="field" style="flex:0.8;">
                 <label for="sceneDuration">길이 (초)</label>
-                <input id="sceneDuration" type="number" min="0.2" max="3600" step="0.1" value="2.5" />
+                <input id="sceneDuration" type="number" min="0.2" max="3600" step="0.01" value="2.5" />
               </div>
             </div>
 
@@ -1625,6 +1645,7 @@
               <div class="easy-quick-trim-row" style="margin-top:6px;">
                 <button id="btnSetClipInHere" type="button" class="btn btn-outline btn-xs" title="지금 보이는 장면부터 시작하도록 앞부분을 잘라냅니다">[여기서 시작</button>
                 <button id="btnSetClipOutHere" type="button" class="btn btn-outline btn-xs" title="지금 보이는 장면에서 끝나도록 뒷부분을 잘라냅니다">여기서 끝]</button>
+                <button id="btnSnapToAudioPeak" type="button" class="btn btn-outline btn-xs" title="손가락 스냅·박수·비트 등 가장 강한 소리 피크를 자동 탐지해 컷 끝을 딱 맞춥니다">⚡ 소리피크 컷</button>
                 <button id="btnFreezeFrameEasy" type="button" class="btn btn-accent btn-xs" title="지금 보이는 순간을 2초 정지화면 컷으로 바로 뒤에 삽입합니다">❄️ 정지컷</button>
               </div>
               <div class="field-label-row" style="margin-top:7px;margin-bottom:2px;">
@@ -2604,6 +2625,139 @@
           <button id="btnVguidePrev" type="button" class="btn btn-outline btn-sm">◀ 이전 그림</button>
           <button id="btnVguideNext" type="button" class="btn btn-primary btn-sm">다음 그림 ▶</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Brand Luxury Endcard 1-Click Generator Modal -->
+  <div id="endcardModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="endcardModalTitle">
+    <div class="modal-backdrop" data-close-modal="endcardModal"></div>
+    <div class="modal-card modal-card-endcard">
+      <div class="modal-header">
+        <div>
+          <h2 id="endcardModalTitle">🖤 브랜드 블랙 엔드카드 1클릭 만들기</h2>
+          <p class="hint" style="margin:2px 0 0 0;">현재 화면 비율에 맞춘 고화질 미니멀 엔드카드를 만들어 맨 마지막 컷으로 바로 붙여줍니다.</p>
+        </div>
+        <button id="btnCloseEndcardModal" type="button" class="btn btn-ghost btn-sm" aria-label="엔드카드 창 닫기">✕</button>
+      </div>
+      <div class="endcard-modal-body">
+        <div class="endcard-preview-wrap">
+          <canvas id="endcardPreviewCanvas" width="640" height="360"></canvas>
+        </div>
+        <div class="form-grid" style="gap:9px;">
+          <div class="field">
+            <label for="endcardBrandInput">브랜드 · 채널 워드마크 (영문/한글)</label>
+            <input id="endcardBrandInput" type="text" value="CHALKIP" placeholder="예: CHALKIP 또는 내 브랜드명" />
+          </div>
+          <div class="field">
+            <label for="endcardTaglineInput">한 줄 슬로건 (비워두면 로고만 표시)</label>
+            <input id="endcardTaglineInput" type="text" value="사진 한 장이 영상으로 · 찰킵" placeholder="예: 사진 한 장이 영상으로 · 찰킵" />
+          </div>
+          <div class="field">
+            <label>배경 테마</label>
+            <div class="endcard-theme-row" id="endcardThemeRow">
+              <button type="button" class="endcard-theme-btn active" data-theme="obsidian">🖤 블랙 · 골드</button>
+              <button type="button" class="endcard-theme-btn" data-theme="crimson">🍷 크림슨 · 화이트</button>
+              <button type="button" class="endcard-theme-btn" data-theme="ivory">🤍 아이보리 · 잉크</button>
+            </div>
+          </div>
+          <div class="field-row" style="align-items:center;">
+            <label class="checkbox-label" style="font-size:11.5px;flex:1.4;">
+              <input type="checkbox" id="chkEndcardWideTrack" checked />
+              <span>명품 스타일 넓은 자간 (C H A L K I P)</span>
+            </label>
+            <div class="field" style="flex:0.65;">
+              <select id="endcardDurationSelect" aria-label="엔드카드 유지 시간">
+                <option value="1.5">1.5초</option>
+                <option value="2.0" selected>유지 2.0초 (추천)</option>
+                <option value="2.5">2.5초</option>
+                <option value="3.0">3.0초</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btnCancelEndcardModal" type="button" class="btn btn-outline btn-sm">취소</button>
+        <button id="btnInsertEndcardCut" type="button" class="btn btn-primary btn-sm">✨ 맨 마지막 컷으로 추가</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6-Frame Cut Seam & Match-Cut Inspector Modal -->
+  <div id="seamInspectorModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="seamInspectorTitle">
+    <div class="modal-backdrop" data-close-modal="seamInspectorModal"></div>
+    <div class="modal-card modal-card-seam">
+      <div class="modal-header">
+        <div>
+          <h2 id="seamInspectorTitle">✂️ 컷 경계 6프레임 매치컷 검수기</h2>
+          <p class="hint" style="margin:2px 0 0 0;">앞 컷 끝 3장 ↔ 뒤 컷 시작 3장을 나란히 보며 <strong>스냅 2연타 · 어색한 끊김</strong>을 0.05초 단위로 잡아보세요.</p>
+        </div>
+        <button id="btnCloseSeamModal" type="button" class="btn btn-ghost btn-sm" aria-label="컷 경계 검수기 닫기">✕</button>
+      </div>
+      <div class="seam-topbar">
+        <div class="seam-select-group">
+          <label for="seamPairSelect" style="font-weight:700;font-size:12px;">검수할 경계:</label>
+          <select id="seamPairSelect" class="aspect-select" style="height:28px;font-size:12px;"></select>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button id="btnSeamAudioPeakOut" type="button" class="btn btn-outline btn-xs" title="앞 컷 오디오에서 스냅·박수 등 가장 강한 소리 피크를 찾아 끝점을 자동 맞춤">⚡ 앞 컷 소리피크 맞춤</button>
+          <button id="btnSeamPreviewPlay" type="button" class="btn btn-accent btn-xs" title="앞 컷 끝 1초 → 뒤 컷 시작 1초 연결을 실시간 재생해 확인합니다">▶ 경계 2초 미리보기</button>
+        </div>
+      </div>
+
+      <div id="seamStatusNote" class="seam-status-note">프레임을 불러오는 중...</div>
+
+      <div class="seam-strip-grid">
+        <div class="seam-half-box">
+          <div class="seam-half-head">
+            <strong id="seamLeftTitle">앞 컷 끝 (3프레임)</strong>
+            <span id="seamLeftTimeBadge" class="seam-time-badge">끝 0.00s</span>
+          </div>
+          <div class="seam-frames-3" id="seamLeftFrames">
+            <div class="seam-frame-cell"><canvas id="seamCanvas0" width="240" height="135"></canvas><span id="seamLbl0">-0.30s</span></div>
+            <div class="seam-frame-cell"><canvas id="seamCanvas1" width="240" height="135"></canvas><span id="seamLbl1">-0.15s</span></div>
+            <div class="seam-frame-cell is-edge"><canvas id="seamCanvas2" width="240" height="135"></canvas><span id="seamLbl2">끝 0.00s</span></div>
+          </div>
+          <div class="seam-nudge-row" id="seamLeftNudgeRow">
+            <span class="seam-nudge-label">앞 컷 끝 조절:</span>
+            <button type="button" class="btn btn-outline btn-xs" data-seam-nudge="left" data-delta="-0.15">-0.15s</button>
+            <button type="button" class="btn btn-outline btn-xs" data-seam-nudge="left" data-delta="-0.05">-0.05s</button>
+            <button type="button" class="btn btn-outline btn-xs" data-seam-nudge="left" data-delta="0.05">+0.05s</button>
+            <button type="button" class="btn btn-outline btn-xs" data-seam-nudge="left" data-delta="0.15">+0.15s</button>
+          </div>
+        </div>
+
+        <div class="seam-divider-col" aria-hidden="true">
+          <div class="seam-divider-line"></div>
+          <span class="seam-divider-pill">CUT</span>
+          <div class="seam-divider-line"></div>
+        </div>
+
+        <div class="seam-half-box">
+          <div class="seam-half-head">
+            <strong id="seamRightTitle">뒤 컷 시작 (3프레임)</strong>
+            <span id="seamRightTimeBadge" class="seam-time-badge">시작 0.00s</span>
+          </div>
+          <div class="seam-frames-3" id="seamRightFrames">
+            <div class="seam-frame-cell is-edge"><canvas id="seamCanvas3" width="240" height="135"></canvas><span id="seamLbl3">시작 0.00s</span></div>
+            <div class="seam-frame-cell"><canvas id="seamCanvas4" width="240" height="135"></canvas><span id="seamLbl4">+0.15s</span></div>
+            <div class="seam-frame-cell"><canvas id="seamCanvas5" width="240" height="135"></canvas><span id="seamLbl5">+0.35s</span></div>
+          </div>
+          <div class="seam-nudge-row" id="seamRightNudgeRow">
+            <span class="seam-nudge-label">뒤 컷 시작 조절:</span>
+            <button type="button" class="btn btn-outline btn-xs" data-seam-nudge="right" data-delta="-0.15">-0.15s</button>
+            <button type="button" class="btn btn-outline btn-xs" data-seam-nudge="right" data-delta="-0.05">-0.05s</button>
+            <button type="button" class="btn btn-outline btn-xs" data-seam-nudge="right" data-delta="0.05">+0.05s</button>
+            <button type="button" class="btn btn-outline btn-xs" data-seam-nudge="right" data-delta="0.15">+0.15s</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <span class="hint" style="margin:0;margin-right:auto;">💡 중복 동작(스냅 2연타 등)이 보이면 뒤 컷 시작을 <code>+0.15s ~ +0.35s</code> 밀어 바로 해결하세요.</span>
+        <button id="btnCancelSeamModal" type="button" class="btn btn-outline btn-sm">닫기</button>
+        <button id="btnApplySeamEdits" type="button" class="btn btn-primary btn-sm">✅ 경계 수정 적용</button>
       </div>
     </div>
   </div>

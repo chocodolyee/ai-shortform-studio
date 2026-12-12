@@ -1363,8 +1363,8 @@ function drawTemplateOverlay(ctx, state, scene, sceneIndex, localTime) {
     ctx.restore();
   }
 
-  // Final screen optional brand lockup
-  if (isFinalScene && design.endBrandOnly) {
+  // Final screen optional brand lockup (skip on dedicated custom endcards)
+  if (isFinalScene && design.endBrandOnly && !scene.isEndcard) {
     drawFinalBrandLockup(ctx, settings, accent, fonts, enterT, tpl === 'luxury-dark', subtitlePos);
   }
 

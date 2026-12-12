@@ -1382,7 +1382,9 @@ function renderSceneTimeline() {
       Number(scene.audioMuteEnd) > Number(scene.audioMuteStart) + 0.02;
     const muteTag = (scene.clipVolume != null && Number(scene.clipVolume) === 0) || hasMuteRange ? ' · 🔇' : '';
     const micTag = scene._voiceClip ? ' · 🎤' : '';
-    const cleanTitle = (scene.headline || '').replace(/[\[\]]/g, '').replace(/\n/g, ' ');
+    const cleanTitle =
+      (scene.headline || '').replace(/[\[\]]/g, '').replace(/\n/g, ' ').trim() ||
+      (scene.isEndcard ? `🖤 ${scene.endcardBrand || '엔드카드'}` : (asset?.type === 'video' && asset?.name ? asset.name : ''));
     const transOverride =
       idx > 0 && scene.transition && scene.transition !== 'inherit'
         ? `<span class="scene-trans-pill" title="개별 전환 효과">${TRANSITION_SHORT_LABELS[scene.transition] || scene.transition}</span>`
@@ -8341,11 +8343,48 @@ const flowDirectorState = {
   isAllPhotos: true,
   isTextOnly: false,
   selectedRecIdx: 0,
+  oneTakePackMode: false,
+  antiAiRealism: true,
   visionRecsByAsset: new Map(),
   visionSummaryByAsset: new Map(),
   analysisCache: new Map(),
   userEditedPrompt: false,
 };
+
+const ONE_TAKE_FLOW_RECS = [
+  {
+    title: '🔄 1. 어깨·등 가림막 와이프 (컷 아웃)',
+    desc: '인물 주변을 부드럽게 돌다가 어두운 어깨/등 뒤로 미끄러져 렌즈를 자연스럽게 가리는 전환 컷',
+    motionEn: 'Subjects converse naturally with subtle realistic gestures while camera smoothly orbits clockwise and slides closely behind the dark shoulder/back so an out-of-focus dark silhouette fills the lens frame cleanly at the end as a hidden occlusion wipe',
+    cameraEn: 'continuous smooth 35mm cinema Steadicam orbit ending in foreground shoulder occlusion wipe',
+  },
+  {
+    title: '🚪 2. 가림막 뒤 등장 → 전진 푸시인',
+    desc: '좌측 어두운 전경 실루엣 뒤에서 미끄러져 나오며 다음 인물에게 다가가는 원테이크 연결 컷',
+    motionEn: 'Starting from behind a heavily out-of-focus dark foreground shoulder on the left edge, camera glides smoothly rightward to reveal subjects in natural candid interaction, pushing forward steadily then passing closely over the right shoulder at the end',
+    cameraEn: 'seamless Steadicam reveal emerging from left foreground blur into steady forward dolly push-in',
+  },
+  {
+    title: '🫰 3. 정면 응시 → 핑거스냅 반전 컷',
+    desc: '카메라를 똑바로 바라보다가 오른손을 들어 딱! 손가락을 튕기는 핵심 매치컷 (소리피크 컷 추천)',
+    motionEn: 'Subject holds calm composed eye contact straight down the lens, smoothly raises right hand to shoulder-cheek height, and executes one crisp confident finger snap toward camera with natural 5-finger anatomy and clean crisp finger snap audio only (no spoken dialogue)',
+    cameraEn: 'slow strictly symmetrical centered dolly push-in locking on direct eye contact',
+  },
+  {
+    title: '🎬 4. 반전 직후 연속 후진 달리 (풀아웃)',
+    desc: '핑거스냅 직후 바뀐 배경에서 손을 자연스럽게 내리며 카메라가 뒤로 쭉 빠지는 2막 오프닝 컷',
+    motionEn: 'Starting immediately on raised post-snap hand, subject lowers hand smoothly with a subtle confident micro-smile while maintaining calm eye contact as the camera pulls continuously backward from close-up to full-body wide shot',
+    cameraEn: 'continuous fluid backward dolly pull-out revealing the deep seamless studio space',
+  },
+  {
+    title: '✋ 5. 다층 원근 후진 → 손바닥 렌즈 와이프',
+    desc: '여러 인물이 깊이감 있게 선 복도를 뒤로 빠지다가 마지막에 손바닥이 렌즈를 덮으며 암전되는 엔딩 컷',
+    motionEn: 'Subjects stand poised in layered depth with natural subtle breathing as camera glides smoothly backward; in the final second a real 5-finger human hand reaches up cleanly from bottom-center across the lens filling the frame in warm out-of-focus blur as a natural wipe to black',
+    cameraEn: 'steady backward dolly pull-out ending in natural hand-over-lens wipe transition',
+  },
+];
+
+const ANTI_AI_REALISM_EN = 'Shot on 35mm cinema camera (ARRI Alexa aesthetic, subtle organic film grain, natural unretouched human skin texture with real pores and slight imperfections, realistic fabric creases, authentic diffused lighting). Strictly avoid glossy plastic AI sheen, artificial 8K over-sharpening, or overly airbrushed model faces.';
 
 function analyzePhotoMoodLocal(asset) {
   if (!asset) return null;
@@ -8455,6 +8494,9 @@ function getSelectedFlowAsset() {
 }
 
 function getFlowRecsForCurrentContext(asset) {
+  if (flowDirectorState.oneTakePackMode) {
+    return ONE_TAKE_FLOW_RECS;
+  }
   if (asset && flowDirectorState.visionRecsByAsset.has(asset.id)) {
     return flowDirectorState.visionRecsByAsset.get(asset.id);
   }
@@ -8568,6 +8610,9 @@ function buildLiveFlowPrompt() {
   const ratio = state.design.aspectRatio || '9:16';
   const prodTitle = ($('prodName')?.value || state.product.name || '').trim();
 
+  const antiAiOn = flowDirectorState.antiAiRealism !== false;
+  const realismLine = antiAiOn ? `Realism Style: ${ANTI_AI_REALISM_EN}` : '';
+
   // Mode 1: ALL PHOTOS Story Pack (Analyzes every uploaded photo together!)
   if (flowDirectorState.isAllPhotos && !flowDirectorState.isTextOnly && imgs.length > 0) {
     const cutRoles = [
@@ -8576,19 +8621,23 @@ function buildLiveFlowPrompt() {
       { ko: '디테일 강조 컷', cam: 'gentle macro close-up glide' },
       { ko: '감성 엔딩 컷', cam: 'graceful slow pull-back finish' },
     ];
-    const header = `[Google Flow · 전체 ${imgs.length}장 스토리 영상 프롬프트 · ${ratio} · ${topic.name}${prodTitle ? ` (${prodTitle})` : ''}]`;
+    const header = `[Google Flow · 전체 ${imgs.length}장 스토리 영상 프롬프트 · ${ratio} · ${topic.name}${prodTitle ? ` (${prodTitle})` : ''}${flowDirectorState.oneTakePackMode ? ' · 원테이크 전환팩' : ''}]`;
     const perCut = imgs.map((imgAsset, idx) => {
       const mood = analyzePhotoMoodLocal(imgAsset);
       const role = cutRoles[idx % cutRoles.length];
       const sc = state.scenes.find((s) => s.assetId === imgAsset.id);
       const scHint = (sc?.headline || '').replace(/[\[\]\n]+/g, ' ').trim();
+      const oneTakeItem = flowDirectorState.oneTakePackMode
+        ? ONE_TAKE_FLOW_RECS[(flowDirectorState.selectedRecIdx + idx) % ONE_TAKE_FLOW_RECS.length]
+        : null;
       return [
-        `--- [사진 ${idx + 1} · ${role.ko}] (Flow [시작] 칸에 ${idx + 1}번째 사진 첨부) ---`,
+        `--- [사진 ${idx + 1} · ${oneTakeItem ? oneTakeItem.title : role.ko}] (Flow [시작] 칸에 ${idx + 1}번째 사진 첨부) ---`,
         `Start seamlessly from uploaded photo #${idx + 1}${prodTitle ? ` featuring ${prodTitle}` : ''}${scHint ? ` (${scHint})` : ''}.`,
-        `Motion: ${rec.motionEn}. Camera: ${idx === 0 ? rec.cameraEn : role.cam}.`,
+        `Motion: ${oneTakeItem ? oneTakeItem.motionEn : rec.motionEn}. Camera: ${oneTakeItem ? oneTakeItem.cameraEn : (idx === 0 ? rec.cameraEn : role.cam)}.`,
         mood ? `Lighting: ${mood.moodEn}.` : '',
         wishEn ? `Custom Request: ${wishEn}.` : '',
-        `Preserve original subject & colors 100%, smooth realistic shot, NO text/logos/watermarks.`,
+        realismLine,
+        `Preserve original subject & colors 100%, smooth natural continuous shot, NO text/logos/watermarks.`,
       ].filter(Boolean).join(' ');
     });
     return [header, ...perCut].join('\n\n');
@@ -8599,12 +8648,13 @@ function buildLiveFlowPrompt() {
     const mood = analyzePhotoMoodLocal(asset);
     const visionSummary = flowDirectorState.visionSummaryByAsset.get(asset.id);
     const lines = [
-      `[Google Flow · 사진→영상 (${ratio}) · ${topic.name}${prodTitle ? ` · ${prodTitle}` : ''}]`,
+      `[Google Flow · 사진→영상 (${ratio}) · ${topic.name}${prodTitle ? ` · ${prodTitle}` : ''}${flowDirectorState.oneTakePackMode ? ' · 원테이크 전환' : ''}]`,
       `Start seamlessly from this exact uploaded reference photo (${topic.name}${prodTitle ? ` · ${prodTitle}` : ''}${visionSummary ? ` · ${visionSummary}` : ''}).`,
       `Motion: ${rec.motionEn}.`,
       `Camera: ${rec.cameraEn}.`,
       mood ? `Lighting & Mood: ${mood.moodEn}.` : '',
       wishEn ? `Custom Request: ${wishEn}.` : '',
+      realismLine,
       `Rules: Preserve the original subject, identity, colors and composition 100% faithfully. Single continuous realistic smooth shot. Strictly NO added text, NO subtitles, NO logos, NO watermarks.`,
     ].filter(Boolean);
     return lines.join('\n');
@@ -8615,12 +8665,13 @@ function buildLiveFlowPrompt() {
   const cutHint = (linkedScene?.headline || prodTitle || '').replace(/[\[\]\n]+/g, ' ').trim();
   const subjectText = customWish || cutHint || `${topic.name} 감성 숏폼 장면`;
   const lines = [
-    `[Google Flow · 텍스트→영상 (${ratio})]`,
+    `[Google Flow · 텍스트→영상 (${ratio})${flowDirectorState.oneTakePackMode ? ' · 원테이크 전환' : ''}]`,
     `Scene: ${subjectText}`,
     `Motion & Style (${topic.name}): ${rec.motionEn}.`,
     `Camera: ${rec.cameraEn}.`,
     wishEn && customWish ? `Directed Details: ${wishEn}.` : '',
-    `Rules: Single continuous smooth shot, lifelike 4K cinematic motion, strictly NO text, NO subtitles, NO logos, NO watermarks.`,
+    realismLine,
+    `Rules: Single continuous smooth shot, natural realistic cinema motion, strictly NO text, NO subtitles, NO logos, NO watermarks.`,
   ].filter(Boolean);
   return lines.join('\n');
 }
@@ -8731,8 +8782,17 @@ function renderFlowDirector() {
     }
   }
   if ($('chkFlowAutoCropWm')) $('chkFlowAutoCropWm').checked = Boolean(state.design.cropWatermark);
+  if ($('chkFlowAntiAi')) $('chkFlowAntiAi').checked = flowDirectorState.antiAiRealism !== false;
+  if ($('btnFlowOneTakeToggle')) {
+    $('btnFlowOneTakeToggle').classList.toggle('active', Boolean(flowDirectorState.oneTakePackMode));
+  }
+  if ($('flowRecHeading')) {
+    $('flowRecHeading').textContent = flowDirectorState.oneTakePackMode
+      ? '🎞️ 원테이크 전환팩 5종 (1클릭)'
+      : '맞춤 움직임 추천 (1클릭)';
+  }
 
-  // 3. Render 3 Category + Photo Matched Recommendations
+  // 3. Render Category/Photo OR One-Take Pack Recommendations
   const recs = getFlowRecsForCurrentContext(selectedAsset);
   if (flowDirectorState.selectedRecIdx >= recs.length) flowDirectorState.selectedRecIdx = 0;
   recWrap.innerHTML = '';
@@ -9600,12 +9660,17 @@ if ($('btnCopyPromptToGemini')) {
             `4장 (따뜻한 엔딩 샷): "${concept}"의 여운이 남는 깔끔한 마무리 장면`,
           ];
 
+    const useAntiAi = $('chkAiImageAntiAi')?.checked !== false;
+    const antiAiRuleLine = useAntiAi
+      ? `- 자연 실사 디렉션 (AI 티 빼기): '8K', '완벽한 무결점 피부', '인위적 광택' 같은 과장 표현은 절대 배제하고, 35mm 필름 카메라로 실제 한국인 일상·공간을 촬영한 것처럼 자연스러운 피부 결·생활감 있는 옷 주름·부드러운 자연광으로 사실적으로 표현해줘.`
+      : '';
     const promptPack = [
-      `아래 컨셉과 그림체로 ${ratio} 숏폼 영상용 고화질 이미지 ${desiredCount}장을 1장씩 차례대로 생성해줘. (이미지 안에 글자·로고·워터마크는 절대 넣지 말 것!)`,
+      `아래 컨셉과 그림체로 ${ratio} 숏폼 영상용 이미지 ${desiredCount}장을 1장씩 차례대로 생성해줘. (이미지 안에 글자·로고·워터마크는 절대 넣지 말 것!)`,
       `- 원하는 그림체: ${styleLabel}`,
       `- 핵심 컨셉: ${concept}`,
+      antiAiRuleLine,
       ...shotLines,
-    ].join('\n');
+    ].filter(Boolean).join('\n');
 
     const copied = await copyTextSafe(promptPack);
     window.open('https://gemini.google.com/app', '_blank', 'noopener,noreferrer');
@@ -10420,3 +10485,700 @@ selectCreatorTopic(savedTopicId, { loadSample: true, closeWizard: false, announc
 if (document.fonts && document.fonts.ready) {
   document.fonts.ready.then(() => drawCurrent());
 }
+
+/* ============================================================================
+   CHALKIP v2.11 — Priority 1 & Priority 2 Studio Upgrades
+   1) Anti-AI Realism Toggle + One-Take Flow Pack (5 Recipes)
+   2) Cinema No-Subtitle One-Take Preset + 1-Click Luxury Brand Endcard Generator
+   3) 6-Frame Cut Seam & Match-Cut Inspector Modal + Live 2s Seam Preview
+   4) 1-Click Audio Snap/Clap Peak Auto-Trim
+   ============================================================================ */
+
+// --- 1. Anti-AI Realism Toggle & One-Take Flow Pack Controls ---
+$('btnFlowOneTakeToggle')?.addEventListener('click', () => {
+  flowDirectorState.oneTakePackMode = !flowDirectorState.oneTakePackMode;
+  flowDirectorState.selectedRecIdx = 0;
+  flowDirectorState.userEditedPrompt = false;
+  renderFlowDirector();
+  showToast(
+    flowDirectorState.oneTakePackMode
+      ? '🎞️ 원테이크 전환팩 5종(가림막 와이프 · 핑거스냅 반전 · 후진 달리 · 손바닥 와이프)을 열었습니다!'
+      : '맞춤 움직임 추천 모드로 돌아왔습니다.',
+    3200
+  );
+});
+
+$('chkFlowAntiAi')?.addEventListener('change', (e) => {
+  flowDirectorState.antiAiRealism = Boolean(e.target.checked);
+  flowDirectorState.userEditedPrompt = false;
+  syncFlowPromptBox(true);
+  showToast(
+    flowDirectorState.antiAiRealism
+      ? '📷 AI 티 빼기 ON — 35mm 자연 실사 톤을 프롬프트에 자동 반영합니다.'
+      : '📷 AI 티 빼기 OFF — 기본 프롬프트 톤으로 전환했습니다.',
+    2600
+  );
+});
+
+// --- 2A. Cinema No-Subtitle One-Take Preset (1-Click) ---
+$('btnCinemaOneTakePreset')?.addEventListener('click', () => {
+  if (!state.scenes.length) {
+    showToast('먼저 사진이나 MP4 영상을 올려주세요!');
+    return;
+  }
+  pushHistory('시네마 무자막 원테이크 톤 적용');
+  state.design.showSubtitles = false;
+  state.design.showProgress = false;
+  state.design.showWatermark = false;
+  state.design.endBrandOnly = false;
+  state.design.enableVisualFx = false;
+  state.design.transitionStyle = 'none';
+  state.design.transitionDuration = 0;
+  state.design.template = 'premium-lookbook';
+  state.design.colorGrade = 'original';
+  state.scenes.forEach((sc) => {
+    sc.transition = 'none';
+  });
+  state.audio.bgmPreset = 'luxury';
+  state.audio.bgmVolume = 46;
+  state.audio.enableBgm = true;
+  state.audio.enableSfx = true;
+  state.audio.keepClipAudio = true;
+  resetTransitionCache();
+  syncAllControlsFromState();
+  applyAudioAndFxState();
+  renderSceneTimeline();
+  renderSceneInspector();
+  drawCurrent();
+  showToast('🎬 시네마 무자막 원테이크 톤 적용 완료! (자막 OFF · 하드컷 · 럭셔리 BGM)', 4400, {
+    label: '되돌리기',
+    onClick: undoHistory,
+  });
+});
+
+// --- 2B. 1-Click Luxury Brand Endcard Generator ---
+const ENDCARD_THEMES = {
+  obsidian: { bg: '#08080c', title: '#f8f6f0', line: 'rgba(212, 175, 55, 0.72)', sub: '#e4c88a' },
+  crimson: { bg: '#5e0b14', title: '#faf7f2', line: 'rgba(250, 240, 225, 0.55)', sub: '#f3d8b6' },
+  ivory: { bg: '#efede8', title: '#18181d', line: 'rgba(140, 108, 42, 0.55)', sub: '#5c5446' },
+};
+let selectedEndcardTheme = 'obsidian';
+
+function drawEndcardToCanvas(targetCanvas, { brand, tagline, themeKey, wideTrack }) {
+  const ctx = targetCanvas.getContext('2d');
+  const W = targetCanvas.width;
+  const H = targetCanvas.height;
+  const th = ENDCARD_THEMES[themeKey] || ENDCARD_THEMES.obsidian;
+
+  ctx.save();
+  ctx.fillStyle = th.bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle radial vignette for rich cinema finish
+  const rad = ctx.createRadialGradient(W * 0.5, H * 0.48, Math.min(W, H) * 0.08, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
+  if (themeKey === 'ivory') {
+    rad.addColorStop(0, 'rgba(255,255,255,0.22)');
+    rad.addColorStop(1, 'rgba(0,0,0,0.06)');
+  } else {
+    rad.addColorStop(0, 'rgba(255,255,255,0.05)');
+    rad.addColorStop(1, 'rgba(0,0,0,0.42)');
+  }
+  ctx.fillStyle = rad;
+  ctx.fillRect(0, 0, W, H);
+
+  const rawBrand = (brand || '').trim() || 'CHALKIP';
+  const displayBrand = wideTrack ? rawBrand.split('').join('  ') : rawBrand;
+  const baseUnit = Math.min(W, H);
+  const minTitlePx = Math.max(7, Math.round(baseUnit * 0.022));
+  let titlePx = Math.round(baseUnit * (W >= H ? 0.078 : 0.072));
+  const titleFontFamily = 'Georgia, "Noto Serif KR", "Gowun Batang", serif';
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `600 ${titlePx}px ${titleFontFamily}`;
+  const maxTextW = W * 0.84;
+  while (titlePx > minTitlePx && ctx.measureText(displayBrand).width > maxTextW) {
+    titlePx = Math.max(minTitlePx, Math.floor(titlePx * 0.9));
+    ctx.font = `600 ${titlePx}px ${titleFontFamily}`;
+  }
+
+  const hasSub = Boolean((tagline || '').trim());
+  const titleY = hasSub ? H * 0.455 : H * 0.5;
+  ctx.fillStyle = th.title;
+  ctx.fillText(displayBrand, W * 0.5, titleY);
+
+  if (hasSub) {
+    const lineW = Math.min(W * 0.28, Math.max(W * 0.14, ctx.measureText(displayBrand).width * 0.45));
+    const lineY = titleY + titlePx * 0.82;
+    ctx.strokeStyle = th.line;
+    ctx.lineWidth = Math.max(1.2, baseUnit * 0.0016);
+    ctx.beginPath();
+    ctx.moveTo(W * 0.5 - lineW / 2, lineY);
+    ctx.lineTo(W * 0.5 + lineW / 2, lineY);
+    ctx.stroke();
+
+    const minSubPx = Math.max(6, Math.round(baseUnit * 0.015));
+    let subPx = Math.round(baseUnit * (W >= H ? 0.025 : 0.028));
+    const subFontFamily = '"Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif';
+    ctx.font = `500 ${subPx}px ${subFontFamily}`;
+    while (subPx > minSubPx && ctx.measureText(tagline.trim()).width > maxTextW) {
+      subPx = Math.max(minSubPx, Math.floor(subPx * 0.9));
+      ctx.font = `500 ${subPx}px ${subFontFamily}`;
+    }
+    ctx.fillStyle = th.sub;
+    ctx.fillText(tagline.trim(), W * 0.5, lineY + subPx * 1.45);
+  }
+  ctx.restore();
+}
+
+function updateEndcardPreview() {
+  const cv = $('endcardPreviewCanvas');
+  if (!cv) return;
+  const preset = ASPECT_PRESETS[state.design.aspectRatio] || ASPECT_PRESETS['9:16'];
+  const scale = preset.width >= preset.height ? 560 / preset.width : 240 / preset.height;
+  cv.width = Math.max(180, Math.round(preset.width * scale));
+  cv.height = Math.max(180, Math.round(preset.height * scale));
+  drawEndcardToCanvas(cv, {
+    brand: $('endcardBrandInput')?.value || 'CHALKIP',
+    tagline: $('endcardTaglineInput')?.value || '',
+    themeKey: selectedEndcardTheme,
+    wideTrack: $('chkEndcardWideTrack')?.checked !== false,
+  });
+}
+
+function openEndcardModal() {
+  const modal = $('endcardModal');
+  if (!modal) return;
+  const defaultBrand = (state.settings?.brandName || '').trim() || 'CHALKIP';
+  if ($('endcardBrandInput') && !$('endcardBrandInput').dataset.userTouched) {
+    $('endcardBrandInput').value = defaultBrand;
+  }
+  modal.classList.remove('hidden');
+  updateEndcardPreview();
+  $('endcardBrandInput')?.focus();
+}
+
+function closeEndcardModal() {
+  $('endcardModal')?.classList.add('hidden');
+}
+
+$('btnOpenEndcardModal')?.addEventListener('click', openEndcardModal);
+$('btnCloseEndcardModal')?.addEventListener('click', closeEndcardModal);
+$('btnCancelEndcardModal')?.addEventListener('click', closeEndcardModal);
+$('endcardBrandInput')?.addEventListener('input', (e) => {
+  e.target.dataset.userTouched = '1';
+  updateEndcardPreview();
+});
+$('endcardTaglineInput')?.addEventListener('input', updateEndcardPreview);
+$('chkEndcardWideTrack')?.addEventListener('change', updateEndcardPreview);
+$('endcardThemeRow')?.querySelectorAll('.endcard-theme-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    selectedEndcardTheme = btn.dataset.theme || 'obsidian';
+    $('endcardThemeRow').querySelectorAll('.endcard-theme-btn').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+    });
+    updateEndcardPreview();
+  });
+});
+
+$('btnInsertEndcardCut')?.addEventListener('click', async () => {
+  const preset = ASPECT_PRESETS[state.design.aspectRatio] || ASPECT_PRESETS['9:16'];
+  const brand = ($('endcardBrandInput')?.value || '').trim() || 'CHALKIP';
+  const tagline = ($('endcardTaglineInput')?.value || '').trim();
+  const dur = Math.max(0.8, Math.min(5, Number($('endcardDurationSelect')?.value || 2.0)));
+  const wideTrack = $('chkEndcardWideTrack')?.checked !== false;
+
+  const off = document.createElement('canvas');
+  off.width = preset.width;
+  off.height = preset.height;
+  drawEndcardToCanvas(off, { brand, tagline, themeKey: selectedEndcardTheme, wideTrack });
+  const dataUrl = off.toDataURL('image/png');
+
+  const img = new Image();
+  await new Promise((resolve, reject) => {
+    img.onload = resolve;
+    img.onerror = reject;
+    img.src = dataUrl;
+  });
+
+  pushHistory(`브랜드 엔드카드 추가 (${brand})`);
+  const assetId = `endcard_${Date.now()}`;
+  const asset = {
+    id: assetId,
+    type: 'image',
+    name: `${brand}_엔드카드.png`,
+    dataUrl,
+    img,
+    width: preset.width,
+    height: preset.height,
+  };
+  state.assets.push(asset);
+
+  const newSceneId = `sc_endcard_${Date.now()}`;
+  const newScene = {
+    id: newSceneId,
+    assetId,
+    duration: dur,
+    headline: '',
+    subtext: '',
+    motion: 'static',
+    transition: 'none',
+    sfx: 'luxury-swell',
+    clipVolume: 0,
+    role: 'cta',
+    isEndcard: true,
+    endcardBrand: brand,
+  };
+  state.design.endBrandOnly = false;
+  state.scenes.push(newScene);
+  state.selectedSceneId = newSceneId;
+  resetTransitionCache();
+  renderAssetList();
+  renderSceneTimeline();
+  renderSceneInspector();
+
+  // Seek right onto the newly appended endcard so user immediately sees it on stage!
+  const endStart = state.scenes.slice(0, -1).reduce((acc, sc) => acc + (Number(sc.duration) || 2.5), 0);
+  state.playback.currentTime = Math.max(0, endStart + 0.05);
+  updateTimelinePlayhead(true);
+  drawCurrent();
+  closeEndcardModal();
+  showToast(`🖤 [${brand}] ${dur.toFixed(1)}초 브랜드 엔드카드를 마지막 컷에 추가했습니다!`, 4200, {
+    label: '되돌리기',
+    onClick: undoHistory,
+  });
+});
+
+// --- 3. 1-Click Audio Snap / Clap Peak Auto-Trim ---
+function getSceneSpeedRate(sc) {
+  const m = sc?.speedMode || 'normal';
+  if (m === '0.5x') return 0.5;
+  if (m === '0.75x') return 0.75;
+  if (m === '1.5x') return 1.5;
+  if (m === '2.0x') return 2.0;
+  return 1.0;
+}
+
+async function runSnapToAudioPeakOnSelected() {
+  const sc = state.scenes.find((s) => s.id === state.selectedSceneId) || state.scenes[0];
+  if (!sc) {
+    showToast('먼저 영상 컷을 선택해 주세요!');
+    return;
+  }
+  const asset = state.assets.find((a) => a.id === sc.assetId);
+  if (!asset || asset.type !== 'video') {
+    showToast('⚡ 소리피크 컷은 MP4 동영상 컷을 선택한 상태에서 눌러주세요!');
+    return;
+  }
+  const btn = $('btnSnapToAudioPeak');
+  const origLabel = btn?.textContent || '⚡ 소리피크 컷';
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ 소리 분석중...';
+  }
+  try {
+    const clipStart = Number(sc.clipStart) || 0;
+    const fullDur = Number(asset.duration || asset.videoEl?.duration || sc.duration || 5);
+    const res = await audioEngine.findStrongestAudioPeak(asset.dataUrl, { clipStart, clipEnd: fullDur });
+    if (!res.hasAudio) {
+      showToast('🔇 이 영상에는 스냅·박수처럼 뚜렷한 소리 피크가 감지되지 않았습니다.', 3800);
+      return;
+    }
+    const targetEnd = Math.min(fullDur, Number((res.peakTime + 0.03).toFixed(2)));
+    const trimmedSpan = targetEnd - clipStart;
+    if (trimmedSpan < 0.3) {
+      showToast(`⚠️ 가장 큰 소리(${res.peakTime.toFixed(2)}초)가 시작점과 너무 가까워 자르기를 건너뛰었습니다.`, 3800);
+      return;
+    }
+    pushHistory('소리 피크 자동 컷');
+    const rate = getSceneSpeedRate(sc);
+    sc.clipStart = clipStart;
+    sc.clipEnd = targetEnd;
+    sc.duration = Number(Math.max(0.3, trimmedSpan / rate).toFixed(2));
+    resetTransitionCache();
+    renderSceneTimeline();
+    renderSceneInspector();
+    // Seek playhead right before cut end so user sees the snapped frame
+    const idx = state.scenes.findIndex((s) => s.id === sc.id);
+    const sceneOffset = state.scenes.slice(0, idx).reduce((acc, s) => acc + (Number(s.duration) || 2.5), 0);
+    state.playback.currentTime = Math.max(0, sceneOffset + Math.max(0, sc.duration - 0.12));
+    updateTimelinePlayhead(true);
+    drawCurrent();
+    showToast(`⚡ ${res.peakTime.toFixed(2)}초 소리 피크(스냅/임팩트)를 찾아 컷 끝을 딱 맞췄습니다!`, 4500, {
+      label: '되돌리기',
+      onClick: undoHistory,
+    });
+  } catch (err) {
+    showToast(`소리 피크 분석 오류: ${err.message}`, 3600);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = origLabel;
+    }
+  }
+}
+
+$('btnSnapToAudioPeak')?.addEventListener('click', runSnapToAudioPeakOnSelected);
+
+// --- 4. 6-Frame Cut Seam & Match-Cut Inspector Modal ---
+const seamState = {
+  pairIdx: 0,
+  leftStart: 0,
+  leftEnd: 0,
+  leftFullDur: 5,
+  leftIsVideo: false,
+  leftAsset: null,
+  leftVideo: null,
+  rightStart: 0,
+  rightEnd: 0,
+  rightFullDur: 5,
+  rightIsVideo: false,
+  rightAsset: null,
+  rightVideo: null,
+  renderToken: 0,
+  previewRaf: 0,
+  previewPlaying: false,
+};
+
+function createHiddenSeamVideo(src) {
+  return new Promise((resolve, reject) => {
+    const v = document.createElement('video');
+    v.muted = true;
+    v.playsInline = true;
+    v.preload = 'auto';
+    v.crossOrigin = 'anonymous';
+    v.onloadeddata = () => resolve(v);
+    v.onerror = () => reject(new Error('seam video load failed'));
+    v.src = src;
+  });
+}
+
+function seekSeamVideo(v, t) {
+  return new Promise((resolve) => {
+    const clamped = Math.max(0, Math.min(Math.max(0, (v.duration || 5) - 0.02), t));
+    if (Math.abs(v.currentTime - clamped) < 0.008 && v.readyState >= 2) {
+      resolve();
+      return;
+    }
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      v.removeEventListener('seeked', finish);
+      resolve();
+    };
+    v.addEventListener('seeked', finish);
+    v.currentTime = clamped;
+    setTimeout(finish, 1800);
+  });
+}
+
+function stopSeamPreviewLoop() {
+  if (seamState.previewRaf) {
+    cancelAnimationFrame(seamState.previewRaf);
+    seamState.previewRaf = 0;
+  }
+  seamState.previewPlaying = false;
+  if ($('btnSeamPreviewPlay')) $('btnSeamPreviewPlay').textContent = '▶ 경계 2초 미리보기';
+}
+
+function drawSeamSourceToCanvas(canvas, sourceEl) {
+  if (!canvas || !sourceEl) return;
+  const preset = ASPECT_PRESETS[state.design.aspectRatio] || ASPECT_PRESETS['16:9'];
+  const cw = preset.width >= preset.height ? 240 : 135;
+  const ch = preset.width >= preset.height ? 135 : 240;
+  if (canvas.width !== cw || canvas.height !== ch) {
+    canvas.width = cw;
+    canvas.height = ch;
+  }
+  canvas.style.aspectRatio = `${cw} / ${ch}`;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#06060a';
+  ctx.fillRect(0, 0, cw, ch);
+  const sw = sourceEl.videoWidth || sourceEl.naturalWidth || cw;
+  const sh = sourceEl.videoHeight || sourceEl.naturalHeight || ch;
+  const scale = Math.max(cw / sw, ch / sh);
+  const dw = sw * scale;
+  const dh = sh * scale;
+  ctx.drawImage(sourceEl, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
+}
+
+async function renderSeamFrames() {
+  const token = ++seamState.renderToken;
+  stopSeamPreviewLoop();
+  const leftSc = state.scenes[seamState.pairIdx];
+  const rightSc = state.scenes[seamState.pairIdx + 1];
+  if (!leftSc || !rightSc) return;
+
+  if ($('seamLeftTitle')) $('seamLeftTitle').textContent = `${seamState.pairIdx + 1}번 컷 끝 (3프레임)`;
+  if ($('seamRightTitle')) $('seamRightTitle').textContent = `${seamState.pairIdx + 2}번 컷 시작 (3프레임)`;
+  if ($('seamLeftTimeBadge')) {
+    $('seamLeftTimeBadge').textContent = seamState.leftIsVideo
+      ? `끝 ${seamState.leftEnd.toFixed(2)}s (길이 ${(seamState.leftEnd - seamState.leftStart).toFixed(2)}s)`
+      : `사진 ${(Number(leftSc.duration) || 2.5).toFixed(1)}s`;
+  }
+  if ($('seamRightTimeBadge')) {
+    $('seamRightTimeBadge').textContent = seamState.rightIsVideo
+      ? `시작 ${seamState.rightStart.toFixed(2)}s (길이 ${(seamState.rightEnd - seamState.rightStart).toFixed(2)}s)`
+      : `사진 ${(Number(rightSc.duration) || 2.5).toFixed(1)}s`;
+  }
+
+  $('seamLeftNudgeRow')?.querySelectorAll('button').forEach((b) => { b.disabled = !seamState.leftIsVideo; });
+  $('seamRightNudgeRow')?.querySelectorAll('button').forEach((b) => { b.disabled = !seamState.rightIsVideo; });
+  if ($('btnSeamAudioPeakOut')) $('btnSeamAudioPeakOut').disabled = !seamState.leftIsVideo;
+
+  const noteParts = [];
+  if (!seamState.leftIsVideo) noteParts.push(`${seamState.pairIdx + 1}번 컷은 정지 사진입니다`);
+  if (!seamState.rightIsVideo) noteParts.push(`${seamState.pairIdx + 2}번 컷은 정지 사진입니다`);
+  if ($('seamStatusNote')) {
+    $('seamStatusNote').textContent = noteParts.length
+      ? `💡 ${noteParts.join(' · ')}. 동영상 컷의 끝/시작 지점을 0.05초씩 조절해 매치컷을 맞춰보세요.`
+      : `💡 가운데 [앞 컷 끝 ${seamState.leftEnd.toFixed(2)}s] ↔ [뒤 컷 시작 ${seamState.rightStart.toFixed(2)}s] 두 프레임이 자연스럽게 이어지는지 확인하고 0.05초 단위로 미세 조정하세요.`;
+  }
+
+  // Render Left 3 Frames
+  const leftOffsets = [-0.3, -0.15, -0.02];
+  for (let i = 0; i < 3; i++) {
+    if (token !== seamState.renderToken) return;
+    const cv = $(`seamCanvas${i}`);
+    const lbl = $(`seamLbl${i}`);
+    if (seamState.leftIsVideo && seamState.leftVideo) {
+      const t = Math.max(seamState.leftStart, Math.min(seamState.leftFullDur - 0.02, seamState.leftEnd + leftOffsets[i]));
+      await seekSeamVideo(seamState.leftVideo, t);
+      if (token !== seamState.renderToken) return;
+      drawSeamSourceToCanvas(cv, seamState.leftVideo);
+      if (lbl) lbl.textContent = i === 2 ? `끝 ${t.toFixed(2)}s` : `${leftOffsets[i].toFixed(2)}s (${t.toFixed(2)}s)`;
+    } else if (seamState.leftAsset?.img) {
+      drawSeamSourceToCanvas(cv, seamState.leftAsset.img);
+      if (lbl) lbl.textContent = i === 2 ? '끝 (사진)' : '사진 유지';
+    }
+  }
+
+  // Render Right 3 Frames
+  const rightOffsets = [0.02, 0.15, 0.35];
+  for (let i = 0; i < 3; i++) {
+    if (token !== seamState.renderToken) return;
+    const cv = $(`seamCanvas${3 + i}`);
+    const lbl = $(`seamLbl${3 + i}`);
+    if (seamState.rightIsVideo && seamState.rightVideo) {
+      const t = Math.max(0, Math.min(seamState.rightEnd - 0.02, seamState.rightStart + rightOffsets[i]));
+      await seekSeamVideo(seamState.rightVideo, t);
+      if (token !== seamState.renderToken) return;
+      drawSeamSourceToCanvas(cv, seamState.rightVideo);
+      if (lbl) lbl.textContent = i === 0 ? `시작 ${t.toFixed(2)}s` : `+${rightOffsets[i].toFixed(2)}s (${t.toFixed(2)}s)`;
+    } else if (seamState.rightAsset?.img) {
+      drawSeamSourceToCanvas(cv, seamState.rightAsset.img);
+      if (lbl) lbl.textContent = i === 0 ? '시작 (사진)' : '사진 유지';
+    }
+  }
+}
+
+async function loadSeamPair(pairIdx) {
+  stopSeamPreviewLoop();
+  const maxIdx = Math.max(0, state.scenes.length - 2);
+  seamState.pairIdx = Math.max(0, Math.min(maxIdx, pairIdx));
+  const leftSc = state.scenes[seamState.pairIdx];
+  const rightSc = state.scenes[seamState.pairIdx + 1];
+  if (!leftSc || !rightSc) return;
+
+  const leftAsset = state.assets.find((a) => a.id === leftSc.assetId);
+  const rightAsset = state.assets.find((a) => a.id === rightSc.assetId);
+  seamState.leftAsset = leftAsset;
+  seamState.rightAsset = rightAsset;
+  seamState.leftIsVideo = Boolean(leftAsset?.type === 'video' && leftAsset.dataUrl);
+  seamState.rightIsVideo = Boolean(rightAsset?.type === 'video' && rightAsset.dataUrl);
+
+  const lRate = getSceneSpeedRate(leftSc);
+  const rRate = getSceneSpeedRate(rightSc);
+  seamState.leftFullDur = seamState.leftIsVideo ? Number(leftAsset.duration || leftAsset.videoEl?.duration || 5) : (Number(leftSc.duration) || 2.5);
+  seamState.rightFullDur = seamState.rightIsVideo ? Number(rightAsset.duration || rightAsset.videoEl?.duration || 5) : (Number(rightSc.duration) || 2.5);
+
+  seamState.leftStart = seamState.leftIsVideo ? Math.max(0, Number(leftSc.clipStart) || 0) : 0;
+  const computedLeftEnd = leftSc.clipEnd != null
+    ? Number(leftSc.clipEnd)
+    : seamState.leftStart + (Number(leftSc.duration) || 2.5) * lRate;
+  seamState.leftEnd = seamState.leftIsVideo
+    ? Math.max(seamState.leftStart + 0.3, Math.min(seamState.leftFullDur, computedLeftEnd))
+    : seamState.leftFullDur;
+
+  seamState.rightStart = seamState.rightIsVideo ? Math.max(0, Number(rightSc.clipStart) || 0) : 0;
+  const computedRightEnd = rightSc.clipEnd != null
+    ? Number(rightSc.clipEnd)
+    : seamState.rightStart + (Number(rightSc.duration) || 2.5) * rRate;
+  seamState.rightEnd = seamState.rightIsVideo
+    ? Math.max(seamState.rightStart + 0.3, Math.min(seamState.rightFullDur, computedRightEnd))
+    : seamState.rightFullDur;
+
+  if ($('seamStatusNote')) $('seamStatusNote').textContent = '⏳ 6개 경계 프레임을 정밀 추출하는 중...';
+  seamState.leftVideo = seamState.leftIsVideo ? await createHiddenSeamVideo(leftAsset.dataUrl).catch(() => null) : null;
+  seamState.rightVideo = seamState.rightIsVideo ? await createHiddenSeamVideo(rightAsset.dataUrl).catch(() => null) : null;
+  if (seamState.leftVideo) seamState.leftFullDur = seamState.leftVideo.duration || seamState.leftFullDur;
+  if (seamState.rightVideo) seamState.rightFullDur = seamState.rightVideo.duration || seamState.rightFullDur;
+
+  await renderSeamFrames();
+}
+
+function openSeamInspectorModal() {
+  if (state.scenes.length < 2) {
+    showToast('✂️ 컷이 2개 이상 있을 때 컷과 컷 사이 경계를 검수할 수 있습니다!');
+    return;
+  }
+  if (state.playback.isPlaying) stopPlayback();
+  const sel = $('seamPairSelect');
+  if (sel) {
+    sel.innerHTML = '';
+    for (let i = 0; i < state.scenes.length - 1; i++) {
+      const a1 = state.assets.find((a) => a.id === state.scenes[i].assetId);
+      const a2 = state.assets.find((a) => a.id === state.scenes[i + 1].assetId);
+      const n1 = a1?.name ? a1.name.slice(0, 14) : (a1?.type === 'video' ? '영상' : '사진');
+      const n2 = a2?.name ? a2.name.slice(0, 14) : (a2?.type === 'video' ? '영상' : '사진');
+      const opt = document.createElement('option');
+      opt.value = String(i);
+      opt.textContent = `${i + 1}번 컷 (${n1}) ↔ ${i + 2}번 컷 (${n2})`;
+      sel.appendChild(opt);
+    }
+    const curIdx = state.scenes.findIndex((s) => s.id === state.selectedSceneId);
+    const defaultPair = curIdx >= 0 ? Math.min(curIdx, state.scenes.length - 2) : 0;
+    sel.value = String(defaultPair);
+  }
+  $('seamInspectorModal')?.classList.remove('hidden');
+  loadSeamPair(Number(sel?.value || 0));
+}
+
+function closeSeamInspectorModal() {
+  stopSeamPreviewLoop();
+  seamState.leftVideo = null;
+  seamState.rightVideo = null;
+  $('seamInspectorModal')?.classList.add('hidden');
+}
+
+$('btnSeamInspector')?.addEventListener('click', openSeamInspectorModal);
+$('btnCloseSeamModal')?.addEventListener('click', closeSeamInspectorModal);
+$('btnCancelSeamModal')?.addEventListener('click', closeSeamInspectorModal);
+document.querySelector('#seamInspectorModal .modal-backdrop')?.addEventListener('click', closeSeamInspectorModal);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (!$('endcardModal')?.classList.contains('hidden')) closeEndcardModal();
+    if (!$('seamInspectorModal')?.classList.contains('hidden')) closeSeamInspectorModal();
+  }
+});
+$('seamPairSelect')?.addEventListener('change', (e) => loadSeamPair(Number(e.target.value || 0)));
+
+document.querySelectorAll('[data-seam-nudge]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const side = btn.dataset.seamNudge;
+    const delta = Number(btn.dataset.delta || 0);
+    if (side === 'left' && seamState.leftIsVideo) {
+      seamState.leftEnd = Number(
+        Math.max(seamState.leftStart + 0.3, Math.min(seamState.leftFullDur, seamState.leftEnd + delta)).toFixed(2)
+      );
+      renderSeamFrames();
+    } else if (side === 'right' && seamState.rightIsVideo) {
+      seamState.rightStart = Number(
+        Math.max(0, Math.min(seamState.rightEnd - 0.3, seamState.rightStart + delta)).toFixed(2)
+      );
+      renderSeamFrames();
+    }
+  });
+});
+
+$('btnSeamAudioPeakOut')?.addEventListener('click', async () => {
+  if (!seamState.leftIsVideo || !seamState.leftAsset?.dataUrl) return;
+  const btn = $('btnSeamAudioPeakOut');
+  btn.disabled = true;
+  btn.textContent = '⏳ 분석중...';
+  try {
+    const res = await audioEngine.findStrongestAudioPeak(seamState.leftAsset.dataUrl, {
+      clipStart: seamState.leftStart,
+      clipEnd: seamState.leftFullDur,
+    });
+    if (!res.hasAudio || res.peakTime - seamState.leftStart < 0.3) {
+      showToast('🔇 앞 컷에서 뚜렷한 스냅/박수 소리 피크를 찾지 못했습니다.', 3400);
+      return;
+    }
+    seamState.leftEnd = Math.min(seamState.leftFullDur, Number((res.peakTime + 0.03).toFixed(2)));
+    await renderSeamFrames();
+    showToast(`⚡ 앞 컷 끝점을 ${res.peakTime.toFixed(2)}초 소리 피크에 자동 맞췄습니다!`, 3400);
+  } finally {
+    btn.disabled = !seamState.leftIsVideo;
+    btn.textContent = '⚡ 앞 컷 소리피크 맞춤';
+  }
+});
+
+$('btnSeamPreviewPlay')?.addEventListener('click', async () => {
+  if (seamState.previewPlaying) {
+    stopSeamPreviewLoop();
+    await renderSeamFrames();
+    return;
+  }
+  seamState.previewPlaying = true;
+  if ($('btnSeamPreviewPlay')) $('btnSeamPreviewPlay').textContent = '⏹ 미리보기 정지';
+  const cvEdgeL = $('seamCanvas2');
+  const cvEdgeR = $('seamCanvas3');
+  const tStart = performance.now();
+  const halfMs = 1000;
+  const totalMs = 2000;
+
+  const step = async () => {
+    if (!seamState.previewPlaying) return;
+    const elapsed = (performance.now() - tStart) % totalMs;
+    if (elapsed < halfMs) {
+      const rem = (halfMs - elapsed) / 1000;
+      if (seamState.leftIsVideo && seamState.leftVideo) {
+        const t = Math.max(seamState.leftStart, seamState.leftEnd - rem);
+        await seekSeamVideo(seamState.leftVideo, t);
+        if (!seamState.previewPlaying) return;
+        drawSeamSourceToCanvas(cvEdgeL, seamState.leftVideo);
+      }
+      if ($('seamStatusNote')) $('seamStatusNote').textContent = `▶ 재생중: 앞 컷 끝 -${rem.toFixed(2)}초 → 경계 진입`;
+    } else {
+      const into = (elapsed - halfMs) / 1000;
+      if (seamState.rightIsVideo && seamState.rightVideo) {
+        const t = Math.min(seamState.rightEnd - 0.02, seamState.rightStart + into);
+        await seekSeamVideo(seamState.rightVideo, t);
+        if (!seamState.previewPlaying) return;
+        drawSeamSourceToCanvas(cvEdgeR, seamState.rightVideo);
+      }
+      if ($('seamStatusNote')) $('seamStatusNote').textContent = `▶ 재생중: 뒤 컷 시작 +${into.toFixed(2)}초 (중복 동작 여부 확인!)`;
+    }
+    if (seamState.previewPlaying) {
+      seamState.previewRaf = requestAnimationFrame(step);
+    }
+  };
+  seamState.previewRaf = requestAnimationFrame(step);
+});
+
+$('btnApplySeamEdits')?.addEventListener('click', () => {
+  const leftSc = state.scenes[seamState.pairIdx];
+  const rightSc = state.scenes[seamState.pairIdx + 1];
+  if (!leftSc || !rightSc) {
+    closeSeamInspectorModal();
+    return;
+  }
+  pushHistory(`컷 경계 미세조정 (${seamState.pairIdx + 1}↔${seamState.pairIdx + 2}컷)`);
+  if (seamState.leftIsVideo) {
+    const lRate = getSceneSpeedRate(leftSc);
+    leftSc.clipStart = seamState.leftStart;
+    leftSc.clipEnd = seamState.leftEnd;
+    leftSc.duration = Number(Math.max(0.3, (seamState.leftEnd - seamState.leftStart) / lRate).toFixed(2));
+  }
+  if (seamState.rightIsVideo) {
+    const rRate = getSceneSpeedRate(rightSc);
+    rightSc.clipStart = seamState.rightStart;
+    rightSc.clipEnd = seamState.rightEnd;
+    rightSc.duration = Number(Math.max(0.3, (seamState.rightEnd - seamState.rightStart) / rRate).toFixed(2));
+  }
+  resetTransitionCache();
+  renderSceneTimeline();
+  renderSceneInspector();
+  // Jump playhead to 0.4s before the adjusted seam so user can immediately hit Play and verify!
+  const seamPos = state.scenes.slice(0, seamState.pairIdx + 1).reduce((acc, s) => acc + (Number(s.duration) || 2.5), 0);
+  state.playback.currentTime = Math.max(0, seamPos - 0.5);
+  updateTimelinePlayhead(true);
+  drawCurrent();
+  closeSeamInspectorModal();
+  showToast(`✅ ${seamState.pairIdx + 1}↔${seamState.pairIdx + 2}번 컷 경계 적용 완료! 스페이스바로 바로 확인해 보세요.`, 4200, {
+    label: '되돌리기',
+    onClick: undoHistory,
+  });
+});
