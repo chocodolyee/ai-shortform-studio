@@ -407,6 +407,11 @@ export function getLastSubtitleBox() {
   return lastSubtitleBox;
 }
 
+let lastTemplateBadgeBox = null;
+export function getLastTemplateBadgeBox() {
+  return lastTemplateBadgeBox;
+}
+
 let mosaicScratchCanvas = null;
 let blurScratchCanvas = null;
 const pipImgCache = new Map();
@@ -1144,24 +1149,54 @@ function computeSubtitleAnchorY(H, subtitlePos, offsetPct, isFinalLuxury, isEdit
 
 function drawTemplateOverlay(ctx, state, scene, sceneIndex, localTime) {
   lastSubtitleBox = null;
+  lastTemplateBadgeBox = null;
   const W = ctx.canvas.width || WIDTH;
   const H = ctx.canvas.height || HEIGHT;
   const u = Math.min(W, H) / 1080;
   const { design, product, settings, scenes } = state;
-  const tpl = design.template;
+  const tpl = design.template || 'none';
   const accent = design.accentColor || '#C8FF00';
   const fonts = getFonts(design);
   const fontScale = Number(design.fontScale || 1);
   const enterT = clamp(localTime / 0.36, 0, 1);
+
+  // Resolve linked subtitle source when this cut continues the previous cut's subtitle
+  let subRootIdx = sceneIndex;
+  while (subRootIdx > 0 && scenes[subRootIdx]?.linkSubtitlePrev) {
+    subRootIdx--;
+  }
+  const subSourceScene = scenes[subRootIdx] || scene;
+  const isLinkedContinuation = subRootIdx !== sceneIndex;
+  const nextContinuesSubtitle =
+    sceneIndex + 1 < scenes.length && Boolean(scenes[sceneIndex + 1]?.linkSubtitlePrev);
+
   const subtitlePos = design.subtitlePos || 'bottom';
   const subtitleOffsetY =
-    scene.subtitleOffsetY != null && scene.subtitleOffsetY !== ''
-      ? Number(scene.subtitleOffsetY)
+    subSourceScene.subtitleOffsetY != null && subSourceScene.subtitleOffsetY !== ''
+      ? Number(subSourceScene.subtitleOffsetY)
       : Number(design.subtitleOffsetY || 0);
-  const subtitleShiftX = ((Number(scene.subtitleOffsetX) || 0) / 100) * W;
+  const subtitleShiftX = ((Number(subSourceScene.subtitleOffsetX) || 0) / 100) * W;
   const subtitleStyle = resolveSubtitleStyle(design);
-  const subtitleAnim = design.subtitleAnim || 'fade-up';
+  const subtitleAnim =
+    subSourceScene.subtitleAnim && subSourceScene.subtitleAnim !== 'inherit'
+      ? subSourceScene.subtitleAnim
+      : design.subtitleAnim || 'fade-up';
   const sceneDur = Math.max(1.2, Number(scene.duration) || 3);
+
+  const showTplBadge = design.showTemplateBadge !== false && tpl !== 'none';
+  const customBadgeText = String(design.templateBadgeText || '').trim();
+  const badgeScale = clamp(Number(design.templateBadgeScale) || 1.0, 0.5, 2.0);
+  const badgeShiftX = ((Number(design.templateBadgeOffsetX) || 0) / 100) * W;
+  const badgeShiftY = ((Number(design.templateBadgeOffsetY) || 0) / 100) * H;
+  const recordBadgeHitBox = (bx, by, bw, bh, defaultText) => {
+    lastTemplateBadgeBox = {
+      x: clamp(bx / W, 0, 0.96),
+      y: clamp(by / H, 0, 0.96),
+      w: clamp((bw * badgeScale) / W, 0.05, 0.96),
+      h: clamp((bh * badgeScale) / H, 0.025, 0.4),
+      defaultText,
+    };
+  };
 
   const isTrueLastCut = sceneIndex === scenes.length - 1;
   const endingMode = design.endingApplyMode || 'last-only';
@@ -1192,24 +1227,33 @@ function drawTemplateOverlay(ctx, state, scene, sceneIndex, localTime) {
   }
 
   // Flash promo urgency top ribbon
-  if (tpl === 'flash-promo') {
+  if (tpl === 'flash-promo' && showTplBadge) {
+    const defText = '🔥 한정 특가 진행중';
+    const label = customBadgeText || defText;
     ctx.save();
+    ctx.font = `800 ${Math.round(29 * u)}px ${fonts.sub}`;
+    const pillW = Math.max(220 * u, ctx.measureText(label).width + 64 * u);
+    const pillH = 64 * u;
+    const bx = W - pillW - 46 * u + badgeShiftX;
+    const by = 88 * u + badgeShiftY;
+    ctx.translate(bx, by);
+    ctx.scale(badgeScale, badgeScale);
     ctx.fillStyle = '#DC2626';
-    roundRect(ctx, W - 340 * u, 88 * u, 294 * u, 64 * u, 32 * u);
+    roundRect(ctx, 0, 0, pillW, pillH, 32 * u);
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = `800 ${Math.round(29 * u)}px ${fonts.sub}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('🔥 한정 특가 진행중', W - 193 * u, 120 * u);
+    ctx.fillText(label, pillW / 2, pillH / 2);
     ctx.restore();
+    recordBadgeHitBox(bx, by, pillW, pillH, defText);
   }
 
   // NEW Template 5: YouTube Vlog / Cafe / Travel — warm minimalist film corner brackets + live REC timer
   if (tpl === 'youtube-vlog') {
-    ctx.save();
     const pad = 42 * u;
     const arm = 36 * u;
+    ctx.save();
     ctx.strokeStyle = 'rgba(255, 248, 232, 0.55)';
     ctx.lineWidth = 3 * u;
     ctx.beginPath();
@@ -1218,171 +1262,271 @@ function drawTemplateOverlay(ctx, state, scene, sceneIndex, localTime) {
     ctx.moveTo(pad, H - pad - arm); ctx.lineTo(pad, H - pad); ctx.lineTo(pad + arm, H - pad);
     ctx.moveTo(W - pad - arm, H - pad); ctx.lineTo(W - pad, H - pad); ctx.lineTo(W - pad, H - pad - arm);
     ctx.stroke();
-
-    const curT = Number(state.playback?.currentTime || localTime || 0);
-    const mm = String(Math.floor(curT / 60)).padStart(2, '0');
-    const ss = String(Math.floor(curT % 60)).padStart(2, '0');
-    ctx.fillStyle = 'rgba(15, 13, 12, 0.55)';
-    roundRect(ctx, pad + 18 * u, pad + 16 * u, 178 * u, 44 * u, 22 * u);
-    ctx.fill();
-    ctx.fillStyle = '#F87171';
-    ctx.beginPath();
-    ctx.arc(pad + 42 * u, pad + 38 * u, 7 * u, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#FFFBEB';
-    ctx.font = `700 ${Math.round(22 * u)}px "Montserrat", sans-serif`;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`REC ${mm}:${ss}`, pad + 58 * u, pad + 39 * u);
     ctx.restore();
+
+    if (showTplBadge) {
+      const curT = Number(state.playback?.currentTime || localTime || 0);
+      const mm = String(Math.floor(curT / 60)).padStart(2, '0');
+      const ss = String(Math.floor(curT % 60)).padStart(2, '0');
+      const defText = `REC ${mm}:${ss}`;
+      const label = customBadgeText || defText;
+      ctx.save();
+      ctx.font = `700 ${Math.round(22 * u)}px "Montserrat", sans-serif`;
+      const pillW = Math.max(156 * u, ctx.measureText(label).width + 64 * u);
+      const pillH = 44 * u;
+      const bx = pad + 18 * u + badgeShiftX;
+      const by = pad + 16 * u + badgeShiftY;
+      ctx.translate(bx, by);
+      ctx.scale(badgeScale, badgeScale);
+      ctx.fillStyle = 'rgba(15, 13, 12, 0.55)';
+      roundRect(ctx, 0, 0, pillW, pillH, 22 * u);
+      ctx.fill();
+      ctx.fillStyle = '#F87171';
+      ctx.beginPath();
+      ctx.arc(24 * u, 22 * u, 7 * u, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFFBEB';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 40 * u, 23 * u);
+      ctx.restore();
+      recordBadgeHitBox(bx, by, pillW, pillH, defText);
+    }
   }
 
   // NEW Template 6: Beauty & Fashion Magazine Editorial — delicate rose/champagne frame
   if (tpl === 'beauty-editorial') {
-    ctx.save();
     const pad = 34 * u;
+    ctx.save();
     ctx.strokeStyle = `${accent}88`;
     ctx.lineWidth = 2 * u;
     ctx.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
-    ctx.fillStyle = `${accent}E6`;
-    ctx.font = `600 ${Math.round(22 * u)}px "Montserrat", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('✦  EDITORIAL LOOKBOOK  ✦', W / 2, pad + 36 * u);
     ctx.restore();
+
+    if (showTplBadge) {
+      const defText = '✦  EDITORIAL LOOKBOOK  ✦';
+      const label = customBadgeText || defText;
+      ctx.save();
+      ctx.font = `600 ${Math.round(22 * u)}px "Montserrat", sans-serif`;
+      const pillW = Math.max(260 * u, ctx.measureText(label).width + 44 * u);
+      const pillH = 44 * u;
+      const bx = W / 2 - pillW / 2 + badgeShiftX;
+      const by = pad + 14 * u + badgeShiftY;
+      ctx.translate(bx, by);
+      ctx.scale(badgeScale, badgeScale);
+      ctx.fillStyle = `${accent}E6`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, pillW / 2, pillH / 2);
+      ctx.restore();
+      recordBadgeHitBox(bx, by, pillW, pillH, defText);
+    }
   }
 
   // NEW Template 7: Honest Review / Fact-Check — crisp top-right FACT CHECK pill
-  if (tpl === 'review-fact') {
+  if (tpl === 'review-fact' && showTplBadge) {
+    const defText = '🔍 솔직 리뷰 · FACT';
+    const label = customBadgeText || defText;
     ctx.save();
-    const bx = W - 320 * u;
-    const by = 82 * u;
+    ctx.font = `800 ${Math.round(24 * u)}px ${fonts.badge}`;
+    const pillW = Math.max(210 * u, ctx.measureText(label).width + 52 * u);
+    const pillH = 56 * u;
+    const bx = W - pillW - 48 * u + badgeShiftX;
+    const by = 82 * u + badgeShiftY;
+    ctx.translate(bx, by);
+    ctx.scale(badgeScale, badgeScale);
     ctx.fillStyle = 'rgba(9, 14, 28, 0.84)';
-    roundRect(ctx, bx, by, 272 * u, 56 * u, 14 * u);
+    roundRect(ctx, 0, 0, pillW, pillH, 14 * u);
     ctx.fill();
     ctx.strokeStyle = `${accent}BB`;
     ctx.lineWidth = 2.5 * u;
     ctx.stroke();
     ctx.fillStyle = accent;
-    ctx.font = `800 ${Math.round(24 * u)}px ${fonts.badge}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('🔍 솔직 리뷰 · FACT', bx + 136 * u, by + 29 * u);
+    ctx.fillText(label, pillW / 2, pillH / 2 + 1 * u);
     ctx.restore();
+    recordBadgeHitBox(bx, by, pillW, pillH, defText);
   }
 
   // NEW Template 8: Pro Instructor / B2B Education — authoritative top-left PRO GUIDE badge + bottom hairline
   if (tpl === 'edu-pro') {
     ctx.save();
-    ctx.fillStyle = 'rgba(7, 16, 36, 0.85)';
-    roundRect(ctx, 44 * u, 76 * u, 250 * u, 54 * u, 12 * u);
-    ctx.fill();
-    ctx.fillStyle = accent;
-    roundRect(ctx, 44 * u, 76 * u, 10 * u, 54 * u, 4 * u);
-    ctx.fill();
-    ctx.fillStyle = '#F8FAFC';
-    ctx.font = `800 ${Math.round(24 * u)}px ${fonts.badge}`;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('🎓 핵심 포인트 정리', 68 * u, 104 * u);
     ctx.fillStyle = `${accent}CC`;
     ctx.fillRect(0, H - 10 * u, W, 10 * u);
     ctx.restore();
+
+    if (showTplBadge) {
+      const defText = '🎓 핵심 포인트 정리';
+      const label = customBadgeText || defText;
+      ctx.save();
+      ctx.font = `800 ${Math.round(24 * u)}px ${fonts.badge}`;
+      const pillW = Math.max(210 * u, ctx.measureText(label).width + 48 * u);
+      const pillH = 54 * u;
+      const bx = 44 * u + badgeShiftX;
+      const by = 76 * u + badgeShiftY;
+      ctx.translate(bx, by);
+      ctx.scale(badgeScale, badgeScale);
+      ctx.fillStyle = 'rgba(7, 16, 36, 0.85)';
+      roundRect(ctx, 0, 0, pillW, pillH, 12 * u);
+      ctx.fill();
+      ctx.fillStyle = accent;
+      roundRect(ctx, 0, 0, 10 * u, pillH, 4 * u);
+      ctx.fill();
+      ctx.fillStyle = '#F8FAFC';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 24 * u, pillH / 2 + 1 * u);
+      ctx.restore();
+      recordBadgeHitBox(bx, by, pillW, pillH, defText);
+    }
   }
 
   // NEW Template 9: Cinema Film Letterbox (Travel / Honeymoon / Emotional Vlog)
   if (tpl === 'cinema-film') {
-    ctx.save();
     const barH = Math.round(H * 0.068);
+    ctx.save();
     ctx.fillStyle = 'rgba(8, 8, 10, 0.94)';
     ctx.fillRect(0, 0, W, barH);
     ctx.fillRect(0, H - barH, W, barH);
-    ctx.fillStyle = 'rgba(245, 224, 172, 0.78)';
-    ctx.font = `600 ${Math.round(20 * u)}px "Montserrat", sans-serif`;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('FILM 24FPS · CINEMA LOG', 38 * u, barH / 2);
-    ctx.textAlign = 'right';
-    ctx.fillText(`SCENE ${String(sceneIndex + 1).padStart(2, '0')}`, W - 38 * u, barH / 2);
     ctx.restore();
+
+    if (showTplBadge) {
+      const defText = 'FILM 24FPS · CINEMA LOG';
+      const label = customBadgeText || defText;
+      ctx.save();
+      ctx.font = `600 ${Math.round(20 * u)}px "Montserrat", sans-serif`;
+      const pillW = Math.max(200 * u, ctx.measureText(label).width + 24 * u);
+      const pillH = Math.max(36 * u, barH * 0.72);
+      const bx = 30 * u + badgeShiftX;
+      const by = (barH - pillH) / 2 + badgeShiftY;
+      ctx.translate(bx, by);
+      ctx.scale(badgeScale, badgeScale);
+      ctx.fillStyle = 'rgba(245, 224, 172, 0.78)';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 8 * u, pillH / 2);
+      ctx.restore();
+      ctx.save();
+      ctx.fillStyle = 'rgba(245, 224, 172, 0.78)';
+      ctx.font = `600 ${Math.round(20 * u)}px "Montserrat", sans-serif`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`SCENE ${String(sceneIndex + 1).padStart(2, '0')}`, W - 38 * u, barH / 2);
+      ctx.restore();
+      recordBadgeHitBox(bx, by, pillW, pillH, defText);
+    }
   }
 
   // NEW Template 10: Food & Cafe Tasting Menu (Food / Cafe / Recipe)
-  if (tpl === 'food-menu') {
+  if (tpl === 'food-menu' && showTplBadge) {
+    const defText = '☕ 오늘의 미식 기록';
+    const label = customBadgeText || defText;
     ctx.save();
-    const px = 40 * u;
-    const py = 74 * u;
+    ctx.font = `700 ${Math.round(22 * u)}px ${fonts.sub}`;
+    const pillW = Math.max(200 * u, ctx.measureText(label).width + 52 * u);
+    const pillH = 50 * u;
+    const bx = 40 * u + badgeShiftX;
+    const by = 74 * u + badgeShiftY;
+    ctx.translate(bx, by);
+    ctx.scale(badgeScale, badgeScale);
     ctx.fillStyle = 'rgba(38, 25, 16, 0.76)';
-    roundRect(ctx, px, py, 248 * u, 50 * u, 25 * u);
+    roundRect(ctx, 0, 0, pillW, pillH, 25 * u);
     ctx.fill();
     ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
     ctx.lineWidth = 2 * u;
     ctx.stroke();
     ctx.fillStyle = '#FEF3C7';
-    ctx.font = `700 ${Math.round(22 * u)}px ${fonts.sub}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('☕ 오늘의 미식 기록', px + 124 * u, py + 26 * u);
+    ctx.fillText(label, pillW / 2, pillH / 2 + 1 * u);
     ctx.restore();
+    recordBadgeHitBox(bx, by, pillW, pillH, defText);
   }
 
   // NEW Template 11: Pastel Baby & Family Diary (Baby / Parenting / Cute)
   if (tpl === 'cute-diary') {
-    ctx.save();
     const pad = 28 * u;
+    ctx.save();
     ctx.strokeStyle = 'rgba(255, 232, 220, 0.78)';
     ctx.lineWidth = 5 * u;
     roundRect(ctx, pad, pad, W - pad * 2, H - pad * 2, 34 * u);
     ctx.stroke();
-    const px = 50 * u;
-    const py = 54 * u;
-    ctx.fillStyle = 'rgba(255, 247, 242, 0.86)';
-    roundRect(ctx, px, py, 242 * u, 48 * u, 24 * u);
-    ctx.fill();
-    ctx.fillStyle = '#B45353';
-    ctx.font = `700 ${Math.round(22 * u)}px ${fonts.sub}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('✿ 소중한 성장 일기', px + 121 * u, py + 25 * u);
     ctx.restore();
+
+    if (showTplBadge) {
+      const defText = '✿ 소중한 성장 일기';
+      const label = customBadgeText || defText;
+      ctx.save();
+      ctx.font = `700 ${Math.round(22 * u)}px ${fonts.sub}`;
+      const pillW = Math.max(200 * u, ctx.measureText(label).width + 52 * u);
+      const pillH = 48 * u;
+      const bx = 50 * u + badgeShiftX;
+      const by = 54 * u + badgeShiftY;
+      ctx.translate(bx, by);
+      ctx.scale(badgeScale, badgeScale);
+      ctx.fillStyle = 'rgba(255, 247, 242, 0.86)';
+      roundRect(ctx, 0, 0, pillW, pillH, 24 * u);
+      ctx.fill();
+      ctx.fillStyle = '#B45353';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, pillW / 2, pillH / 2 + 1 * u);
+      ctx.restore();
+      recordBadgeHitBox(bx, by, pillW, pillH, defText);
+    }
   }
 
   // NEW Template 12: Playful Pet Moment (Cat / Dog / Pet Shorts)
-  if (tpl === 'pet-bubble') {
+  if (tpl === 'pet-bubble' && showTplBadge) {
+    const defText = '🐾 오늘의 냥멍 모먼트';
+    const label = customBadgeText || defText;
     ctx.save();
-    const px = 42 * u;
-    const py = 72 * u;
+    ctx.font = `800 ${Math.round(22 * u)}px ${fonts.sub}`;
+    const pillW = Math.max(200 * u, ctx.measureText(label).width + 48 * u);
+    const pillH = 50 * u;
+    const bx = 42 * u + badgeShiftX;
+    const by = 72 * u + badgeShiftY;
+    ctx.translate(bx, by);
+    ctx.scale(badgeScale, badgeScale);
     ctx.fillStyle = 'rgba(255, 250, 235, 0.9)';
-    roundRect(ctx, px, py, 234 * u, 50 * u, 25 * u);
+    roundRect(ctx, 0, 0, pillW, pillH, 25 * u);
     ctx.fill();
     ctx.strokeStyle = `${accent}CC`;
     ctx.lineWidth = 2.5 * u;
     ctx.stroke();
     ctx.fillStyle = '#3B2818';
-    ctx.font = `800 ${Math.round(22 * u)}px ${fonts.sub}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('🐾 오늘의 냥멍 모먼트', px + 117 * u, py + 26 * u);
+    ctx.fillText(label, pillW / 2, pillH / 2 + 1 * u);
     ctx.restore();
+    recordBadgeHitBox(bx, by, pillW, pillH, defText);
   }
 
   // NEW Template 13: YouTube Longform Documentary / Chapter (16:9 Widescreen & Info)
-  if (tpl === 'longform-docu') {
+  if (tpl === 'longform-docu' && showTplBadge) {
+    const defText = `CH.${String(sceneIndex + 1).padStart(2, '0')} · LOG`;
+    const label = customBadgeText || defText;
     ctx.save();
-    const px = 44 * u;
-    const py = 46 * u;
+    ctx.font = `700 ${Math.round(21 * u)}px "Montserrat", sans-serif`;
+    const pillW = Math.max(176 * u, ctx.measureText(label).width + 46 * u);
+    const pillH = 46 * u;
+    const bx = 44 * u + badgeShiftX;
+    const by = 46 * u + badgeShiftY;
+    ctx.translate(bx, by);
+    ctx.scale(badgeScale, badgeScale);
     ctx.fillStyle = 'rgba(12, 16, 28, 0.78)';
-    roundRect(ctx, px, py, 196 * u, 46 * u, 10 * u);
+    roundRect(ctx, 0, 0, pillW, pillH, 10 * u);
     ctx.fill();
     ctx.fillStyle = accent;
-    roundRect(ctx, px, py, 8 * u, 46 * u, 4 * u);
+    roundRect(ctx, 0, 0, 8 * u, pillH, 4 * u);
     ctx.fill();
     ctx.fillStyle = '#F8FAFC';
-    ctx.font = `700 ${Math.round(21 * u)}px "Montserrat", sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`CH.${String(sceneIndex + 1).padStart(2, '0')} · LOG`, px + 22 * u, py + 24 * u);
+    ctx.fillText(label, 22 * u, pillH / 2 + 1 * u);
     ctx.restore();
+    recordBadgeHitBox(bx, by, pillW, pillH, defText);
   }
 
   // Final screen optional brand lockup (skip on dedicated custom endcards)
@@ -1395,24 +1539,37 @@ function drawTemplateOverlay(ctx, state, scene, sceneIndex, localTime) {
     drawPriceOfferOverlay(ctx, product, accent, fonts, enterT);
   }
 
-  if (design.showSubtitles === false || scene.showSubtitle === false) {
+  if (design.showSubtitles === false || subSourceScene.showSubtitle === false) {
     return;
   }
 
   // Package C: Multi-Cue Subtitles inside a single scene (subCues override headline/subtext by localTime!)
-  let activeHeadline = scene.headline || '';
-  let activeSubtext = scene.subtext || '';
+  let activeHeadline = subSourceScene.headline || '';
+  let activeSubtext = subSourceScene.subtext || '';
   let cueAnimLocalTime = localTime;
-  const subCues = Array.isArray(scene.subCues) ? scene.subCues : [];
+  const subCues = Array.isArray(subSourceScene.subCues) ? subSourceScene.subCues : [];
   if (subCues.length > 0) {
-    const matched = subCues.find(
-      (c) => localTime >= (Number(c.start) || 0) && localTime <= (Number(c.end) || sceneDur)
-    ) || subCues[subCues.length - 1];
-    activeHeadline = (matched?.text || '').trim() || scene.headline || '';
-    activeSubtext = (matched?.subtext && String(matched.subtext).trim()) ? matched.subtext : (scene.subtext || '');
-    cueAnimLocalTime = Math.max(0, localTime - (Number(matched?.start) || 0));
+    if (isLinkedContinuation) {
+      const lastCue = subCues[subCues.length - 1];
+      activeHeadline = (lastCue?.text || '').trim() || subSourceScene.headline || '';
+      activeSubtext =
+        lastCue?.subtext && String(lastCue.subtext).trim()
+          ? lastCue.subtext
+          : subSourceScene.subtext || '';
+    } else {
+      const matched =
+        subCues.find(
+          (c) => localTime >= (Number(c.start) || 0) && localTime <= (Number(c.end) || sceneDur)
+        ) || subCues[subCues.length - 1];
+      activeHeadline = (matched?.text || '').trim() || subSourceScene.headline || '';
+      activeSubtext =
+        matched?.subtext && String(matched.subtext).trim()
+          ? matched.subtext
+          : subSourceScene.subtext || '';
+      cueAnimLocalTime = Math.max(0, localTime - (Number(matched?.start) || 0));
+    }
   }
-  const activeSceneForSub = { ...scene, headline: activeHeadline, subtext: activeSubtext };
+  const activeSceneForSub = { ...subSourceScene, headline: activeHeadline, subtext: activeSubtext };
 
   // Compute Subtitle Entrance Animation parameters (honoring user subtitleAnimSpeed!)
   const animSpeed = clamp(Number(design.subtitleAnimSpeed) || 1.0, 0.4, 2.5);
@@ -1427,27 +1584,32 @@ function drawTemplateOverlay(ctx, state, scene, sceneIndex, localTime) {
   let animScale = 1;
   let revealRatio = 1;
 
-  if (subtitleAnim === 'fade-up') {
-    const fadeIn = clamp(animTime / 0.36, 0, 1);
-    const fadeOut = subtitleStyle === 'editorial' ? clamp((sceneDur - localTime) / 0.28, 0, 1) : 1;
-    animAlpha = Math.min(fadeIn, fadeOut);
-    animDY = (1 - easeOutCubic(fadeIn)) * (subtitleStyle === 'editorial' ? 22 : 44) * u;
-  } else if (subtitleAnim === 'pop') {
-    const p = clamp(animTime / 0.34, 0, 1);
-    animAlpha = clamp(animTime / 0.16, 0, 1);
-    animScale = 0.72 + 0.28 * easeOutBack(p);
-  } else if (subtitleAnim === 'slide-left') {
-    const p = clamp(animTime / 0.36, 0, 1);
-    animAlpha = clamp(animTime / 0.2, 0, 1);
-    animDX = (1 - easeOutCubic(p)) * 120 * u;
-  } else if (subtitleAnim === 'type-reveal') {
-    animAlpha = clamp(animTime / 0.12, 0, 1);
-    revealRatio = clamp(animTime / Math.min(0.85, sceneDur * 0.45), 0.05, 1);
+  if (!isLinkedContinuation) {
+    if (subtitleAnim === 'fade-up') {
+      const fadeIn = clamp(animTime / 0.36, 0, 1);
+      const fadeOut =
+        subtitleStyle === 'editorial' && !nextContinuesSubtitle
+          ? clamp((sceneDur - localTime) / 0.28, 0, 1)
+          : 1;
+      animAlpha = Math.min(fadeIn, fadeOut);
+      animDY = (1 - easeOutCubic(fadeIn)) * (subtitleStyle === 'editorial' ? 22 : 44) * u;
+    } else if (subtitleAnim === 'pop') {
+      const p = clamp(animTime / 0.34, 0, 1);
+      animAlpha = clamp(animTime / 0.16, 0, 1);
+      animScale = 0.72 + 0.28 * easeOutBack(p);
+    } else if (subtitleAnim === 'slide-left') {
+      const p = clamp(animTime / 0.36, 0, 1);
+      animAlpha = clamp(animTime / 0.2, 0, 1);
+      animDX = (1 - easeOutCubic(p)) * 120 * u;
+    } else if (subtitleAnim === 'type-reveal') {
+      animAlpha = clamp(animTime / 0.12, 0, 1);
+      revealRatio = clamp(animTime / Math.min(0.85, sceneDur * 0.45), 0.05, 1);
+    }
   }
 
   const isEditorial = subtitleStyle === 'editorial';
   const anchorY = computeSubtitleAnchorY(H, subtitlePos, subtitleOffsetY, isFinalScene && tpl === 'luxury-dark', isEditorial);
-  const badgeText = scene.badge || '';
+  const badgeText = subSourceScene.badge || '';
 
   // --- STYLE 1: Luxury Editorial (Chanel / Dior minimalist typography — honors subtitlePos, offsetY, weight, lineSpacing, fontPreset!) ---
   if (subtitleStyle === 'editorial') {

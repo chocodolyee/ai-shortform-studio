@@ -11,6 +11,7 @@ const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const SIG_SALT = 'AISP_2026_ATELIER_PRO_V1_9F4C';
 
 export const FREE_TEMPLATES = new Set([
+  'none',
   'youtube-vlog',
   'cinema-film',
   'clean-lookbook',

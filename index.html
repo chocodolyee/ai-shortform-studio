@@ -699,6 +699,18 @@
               <button type="button" class="template-cat-btn" data-tpl-cat="commerce" role="tab" aria-selected="false">쇼핑·운동</button>
             </div>
             <div class="template-grid" id="templateGrid">
+              <!-- 템플릿 없음 (원본 직접 제작) -->
+              <button class="template-card" data-template="none" data-categories="all,vlog,food,cute,beauty,info,commerce">
+                <div class="tpl-preview tpl-none">
+                  <span class="tpl-tag">NONE</span>
+                  <strong>원본 그대로</strong>
+                </div>
+                <div class="tpl-info">
+                  <h3>⬜ 템플릿 없음 (원본 직접)</h3>
+                  <p>배지·프레임·효과 없이 내 영상/사진 그대로 시작</p>
+                </div>
+              </button>
+
               <!-- 브이로그 · 여행 -->
               <button class="template-card" data-template="youtube-vlog" data-categories="vlog,food,info">
                 <div class="tpl-preview tpl-vlog">
@@ -847,6 +859,18 @@
                   <p>빠른 줌인·대각선 와이프·형광 포인트 자막</p>
                 </div>
               </button>
+            </div>
+
+            <div class="template-badge-control-box" id="templateBadgeControlBox">
+              <div class="template-badge-control-head">
+                <label class="checkbox-label" style="font-size:11.5px;font-weight:700;gap:6px;">
+                  <input type="checkbox" id="chkShowTemplateBadge" checked />
+                  <span>상단 템플릿 배지 표시 (예: 오늘의 미식)</span>
+                </label>
+                <button id="btnResetTemplateBadge" type="button" class="btn btn-ghost btn-xs" title="배지 위치·크기·문구를 기본값으로 되돌립니다">↺ 초기화</button>
+              </div>
+              <input id="templateBadgeText" type="text" placeholder="직접 입력 (비우면 템플릿 기본 문구)" />
+              <div class="hint" style="margin:2px 0 0;font-size:10.5px;">💡 캔버스에서 배지 드래그=이동 · 우하단 핸들=크기 · 더블클릭=문구 수정 · ✕=숨기기</div>
             </div>
           </div>
 
@@ -1461,6 +1485,18 @@
               </button>
             </div>
 
+            <div class="template-badge-control-box" id="templateBadgeControlBox">
+              <div class="template-badge-control-head">
+                <label class="checkbox-label" style="font-size:11.5px;font-weight:700;gap:6px;">
+                  <input type="checkbox" id="chkShowTemplateBadge" checked />
+                  <span>상단 템플릿 배지 표시 (예: 오늘의 미식)</span>
+                </label>
+                <button id="btnResetTemplateBadge" type="button" class="btn btn-ghost btn-xs" title="배지 위치·크기·문구를 기본값으로 되돌립니다">↺ 초기화</button>
+              </div>
+              <input id="templateBadgeText" type="text" placeholder="직접 입력 (비우면 템플릿 기본 문구)" />
+              <div class="hint" style="margin:2px 0 0;font-size:10.5px;">💡 캔버스에서 배지 드래그=이동 · 우하단 핸들=크기 · 더블클릭=문구 수정 · ✕=숨기기</div>
+            </div>
+
             <!-- SUB-PANEL A: Talking Circular Avatar Controls -->
             <div id="avatarTalkingControls" class="form-grid" style="margin-top:12px;">
               <div class="field">
@@ -1674,6 +1710,7 @@
               <div class="subtitle-action-bar">
                 <button id="btnAddSubtitle" type="button" class="btn btn-primary btn-xs" title="현재 컷에 자막을 켜고 바로 입력합니다">＋ 자막 넣기</button>
                 <button id="btnRemoveSubtitle" type="button" class="btn btn-ghost btn-xs" title="현재 컷의 자막만 화면에서 뺍니다 (다시 넣기 가능)">− 빼기</button>
+                <button id="btnToggleLinkSubtitlePrev" type="button" class="btn btn-ghost btn-xs" title="앞 컷의 자막을 재등장 모션 없이 이 컷까지 그대로 유지합니다">🔗 앞 컷 자막 유지</button>
                 <button id="btnAutoSttScene" type="button" class="btn btn-accent btn-xs hidden" style="white-space:nowrap;" title="이 컷의 영상 음성을 Gemini AI가 받아써서 타임코드 자막으로 자동 생성">🤖 AI 자막</button>
                 <label class="checkbox-label" style="font-size:11px;gap:4px;margin-left:auto;" title="영상 전체 컷의 자막을 한 번에 켜거나 끕니다">
                   <input type="checkbox" id="chkShowSubtitles" checked />
@@ -1891,8 +1928,11 @@
 
                   <div class="field">
                     <div class="field-label-row">
-                      <label for="subtitleAnim">자막 등장 모션</label>
-                      <button type="button" class="micro-toggle" data-detail="subtitleAnim" title="모션 속도 슬라이더">속도</button>
+                      <label for="subtitleAnim">이 컷 자막 등장 모션</label>
+                      <div style="display:flex;align-items:center;gap:4px;">
+                        <button id="btnApplySubtitleAnimAll" type="button" class="micro-toggle" title="이 자막 등장 모션을 모든 컷에 한 번에 적용합니다">전체 적용</button>
+                        <button type="button" class="micro-toggle" data-detail="subtitleAnim" title="모션 속도 슬라이더">속도</button>
+                      </div>
                     </div>
                     <select id="subtitleAnim" data-detail-trigger="subtitleAnim">
                       <option value="fade-up" selected>부드럽게 위로 페이드인</option>
@@ -2185,6 +2225,7 @@
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>
                 분할 (S)
               </button>
+              <button id="btnMergeSceneBottom" type="button" class="btn btn-outline btn-xs" title="같은 소재 컷은 하나로 합치고, 다른 소재 컷은 자막을 끊김 없이 연결합니다">🔗 합치기/연결</button>
               <button id="btnFreezeFrameBottom" type="button" class="btn btn-outline btn-xs" title="지금 보이는 순간을 2초 정지화면 컷으로 바로 뒤에 삽입합니다 (하이라이트 강조)">❄️ 정지컷</button>
               <button id="btnAutoJumpCut" type="button" class="btn btn-accent btn-xs" title="말 없는 구간·앞뒤 지루한 공백을 자동으로 감지해 깔끔하게 컷편집">🔇 무음컷</button>
               <button id="btnSeamInspector" type="button" class="btn btn-outline btn-xs" title="앞 컷 끝 3프레임 ↔ 뒤 컷 시작 3프레임을 나란히 보며 스냅 2연타·끊김을 0.05초 단위로 미세 조정합니다">✂️ 컷경계 검수</button>
@@ -2712,6 +2753,13 @@
         </div>
         <button id="btnCloseTopicWizard" type="button" class="btn btn-ghost btn-sm" aria-label="주제 선택 닫기">✕</button>
       </div>
+      <div class="wizard-blank-strip">
+        <div class="wizard-blank-copy">
+          <strong>템플릿 없이 백지에서 바로 시작할 수도 있어요</strong>
+          <span>배지·프레임·기본 BGM 없이 내 영상·사진과 자막만으로 깔끔하게 제작합니다.</span>
+        </div>
+        <button id="btnWizardStartBlank" type="button" class="btn btn-primary btn-sm">⬜ 템플릿 없이 처음부터 시작하기</button>
+      </div>
       <div class="wizard-ai-strip" role="region" aria-label="Gemini와 Google Flow로 AI 소재 만들기">
         <div class="wizard-ai-copy">
           <span class="wizard-ai-badge">✨ Gemini · Google Flow 무료 AI 연동</span>
@@ -2725,7 +2773,13 @@
       </div>
       <div id="topicWizardGrid" class="topic-wizard-grid"></div>
       <div class="topic-wizard-footer">
-        <span class="hint" style="margin:0;">언제든 왼쪽 위 <strong>현재 주제 버튼(예: 여행 브이로그)</strong>에서 바꿀 수 있어요.</span>
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <label class="checkbox-label" style="font-size:11.5px;gap:5px;margin:0;">
+            <input type="checkbox" id="chkStartBlankDefault" />
+            <span>다음부터 빈 화면으로 바로 시작</span>
+          </label>
+          <span class="hint" style="margin:0;">언제든 왼쪽 위 <strong>현재 주제 버튼</strong>에서 바꿀 수 있어요.</span>
+        </div>
         <div style="display:flex;gap:6px;">
           <button id="btnWizardResumeAutoSave" type="button" class="btn btn-accent btn-sm hidden">이전 작업 이어하기</button>
           <button id="btnWizardSkip" type="button" class="btn btn-ghost btn-sm">바로 편집 화면으로</button>
