@@ -630,7 +630,7 @@ function drawImageWithMotion(ctx, imgObjOrAssets, sceneOrAssetId, progress, loca
   const effectiveDesign = isBaseVideo ? { ...design, multiAngle: false } : design;
   const effectiveMotion = isBaseVideo && motion === 'multi-angle' ? 'static' : motion;
 
-  const { scale, offsetX, offsetY, tiltDeg, angleCutPulse, shotIdx } = computeCameraTransform(
+  let { scale, offsetX, offsetY, tiltDeg, angleCutPulse, shotIdx } = computeCameraTransform(
     progress,
     localTime,
     effectiveMotion,
@@ -638,6 +638,9 @@ function drawImageWithMotion(ctx, imgObjOrAssets, sceneOrAssetId, progress, loca
     effectiveDesign,
     hasMultipleRealPhotos
   );
+  if (sceneObj?.isEndcard) {
+    scale *= 1 + clamp(progress, 0, 1) * 0.045;
+  }
 
   if (!isBaseVideo && assets.length > 0 && (design.multiAngle || motion === 'multi-angle') && hasMultipleRealPhotos) {
     const activeIdx = (baseIdx + shotIdx) % assets.length;
@@ -1080,7 +1083,7 @@ function drawPriceOfferOverlay(ctx, product, accentColor, fonts, enterT) {
   ctx.restore();
 }
 
-function drawCtaButton(ctx, text, accentColor, fonts, localTime, enterT) {
+function drawCtaButton(ctx, text, accentColor, fonts, localTime, enterT, posYPct = 81) {
   if (!text) return;
   const W = ctx.canvas.width || WIDTH;
   const H = ctx.canvas.height || HEIGHT;
@@ -1088,7 +1091,7 @@ function drawCtaButton(ctx, text, accentColor, fonts, localTime, enterT) {
   const pulse = 1 + Math.sin(localTime * 8) * 0.035;
   const scale = easeOutBack(enterT) * pulse;
   const cx = W / 2;
-  const cy = H * 0.81;
+  const cy = H * clamp((Number(posYPct ?? 81) || 81) / 100, 0.12, 0.92);
 
   ctx.save();
   ctx.translate(cx, cy);
@@ -1121,9 +1124,13 @@ function hexToRgbTuple(hex, fallback = [11, 13, 20]) {
   return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 }
 
-function resolveSubtitleStyle(design) {
-  // v2.14: Clean text-only is the default unless user explicitly turns ON subtitleBoxEnabled
-  if (!design.subtitleBoxEnabled) {
+function resolveSubtitleStyle(design, scene = null) {
+  // v2.14+: Per-cut override takes priority; falls back to global design.subtitleBoxEnabled
+  const boxEnabled =
+    scene && typeof scene.subtitleBoxEnabled === 'boolean'
+      ? scene.subtitleBoxEnabled
+      : Boolean(design.subtitleBoxEnabled);
+  if (!boxEnabled) {
     return design.subtitleStyle === 'editorial' ? 'editorial' : 'clean-text';
   }
   const shape = design.subtitleBoxShape || 'rounded';
@@ -1176,7 +1183,7 @@ function drawTemplateOverlay(ctx, state, scene, sceneIndex, localTime) {
       ? Number(subSourceScene.subtitleOffsetY)
       : Number(design.subtitleOffsetY || 0);
   const subtitleShiftX = ((Number(subSourceScene.subtitleOffsetX) || 0) / 100) * W;
-  const subtitleStyle = resolveSubtitleStyle(design);
+  const subtitleStyle = resolveSubtitleStyle(design, subSourceScene);
   const subtitleAnim =
     subSourceScene.subtitleAnim && subSourceScene.subtitleAnim !== 'inherit'
       ? subSourceScene.subtitleAnim
@@ -1847,7 +1854,7 @@ function drawTemplateOverlay(ctx, state, scene, sceneIndex, localTime) {
   ctx.restore();
 
   if (shouldShowEndingCtaHere && design.showEndingPill !== false && tpl !== 'luxury-dark') {
-    drawCtaButton(ctx, product.cta, accent, fonts, localTime, enterT);
+    drawCtaButton(ctx, product.cta, accent, fonts, localTime, enterT, design.endingCtaPosY ?? 81);
   }
 }
 
@@ -2031,18 +2038,35 @@ export function renderFrame(ctx, state, timeSec, forcePlaying = false) {
     cutPulse = drawImageWithMotion(ctx, state.assets, scene, localProgress, localTime, scene.motion, index, state.design, isPlaying, previewRate);
     ctx.restore();
   } else if (transT < 1 && prevScene && transition === 'whip-blur') {
-    // Silky 60fps directional whip-pan with subtle kinetic stretch & motion sheen (NO CPU blur stutter!)
+    // One-take directional whip-pan with 3-tap horizontal smear + kinetic stretch (0 CPU filter stutter)
     const p = easeOutQuint(transT);
-    const speedPeak = Math.sin(p * Math.PI); // peaks at mid-transition
+    const speedPeak = Math.sin(p * Math.PI);
+    const stretchX = 1 + speedPeak * 0.1;
+    const smearPx = 28 * speedPeak;
+    const drawSmeared = (drawFn, baseAlpha) => {
+      const taps = smearPx > 1.5 ? [-smearPx, 0, smearPx] : [0];
+      const weights = taps.length === 3 ? [0.24, 0.52, 0.24] : [1.0];
+      for (let i = 0; i < taps.length; i++) {
+        ctx.save();
+        ctx.translate(W / 2 + taps[i], H / 2);
+        ctx.scale(stretchX, 1);
+        ctx.translate(-W / 2, -H / 2);
+        ctx.globalAlpha = clamp(baseAlpha * weights[i] * (taps.length === 3 ? 1.15 : 1), 0, 1);
+        drawFn();
+        ctx.restore();
+      }
+    };
+
     ctx.save();
     ctx.translate(-p * W * 0.85, 0);
-    ctx.globalAlpha = 1 - p * 0.85;
-    drawOutgoingForTransition(ctx, state, prevScene, index - 1, isPlaying);
+    drawSmeared(() => drawOutgoingForTransition(ctx, state, prevScene, index - 1, isPlaying), 1 - p * 0.85);
     ctx.restore();
 
     ctx.save();
     ctx.translate((1 - p) * W, 0);
-    cutPulse = drawImageWithMotion(ctx, state.assets, scene, localProgress, localTime, scene.motion, index, state.design, isPlaying, previewRate);
+    drawSmeared(() => {
+      cutPulse = drawImageWithMotion(ctx, state.assets, scene, localProgress, localTime, scene.motion, index, state.design, isPlaying, previewRate);
+    }, 1);
     ctx.restore();
 
     if (speedPeak > 0.05) {
@@ -2052,6 +2076,38 @@ export function renderFrame(ctx, state, timeSec, forcePlaying = false) {
       streak.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = streak;
       ctx.fillRect(0, 0, W, H);
+    }
+  } else if (transT < 1 && prevScene && transition === 'whip-zoom') {
+    // One-take zoom-through blur: aggressive outgoing zoom (1.0 -> 1.32) with 2-tap radial smear + incoming snap (1.28 -> 1.0)
+    const p = easeInOutCubic(transT);
+    const speedPeak = Math.sin(p * Math.PI);
+    const outS = 1 + p * 0.32;
+    const outAlpha = 1 - p;
+
+    const outTaps = speedPeak > 0.12 ? [outS * 0.96, outS] : [outS];
+    const outWeights = outTaps.length === 2 ? [0.38, 0.68] : [1.0];
+    for (let i = 0; i < outTaps.length; i++) {
+      ctx.save();
+      ctx.translate(W / 2, H / 2);
+      ctx.scale(outTaps[i], outTaps[i]);
+      ctx.translate(-W / 2, -H / 2);
+      ctx.globalAlpha = clamp(outAlpha * outWeights[i], 0, 1);
+      drawOutgoingForTransition(ctx, state, prevScene, index - 1, isPlaying);
+      ctx.restore();
+    }
+
+    const inS = 1.28 - 0.28 * p;
+    const inAlpha = clamp(p * 1.18, 0, 1);
+    const inTaps = speedPeak > 0.12 ? [inS * 1.04, inS] : [inS];
+    const inWeights = inTaps.length === 2 ? [0.35, 0.72] : [1.0];
+    for (let i = 0; i < inTaps.length; i++) {
+      ctx.save();
+      ctx.translate(W / 2, H / 2);
+      ctx.scale(inTaps[i], inTaps[i]);
+      ctx.translate(-W / 2, -H / 2);
+      ctx.globalAlpha = clamp(inAlpha * inWeights[i], 0, 1);
+      cutPulse = drawImageWithMotion(ctx, state.assets, scene, localProgress, localTime, scene.motion, index, state.design, isPlaying, previewRate);
+      ctx.restore();
     }
   } else if (transT < 1 && prevScene && transition === 'zoom') {
     // Smooth zoom-through crossfade: outgoing gently zooms in + fades out, incoming eases smoothly from 1.14 -> 1.0
@@ -2302,4 +2358,11 @@ function drawCornerWatermarkCover(ctx, state) {
   ctx.font = `600 ${Math.round(15 * u)}px ${fonts.badge}`;
   ctx.fillText('OFFICIAL', bx + 74 * u, by + 54 * u);
   ctx.restore();
+}
+
+export function splitFeatures(raw) {
+  return String(raw || '')
+    .split(/(?:\r?\n)+|(?<!\d),+|,+(?!\d)/)
+    .map((s) => s.trim())
+    .filter(Boolean);
 }

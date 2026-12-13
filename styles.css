@@ -7639,5 +7639,327 @@ html.large-text-mode .capture-rec-desc {
   color: #fca5a5;
 }
 
+/* ============================================================================
+   CHALKIP UX POLISH (Prompt 3: Narration Sync, Flow Cut Copy, Relink, 1280-1440px)
+   ============================================================================ */
+
+/* [1] Narration mismatch notice bar */
+.narration-mismatch-bar {
+  margin-top: 5px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.12);
+  color: #b45309;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+[data-studio-theme="obsidian-cinema"] .narration-mismatch-bar,
+[data-studio-theme="midnight-cinema"] .narration-mismatch-bar {
+  color: #fde68a;
+}
+
+/* [3] Flow per-cut copy buttons */
+.flow-percut-copy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+.flow-percut-copy-title {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--text-sub);
+  margin-bottom: 2px;
+}
+.flow-percut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+}
+.flow-percut-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.flow-percut-info strong {
+  font-size: 11px;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.flow-percut-info span {
+  font-size: 10px;
+  color: var(--text-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* [6] Project Save Notice & Missing Media Relink Modal */
+.save-notice-alert {
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.12);
+  color: var(--text-main);
+}
+.relink-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.relink-file-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+}
+.relink-file-row.is-linked {
+  border-color: rgba(34, 197, 94, 0.45);
+  background: rgba(34, 197, 94, 0.08);
+}
+.relink-file-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.relink-file-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-main);
+  word-break: break-all;
+}
+.relink-file-sub {
+  font-size: 10.5px;
+  color: var(--text-sub);
+}
+
+/* [5] Narrow-screen layout discipline (1280px, 1366px, 1440px — zero clipping or overlap) */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  overflow: visible;
+}
+.top-left {
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 7px;
+  overflow: visible;
+}
+.brand-area {
+  flex-shrink: 0;
+}
+.brand-title-wrap {
+  flex-shrink: 0;
+  min-width: auto;
+}
+.brand-area h1 {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.pro-tag {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.topic-pill-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.project-pill,
+.project-pill-btn {
+  flex-shrink: 0;
+  overflow: visible;
+  white-space: nowrap;
+}
+.top-center {
+  flex-shrink: 0;
+}
+.topbar-actions {
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 5px;
+}
+.topbar-actions > * {
+  flex-shrink: 0;
+}
+
+/* Ensure "AI 영상 (Flow)" never truncates with ellipsis */
+.source-mode-tabs {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.78fr) minmax(0, 1.22fr);
+  gap: 2px;
+  padding: 2px;
+}
+.source-mode-btn {
+  font-size: 10.5px;
+  padding: 6px 2px;
+  letter-spacing: -0.02em;
+  text-overflow: clip;
+}
+
+/* Prevent audio tab buttons and BGM fade-out sliders from overflowing right panel */
+.field-row {
+  min-width: 0;
+}
+.field-row > * {
+  min-width: 0;
+}
+.free-tts-box .field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.free-tts-box .field-row .btn.full-width {
+  flex: 1 1 150px;
+  min-width: 0;
+  white-space: normal;
+  height: auto;
+  min-height: 30px;
+  padding: 5px 8px;
+  line-height: 1.25;
+}
+.free-tts-box .field-row #btnBrowserTtsPreview {
+  flex: 0 0 auto;
+}
+#pane-audio .field-row label {
+  font-size: 10.5px;
+  white-space: normal;
+  line-height: 1.25;
+}
+#pane-audio input[type="range"] {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 1480px) {
+  .topbar {
+    padding: 0 10px;
+    gap: 6px;
+  }
+  .top-left {
+    gap: 5px;
+  }
+  .topbar-actions {
+    gap: 4px;
+  }
+  .topbar .btn-sm {
+    padding: 0 7px;
+    font-size: 11px;
+    gap: 3px;
+  }
+  .topbar .btn-icon {
+    width: 28px;
+    height: 28px;
+  }
+  .seg-btn {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+  .project-pill,
+  .project-pill-btn {
+    padding: 2px 7px;
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 1380px) {
+  .topbar {
+    padding: 0 8px;
+    gap: 4px;
+  }
+  .top-left {
+    gap: 4px;
+  }
+  .brand-badge {
+    width: 24px;
+    height: 24px;
+    font-size: 10px;
+  }
+  .brand-area h1 {
+    font-size: 12px;
+    gap: 3px;
+  }
+  .brand-area h1 > span:nth-child(2) {
+    display: none;
+  }
+  .pro-tag {
+    font-size: 9px;
+    padding: 1px 4px;
+  }
+  .topbar .divider-v {
+    display: none;
+  }
+  .topic-pill-btn {
+    padding: 0 6px !important;
+    font-size: 10.5px !important;
+    max-width: 120px;
+  }
+  .topic-pill-btn #currentTopicLabel {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .project-pill,
+  .project-pill-btn {
+    padding: 2px 6px;
+    font-size: 10.5px;
+    gap: 4px;
+  }
+  .autosave-pill {
+    font-size: 10.5px !important;
+  }
+  .seg-btn {
+    padding: 3px 7px;
+    font-size: 10.5px;
+  }
+  .topbar-actions {
+    gap: 3px;
+  }
+  .topbar .btn-sm {
+    padding: 0 6px;
+    font-size: 10.5px;
+    height: 28px;
+  }
+  .topbar .btn-icon {
+    width: 26px;
+    height: 26px;
+  }
+  #pane-audio .field-row {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+}
+
+
 
 

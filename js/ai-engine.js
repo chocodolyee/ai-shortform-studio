@@ -274,7 +274,7 @@ export async function generateGeminiReelsPlan(product, assets, settings) {
   for (const ver of ['v1', 'v1beta']) {
     if (rawText) break;
     try {
-      const interactionsUrl = `https://generativelanguage.googleapis.com/${ver}/interactions?key=${encodeURIComponent(apiKey)}`;
+      const interactionsUrl = `https://generativelanguage.googleapis.com/${ver}/interactions`;
       const contentParts = [{ type: 'text', text: prompt }];
       for (const img of resizedImages) {
         contentParts.push({
@@ -286,7 +286,7 @@ export async function generateGeminiReelsPlan(product, assets, settings) {
 
       const res = await fetch(interactionsUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({
           model,
           input: [{ type: 'user_input', content: contentParts }],
@@ -315,7 +315,7 @@ export async function generateGeminiReelsPlan(product, assets, settings) {
 
   // Attempt 3: v1beta generateContent fallback
   if (!rawText) {
-    const fallbackUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const fallbackUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     const gcParts = [{ text: prompt }];
     for (const img of resizedImages) {
       gcParts.push({
@@ -328,7 +328,7 @@ export async function generateGeminiReelsPlan(product, assets, settings) {
 
     const res2 = await fetch(fallbackUrl, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
         contents: [{ parts: gcParts }],
         generationConfig: {
@@ -571,10 +571,10 @@ export async function generateAutoSubtitlesFromWav(wavBase64, clipDurationSec, s
   const errors = [];
   for (const model of models) {
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
       const resp = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({
           contents: [
             {
@@ -655,10 +655,10 @@ export async function generateAiThumbnailCopies({ product, scenes, themeLabel, g
   const errors = [];
   for (const model of models) {
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
       const resp = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({
           contents: [{ parts }],
           generationConfig: { temperature: 0.7 },
@@ -875,10 +875,10 @@ export async function generateNanoBananaImage({ apiKey, prompt, aspectRatio = '9
       if (refMatch) {
         parts.push({ inlineData: { mimeType: refMatch[1], data: refMatch[2] } });
       }
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
       const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({
           contents: [{ parts }],
           generationConfig: {
@@ -964,10 +964,10 @@ async function translateConceptToEnglish({ concept = '', artStyle = 'realistic',
   // If user already has a Free Gemini API key, use free Gemini Text to translate concisely in <1s
   if (apiKey && String(apiKey).trim()) {
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
       const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey.trim() },
         body: JSON.stringify({
           contents: [{ parts: [{ text: `Translate this Korean visual concept into one very short English image prompt (max 14 words, no quotes, no explanation): ${raw}` }] }],
           generationConfig: { temperature: 0.3, maxOutputTokens: 45 },

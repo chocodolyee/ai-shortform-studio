@@ -365,7 +365,137 @@ async function renderOfflineAudioMixCore({ state, audioEngine, baseTotalSec, out
   }
 }
 
-async function renderOfflineAudioMix({ state, audioEngine, baseTotalSec, exportSpeed = 1.0, audioSpeedMode = 'bgm-keep' }) {
+function measureIntegratedLufs(buffer) {
+  if (!buffer || !buffer.numberOfChannels || !buffer.length) return -Infinity;
+  const nCh = Math.min(2, buffer.numberOfChannels);
+  const len = buffer.length;
+  const sr = buffer.sampleRate || AUDIO_SAMPLE_RATE;
+
+  // ITU-R BS.1770-4 K-weighting biquads (48 kHz standard coefficients)
+  const kChannels = [];
+  for (let c = 0; c < nCh; c++) {
+    const src = buffer.getChannelData(c);
+    const out = new Float32Array(len);
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    let p1 = 0, p2 = 0, q1 = 0, q2 = 0;
+    for (let i = 0; i < len; i++) {
+      const x0 = src[i];
+      // Stage 1: pre-filter high-shelf (+4 dB)
+      const s1 =
+        1.53512485958697 * x0 +
+        -2.69169618940638 * x1 +
+        1.19839281085285 * x2 -
+        -1.69065929318241 * y1 -
+        0.73248077421585 * y2;
+      x2 = x1; x1 = x0; y2 = y1; y1 = s1;
+      // Stage 2: RLB high-pass
+      const s2 =
+        s1 - 2.0 * p1 + p2 -
+        -1.99004745483398 * q1 -
+        0.99007225036621 * q2;
+      p2 = p1; p1 = s1; q2 = q1; q1 = s2;
+      out[i] = s2;
+    }
+    kChannels.push(out);
+  }
+
+  const blockSamples = Math.max(1, Math.round(sr * 0.4));
+  const hopSamples = Math.max(1, Math.round(sr * 0.1));
+  const blockEnergies = [];
+
+  if (len <= blockSamples) {
+    let z = 0;
+    for (let c = 0; c < nCh; c++) {
+      const ch = kChannels[c];
+      let sum = 0;
+      for (let i = 0; i < len; i++) sum += ch[i] * ch[i];
+      z += sum / len;
+    }
+    if (z <= 1e-12) return -Infinity;
+    return -0.691 + 10 * Math.log10(z);
+  }
+
+  for (let start = 0; start + blockSamples <= len; start += hopSamples) {
+    let z = 0;
+    for (let c = 0; c < nCh; c++) {
+      const ch = kChannels[c];
+      let sum = 0;
+      const end = start + blockSamples;
+      for (let i = start; i < end; i++) sum += ch[i] * ch[i];
+      z += sum / blockSamples;
+    }
+    const lBlock = z > 1e-12 ? -0.691 + 10 * Math.log10(z) : -Infinity;
+    if (lBlock > -70) {
+      blockEnergies.push({ z, l: lBlock });
+    }
+  }
+  if (!blockEnergies.length) return -Infinity;
+
+  let absMeanZ = 0;
+  for (const b of blockEnergies) absMeanZ += b.z;
+  absMeanZ /= blockEnergies.length;
+  const relThreshold = -0.691 + 10 * Math.log10(Math.max(1e-12, absMeanZ)) - 10;
+
+  let gatedSum = 0;
+  let gatedCount = 0;
+  for (const b of blockEnergies) {
+    if (b.l > relThreshold) {
+      gatedSum += b.z;
+      gatedCount++;
+    }
+  }
+  const finalZ = gatedCount > 0 ? gatedSum / gatedCount : absMeanZ;
+  if (finalZ <= 1e-12) return -Infinity;
+  return -0.691 + 10 * Math.log10(finalZ);
+}
+
+function applyGainAndTruePeakLimiter(buffer, gain, ceilingDb = -1.0) {
+  const nCh = buffer.numberOfChannels;
+  const len = buffer.length;
+  // Slightly conservative ceiling (-1.05 dB) leaves margin for inter-sample true peaks (<= -1.0 dBTP)
+  const ceiling = Math.pow(10, (ceilingDb - 0.05) / 20);
+  const kneeStart = Math.pow(10, (ceilingDb - 1.4) / 20);
+  const head = Math.max(1e-4, ceiling - kneeStart);
+
+  for (let c = 0; c < nCh; c++) {
+    const ch = buffer.getChannelData(c);
+    for (let i = 0; i < len; i++) {
+      let s = ch[i] * gain;
+      const a = Math.abs(s);
+      if (a > kneeStart) {
+        s = Math.sign(s) * (kneeStart + head * Math.tanh((a - kneeStart) / head));
+      }
+      ch[i] = clampNum(s, -ceiling, ceiling);
+    }
+  }
+}
+
+export function masterAudioBufferForReels(buffer, targetLufs = -14.0, ceilingDb = -1.0) {
+  if (!buffer || !buffer.numberOfChannels || !buffer.length) return buffer;
+  const measured = measureIntegratedLufs(buffer);
+  if (!Number.isFinite(measured) || measured <= -68) return buffer;
+
+  // Allow up to +24 dB boost (gain 16x) so quiet mixes (-30..-38 LUFS) actually reach -14 LUFS
+  const gain1 = clampNum(Math.pow(10, (targetLufs - measured) / 20), 0.2, 16.0);
+  applyGainAndTruePeakLimiter(buffer, gain1, ceilingDb);
+
+  // Quick 2nd-pass trim in case peak limiting pulled integrated loudness slightly below target
+  const after1 = measureIntegratedLufs(buffer);
+  if (Number.isFinite(after1) && after1 < targetLufs - 0.6) {
+    const gain2 = clampNum(Math.pow(10, (targetLufs - after1) / 20), 1.0, 2.0);
+    applyGainAndTruePeakLimiter(buffer, gain2, ceilingDb);
+  }
+  return buffer;
+}
+
+async function renderOfflineAudioMix({
+  state,
+  audioEngine,
+  baseTotalSec,
+  exportSpeed = 1.0,
+  audioSpeedMode = 'bgm-keep',
+  autoLoudness = null,
+}) {
   const safeSpeed = clampNum(Number(exportSpeed) || 1.0, 0.1, 8.0);
   const outputTotalSec = baseTotalSec / safeSpeed;
   const outLength = Math.max(1, Math.ceil(outputTotalSec * AUDIO_SAMPLE_RATE));
@@ -375,6 +505,7 @@ async function renderOfflineAudioMix({ state, audioEngine, baseTotalSec, exportS
     return silentCtx.createBuffer(2, outLength, AUDIO_SAMPLE_RATE);
   }
 
+  let mixBuffer;
   if (audioSpeedMode === 'all-speed' && Math.abs(safeSpeed - 1.0) >= 0.001) {
     const baseMix = await renderOfflineAudioMixCore({
       state,
@@ -389,16 +520,22 @@ async function renderOfflineAudioMix({ state, audioEngine, baseTotalSec, exportS
     src.playbackRate.value = safeSpeed;
     src.connect(reOff.destination);
     src.start(0);
-    return await reOff.startRendering();
+    mixBuffer = await reOff.startRendering();
+  } else {
+    mixBuffer = await renderOfflineAudioMixCore({
+      state,
+      audioEngine,
+      baseTotalSec,
+      outputTotalSec,
+      exportSpeed: safeSpeed,
+    });
   }
 
-  return renderOfflineAudioMixCore({
-    state,
-    audioEngine,
-    baseTotalSec,
-    outputTotalSec,
-    exportSpeed: safeSpeed,
-  });
+  const shouldMaster = autoLoudness != null ? Boolean(autoLoudness) : state.audio?.autoMaster !== false;
+  if (shouldMaster) {
+    masterAudioBufferForReels(mixBuffer, -14.0, -1.0);
+  }
+  return mixBuffer;
 }
 
 function buildVoiceLevelTrack(buffer, fps, totalFrames) {
@@ -465,6 +602,7 @@ async function exportReelsVideoWebCodecs({
   resolutionScale,
   exportSpeed = 1.0,
   audioSpeedMode = 'bgm-keep',
+  autoLoudness = null,
   abortSignal,
 }) {
   const baseTotalSec = getTotalDuration(state.scenes);
@@ -508,6 +646,7 @@ async function exportReelsVideoWebCodecs({
     baseTotalSec,
     exportSpeed: safeSpeed,
     audioSpeedMode,
+    autoLoudness,
   });
   if (abortSignal?.aborted) return { aborted: true };
   const voiceLevels = buildVoiceLevelTrack(mixBuffer, safeFps, totalFrames);

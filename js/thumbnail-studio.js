@@ -231,7 +231,7 @@ export function autoDesignThumbnailFromProject(state, explicitThemeKey = null) {
   const rawSub = (firstScene.subtext || '').trim();
   const safeSub = rawSub && !isLegacySportsText(rawSub) ? rawSub : '';
   const subtext =
-    (prod.features ? prod.features.split(/[,·\n]/)[0].trim().slice(0, 24) : '') ||
+    (prod.features ? prod.features.split(/(?:\r?\n)+|·+|(?<!\d),+|,+(?!\d)/)[0].trim().slice(0, 24) : '') ||
     safeSub ||
     (cleanProdName ? `${cleanProdName} 핵심 포인트` : 'CHALKIP 추천 픽');
 

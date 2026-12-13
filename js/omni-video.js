@@ -33,10 +33,11 @@ export function getLuxuryStyles() {
 }
 
 async function uploadImageToGeminiFiles(blob, apiKey, displayName = 'product.jpg') {
-  const uploadUrl = `https://generativelanguage.googleapis.com/upload/v1beta/files?key=${encodeURIComponent(apiKey)}`;
+  const uploadUrl = 'https://generativelanguage.googleapis.com/upload/v1beta/files';
   const res = await fetch(uploadUrl, {
     method: 'POST',
     headers: {
+      'x-goog-api-key': apiKey,
       'Content-Type': blob.type || 'image/jpeg',
       'X-Goog-Upload-Protocol': 'raw',
       'X-Goog-Upload-Command': 'upload, finalize',
@@ -198,10 +199,10 @@ export async function generateOmniCinematicVideo({
     },
   };
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/interactions?key=${encodeURIComponent(key)}`;
+  const url = 'https://generativelanguage.googleapis.com/v1beta/interactions';
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify(payload),
   });
 
@@ -214,14 +215,14 @@ export async function generateOmniCinematicVideo({
 
   // If background interaction started, poll GET /v1beta/interactions/{id} until completed
   if (data.id && data.status && data.status !== 'completed') {
-    const pollUrl = `https://generativelanguage.googleapis.com/v1beta/interactions/${encodeURIComponent(data.id)}?key=${encodeURIComponent(key)}`;
+    const pollUrl = `https://generativelanguage.googleapis.com/v1beta/interactions/${encodeURIComponent(data.id)}`;
     const maxPolls = 90; // up to ~7.5 minutes
     for (let i = 0; i < maxPolls; i++) {
       if (onStatus) {
         onStatus(`🎬 시네마틱 영상 렌더링 중... (${i * 5}초 경과 · 상태: ${data.status})`);
       }
       await new Promise((r) => setTimeout(r, 5000));
-      const pRes = await fetch(pollUrl);
+      const pRes = await fetch(pollUrl, { headers: { 'x-goog-api-key': key } });
       if (!pRes.ok) {
         const pErr = await pRes.text();
         throw new Error(`상태 조회 오류 (${pRes.status}): ${pErr.slice(0, 200)}`);

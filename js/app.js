@@ -1,6 +1,6 @@
 // Donghwa Sports Instagram Reels Studio — Main Controller
 
-import { renderFrame, getTotalDuration, getSceneAtTime, ASPECT_PRESETS, resetTransitionCache, computeSpeedRamp, getLastSubtitleBox, getLastTemplateBadgeBox } from './templates.js';
+import { renderFrame, getTotalDuration, getSceneAtTime, ASPECT_PRESETS, resetTransitionCache, computeSpeedRamp, getLastSubtitleBox, getLastTemplateBadgeBox, FONT_PRESETS, splitFeatures } from './templates.js';
 import { AudioEngine } from './audio-engine.js';
 import {
   loadAssetFromFile,
@@ -79,6 +79,46 @@ import {
   saveAccountProfile,
 } from './workspace-db.js';
 
+function escapeHtmlText(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function sanitizeImageUrl(rawUrl) {
+  const u = String(rawUrl || '').trim();
+  if (!u) return '';
+  const lower = u.toLowerCase();
+  if (lower.startsWith('data:image/') || lower.startsWith('blob:') || lower.startsWith('https://')) {
+    return u;
+  }
+  return '';
+}
+
+function sanitizeVideoUrl(rawUrl) {
+  const u = String(rawUrl || '').trim();
+  if (!u) return '';
+  const lower = u.toLowerCase();
+  if (lower.startsWith('blob:') || lower.startsWith('https://') || lower.startsWith('data:video/')) {
+    return u;
+  }
+  return '';
+}
+
+function sanitizeCssColor(rawColor, fallback = '#D4AF37') {
+  const c = String(rawColor || '').trim();
+  if (
+    /^#[0-9a-fA-F]{3,8}$/.test(c) ||
+    /^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/.test(c)
+  ) {
+    return c;
+  }
+  return fallback;
+}
+
 const SETTINGS_STORAGE_KEY = 'donghwa_reels_studio_settings_v1';
 const THEME_V2_DEFAULT_KEY = 'donghwa_reels_theme_v2_migrated';
 const BRAND_CLEAN_V2_KEY = 'ai_shortform_brand_clean_v2';
@@ -147,6 +187,7 @@ const state = {
     subtitleBoxRadius: 'round',
     subtitleBoxColor: '#0b0d14',
     endingApplyMode: 'last-only',
+    endingCtaPosY: 81,
     syncEndingHeadline: true,
     showEndingPill: true,
     subtitleAnimSpeed: 1.0,
@@ -186,6 +227,7 @@ const state = {
     bgmFadeIn: 0.8,
     bgmFadeOut: 1.5,
     sfxVolume: 55,
+    autoMaster: true,
     enableBgm: true,
     autoDuck: false,
     enableSfx: true,
@@ -556,15 +598,20 @@ async function restoreProjectFromData(data) {
   const { customLogoImg: _ignoredLogo, ...loadedDesign } = data.design || {};
   state.design = { ...state.design, ...loadedDesign };
   if (state.design.customLogoDataUrl) {
-    try {
-      state.design.customLogoImg = await loadImageFromDataUrl(state.design.customLogoDataUrl);
-    } catch {}
+    const safeLogoUrl = sanitizeImageUrl(state.design.customLogoDataUrl);
+    state.design.customLogoDataUrl = safeLogoUrl;
+    if (safeLogoUrl) {
+      try {
+        state.design.customLogoImg = await loadImageFromDataUrl(safeLogoUrl);
+      } catch {}
+    }
   }
   state.audio = { ...state.audio, ...(data.audio || {}) };
   state.caption = data.caption || '';
   state.hashtags = data.hashtags || '';
 
   const restoredAssets = [];
+  const missingAssets = [];
   let skippedVideos = 0;
   for (const a of data.assets || []) {
     const isVid = a.type === 'video' || /\.mp4($|\?)/i.test(String(a.dataUrl || a.name || ''));
@@ -583,19 +630,27 @@ async function restoreProjectFromData(data) {
             _idbSaved: true,
           });
         } else if (a.dataUrl && !String(a.dataUrl).startsWith('blob:')) {
-          const loaded = await loadVideoFromUrl(a.dataUrl, a.name || 'clip.mp4');
-          restoredAssets.push({ ...loaded, id: a.id || loaded.id, angle: a.angle });
+          const safeVidUrl = sanitizeVideoUrl(a.dataUrl);
+          if (safeVidUrl) {
+            const loaded = await loadVideoFromUrl(safeVidUrl, a.name || 'clip.mp4');
+            restoredAssets.push({ ...loaded, id: a.id || loaded.id, angle: a.angle });
+          } else {
+            skippedVideos++;
+            missingAssets.push({ id: a.id, name: a.name || 'clip.mp4', type: 'video', angle: a.angle, duration: a.duration || null });
+          }
         } else {
           skippedVideos++;
+          missingAssets.push({ id: a.id, name: a.name || 'clip.mp4', type: 'video', angle: a.angle, duration: a.duration || null });
         }
       } catch {
         skippedVideos++;
+        missingAssets.push({ id: a.id, name: a.name || 'clip.mp4', type: 'video', angle: a.angle, duration: a.duration || null });
       }
     } else {
       try {
-        let imgDataUrl = a.dataUrl || '';
+        let imgDataUrl = sanitizeImageUrl(a.dataUrl || '');
         if (idbRec?.blob) {
-          imgDataUrl = await fileToDataUrl(idbRec.blob);
+          imgDataUrl = sanitizeImageUrl(await fileToDataUrl(idbRec.blob));
         }
         if (imgDataUrl) {
           const img = await loadImageFromDataUrl(imgDataUrl);
@@ -609,8 +664,12 @@ async function restoreProjectFromData(data) {
             _rawFile: idbRec?.blob || null,
             _idbSaved: Boolean(idbRec?.blob),
           });
+        } else {
+          missingAssets.push({ id: a.id, name: a.name || 'photo.jpg', type: 'image', angle: a.angle, duration: null });
         }
-      } catch {}
+      } catch {
+        missingAssets.push({ id: a.id, name: a.name || 'photo.jpg', type: 'image', angle: a.angle, duration: null });
+      }
     }
   }
 
@@ -618,6 +677,9 @@ async function restoreProjectFromData(data) {
   state.scenes = data.scenes || [];
   for (const sc of state.scenes) {
     for (const ov of sc.overlays || []) {
+      if (ov.dataUrl) {
+        ov.dataUrl = sanitizeImageUrl(ov.dataUrl);
+      }
       if (ov.type === 'gif-sticker' && ov.dataUrl) {
         ensureStickerMediaReady(ov.dataUrl, ov.mimeType);
       }
@@ -631,6 +693,13 @@ async function restoreProjectFromData(data) {
       _chromaVideoEl: null,
     };
     state.avatarPip = { ...createDefaultAvatarPipState(), ...data.avatarPip, ...prevRuntime };
+    state.avatarPip.idleImageDataUrl = sanitizeImageUrl(state.avatarPip.idleImageDataUrl);
+    state.avatarPip.talkImageDataUrl = sanitizeImageUrl(state.avatarPip.talkImageDataUrl);
+    if (state.avatarPip.chromaMediaType === 'image') {
+      state.avatarPip.chromaDataUrl = sanitizeImageUrl(state.avatarPip.chromaDataUrl);
+    } else if (state.avatarPip.chromaDataUrl) {
+      state.avatarPip.chromaDataUrl = sanitizeVideoUrl(state.avatarPip.chromaDataUrl);
+    }
     if (state.avatarPip.idleImageDataUrl) {
       loadImageFromDataUrl(state.avatarPip.idleImageDataUrl).then((img) => { state.avatarPip._idleImg = img; drawCurrent(); }).catch(() => {});
     }
@@ -672,7 +741,8 @@ async function restoreProjectFromData(data) {
   renderSceneTimeline();
   renderSceneInspector();
   drawCurrent();
-  return { restoredCount: restoredAssets.length, sceneCount: state.scenes.length, skippedVideos };
+  scheduleFontLoadAndRedraw(true);
+  return { restoredCount: restoredAssets.length, sceneCount: state.scenes.length, skippedVideos, missingAssets };
 }
 
 async function getBestAutoSavePayload() {
@@ -776,6 +846,7 @@ function applySnapshot(snap) {
     renderSceneTimeline();
     renderSceneInspector();
     drawCurrent();
+    scheduleFontLoadAndRedraw(true);
   } finally {
     isRestoringHistory = false;
     updateUndoRedoButtons();
@@ -831,13 +902,17 @@ function syncAllControlsFromState() {
   }
   if ($('subtitleBgOpacity')) $('subtitleBgOpacity').value = Number(state.design.subtitleBgOpacity ?? 72);
   if ($('subtitleBgOpacityVal')) $('subtitleBgOpacityVal').textContent = `${Number(state.design.subtitleBgOpacity ?? 72)}%`;
-  const boxOn = Boolean(state.design.subtitleBoxEnabled);
+  const activeScForBox = state.scenes.find((s) => s.id === state.selectedSceneId);
+  const boxOn =
+    activeScForBox && typeof activeScForBox.subtitleBoxEnabled === 'boolean'
+      ? activeScForBox.subtitleBoxEnabled
+      : Boolean(state.design.subtitleBoxEnabled);
   if ($('chkSubtitleBoxEnabled')) $('chkSubtitleBoxEnabled').checked = boxOn;
   if ($('subtitleBgBoxControls')) $('subtitleBgBoxControls').classList.toggle('hidden', !boxOn);
   if ($('subtitleBoxStatePill')) {
     $('subtitleBoxStatePill').textContent = boxOn
-      ? `배경 박스 ON (${Number(state.design.subtitleBgOpacity ?? 72)}%)`
-      : '기본: 글자만 깔끔';
+      ? `이 컷: 박스 ON (${Number(state.design.subtitleBgOpacity ?? 72)}%)`
+      : '이 컷: 글자만 깔끔';
   }
   if ($('subtitleBoxShape')) $('subtitleBoxShape').value = state.design.subtitleBoxShape || 'rounded';
   if ($('subtitleBoxRadius')) $('subtitleBoxRadius').value = state.design.subtitleBoxRadius || 'round';
@@ -855,6 +930,9 @@ function syncAllControlsFromState() {
   if ($('endingApplyMode')) $('endingApplyMode').value = endMode;
   if ($('chkSyncEndingHeadline')) $('chkSyncEndingHeadline').checked = state.design.syncEndingHeadline !== false;
   if ($('chkShowEndingPill')) $('chkShowEndingPill').checked = state.design.showEndingPill !== false;
+  const ctaPosY = Number(state.design.endingCtaPosY ?? 81);
+  if ($('endingCtaPosY')) $('endingCtaPosY').value = ctaPosY;
+  if ($('endingCtaPosYVal')) $('endingCtaPosYVal').textContent = `${ctaPosY}%`;
   if ($('btnMarkCurrentAsEnding')) $('btnMarkCurrentAsEnding').classList.toggle('hidden', endMode !== 'selected-cut');
   if ($('endingTargetCutBadge')) {
     if (endMode === 'off') {
@@ -917,6 +995,7 @@ function syncAllControlsFromState() {
   if ($('bgmFadeOutVal')) $('bgmFadeOutVal').textContent = `${Number(state.audio.bgmFadeOut ?? 1.5).toFixed(1)}초`;
   if ($('sfxVolume')) $('sfxVolume').value = state.audio.sfxVolume ?? 55;
   if ($('sfxVolumeVal')) $('sfxVolumeVal').textContent = `${state.audio.sfxVolume ?? 55}%`;
+  if ($('autoAudioMaster')) $('autoAudioMaster').checked = state.audio.autoMaster !== false;
   if ($('chkAutoDuck')) $('chkAutoDuck').checked = state.audio.autoDuck !== false;
   if ($('ttsVoice')) $('ttsVoice').value = state.audio.ttsVoice || 'Kore';
   if ($('ttsSyncMode')) $('ttsSyncMode').value = state.audio.ttsSyncMode || 'fit-speed';
@@ -1153,7 +1232,7 @@ function renderSceneOverlayList(scene) {
 
     card.innerHTML = `
       <div class="overlay-item-head">
-        <span>${title}</span>
+        <span class="ov-item-title"></span>
         <div style="display:flex;gap:4px;">
           ${
             isMosaic
@@ -1173,6 +1252,8 @@ function renderSceneOverlayList(scene) {
         <span class="ov-param-val">${isMosaic ? `${Number(ov.strength || 18)}px` : `${Math.round((ov.opacity ?? 1) * 100)}%`}</span>
       </div>
     `;
+    const ovTitleEl = card.querySelector('.ov-item-title');
+    if (ovTitleEl) ovTitleEl.textContent = title;
 
     card.addEventListener('click', (e) => {
       if (e.target.closest('button') || e.target.closest('input')) return;
@@ -1448,12 +1529,29 @@ function renderAngleChecklist() {
   if (missing.length > 0 || state.aiMissingAngles.length > 0) {
     notice.classList.remove('ok');
     const missingNames = missing.map((m) => `[${m.label}]`).join(', ');
-    const aiExtra = state.aiMissingAngles.length
-      ? `<br/>🤖 AI 추천 추가 각도: <strong>${state.aiMissingAngles.join(', ')}</strong>`
-      : '';
-    notice.innerHTML = `⚠️ <strong>제품 원형 보존 원칙</strong>: 없는 각도를 AI가 추측·재창조하지 않습니다.<br/>더 자연스러운 멀티앵글 광고를 위해 ${
-      missingNames ? `<strong>${missingNames}</strong> 실제 사진을 추가로 올려주세요!` : '아래 추천 각도 사진을 추가해 보세요.'
-    }${aiExtra}`;
+    notice.textContent = '';
+    notice.appendChild(document.createTextNode('⚠️ '));
+    const strongRule = document.createElement('strong');
+    strongRule.textContent = '제품 원형 보존 원칙';
+    notice.appendChild(strongRule);
+    notice.appendChild(document.createTextNode(': 없는 각도를 AI가 추측·재창조하지 않습니다.'));
+    notice.appendChild(document.createElement('br'));
+    notice.appendChild(document.createTextNode('더 자연스러운 멀티앵글 광고를 위해 '));
+    if (missingNames) {
+      const strongMiss = document.createElement('strong');
+      strongMiss.textContent = missingNames;
+      notice.appendChild(strongMiss);
+      notice.appendChild(document.createTextNode(' 실제 사진을 추가로 올려주세요!'));
+    } else {
+      notice.appendChild(document.createTextNode('아래 추천 각도 사진을 추가해 보세요.'));
+    }
+    if (state.aiMissingAngles.length) {
+      notice.appendChild(document.createElement('br'));
+      notice.appendChild(document.createTextNode('🤖 AI 추천 추가 각도: '));
+      const strongAi = document.createElement('strong');
+      strongAi.textContent = state.aiMissingAngles.join(', ');
+      notice.appendChild(strongAi);
+    }
   } else {
     notice.classList.add('ok');
     notice.innerHTML = '✅ <strong>필수 4개 제품 각도 확보 완료!</strong> 실제 각도 사진들 간에 왜곡 없는 멀티앵글 전환이 적용됩니다.';
@@ -1683,22 +1781,39 @@ function renderAssetList() {
     const optionsHtml = ANGLE_DEFS.map(
       (d) => `<option value="${d.key}" ${asset.angle === d.key ? 'selected' : ''}>${d.label}</option>`
     ).join('');
-    const thumbHtml =
-      asset.type === 'video'
-        ? `<video src="${asset.dataUrl}#t=0.2" muted playsinline draggable="false" style="width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;"></video>`
-        : `<img src="${asset.dataUrl}" alt="${asset.name}" draggable="false" style="pointer-events:none;" />`;
     const flowBtnHtml =
       asset.type !== 'video'
         ? `<button type="button" class="asset-flow-btn" title="이 사진으로 Google Flow AI 영상 프롬프트 추천받기">🎬 Flow</button>`
         : '';
     item.innerHTML = `
-      ${thumbHtml}
       <span class="asset-idx">${asset.type === 'video' ? `🎬 ${idx + 1}` : idx + 1}</span>
       <span class="asset-status-badge ${isPlaced ? 'is-placed' : 'is-waiting'}">${isPlaced ? `✓ ${placedIdx + 1}번 컷` : '↘ 드래그 이동'}</span>
       <button class="asset-del" title="미디어 삭제">✕</button>
       ${flowBtnHtml}
       <select class="asset-angle-select" title="이 미디어의 실제 촬영 각도">${optionsHtml}</select>
     `;
+    if (asset.type === 'video') {
+      const safeVidUrl = sanitizeVideoUrl(asset.dataUrl);
+      if (safeVidUrl) {
+        const vidEl = document.createElement('video');
+        vidEl.src = `${safeVidUrl}#t=0.2`;
+        vidEl.muted = true;
+        vidEl.playsInline = true;
+        vidEl.draggable = false;
+        vidEl.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;';
+        item.prepend(vidEl);
+      }
+    } else {
+      const safeImgUrl = sanitizeImageUrl(asset.dataUrl);
+      if (safeImgUrl) {
+        const imgEl = document.createElement('img');
+        imgEl.src = safeImgUrl;
+        imgEl.alt = String(asset.name || '');
+        imgEl.draggable = false;
+        imgEl.style.pointerEvents = 'none';
+        item.prepend(imgEl);
+      }
+    }
 
     // Drag from Media Bin -> Timeline (Move / Insert / Replace) or reorder inside Media Bin
     item.addEventListener('dragstart', (e) => {
@@ -2007,12 +2122,6 @@ function renderSceneTimeline() {
     chip.draggable = true;
     chip.dataset.sceneId = scene.id;
     const showThumb = widthPx >= 86;
-    const chipThumb =
-      showThumb && asset
-        ? asset.type === 'video'
-          ? `<video src="${asset.dataUrl}#t=0.2" muted playsinline></video>`
-          : `<img src="${asset.dataUrl}" alt="" />`
-        : '';
     const speedTag = scene.speedMode && scene.speedMode !== 'normal' ? ` · ⚡` : '';
     const hasMuteRange =
       scene.audioMuteStart != null &&
@@ -2023,23 +2132,54 @@ function renderSceneTimeline() {
     const cleanTitle =
       (scene.headline || '').replace(/[\[\]]/g, '').replace(/\n/g, ' ').trim() ||
       (scene.isEndcard ? `🖤 ${scene.endcardBrand || '엔드카드'}` : (asset?.type === 'video' && asset?.name ? asset.name : ''));
-    const transOverride =
-      idx > 0 && scene.transition && scene.transition !== 'inherit'
-        ? `<span class="scene-trans-pill" title="개별 전환 효과">${TRANSITION_SHORT_LABELS[scene.transition] || scene.transition}</span>`
-        : '';
+    const hasTransOverride = idx > 0 && scene.transition && scene.transition !== 'inherit';
     const linkBadge = isSubLinked ? '<span class="scene-link-pill" title="앞 컷 자막 유지 중">🔗 자막연결</span>' : '';
 
     chip.innerHTML = `
-      ${transOverride}
       ${linkBadge}
       <div class="trim-handle trim-handle-left" title="왼쪽 끝 드래그: 컷 시작점(In) 트림"></div>
-      ${chipThumb}
       <div class="scene-chip-info">
-        <span class="scene-chip-title">${idx + 1}. ${cleanTitle || (asset?.type === 'video' ? '영상 클립' : '자막 없음')}</span>
-        <span class="scene-chip-meta">${roleLabels[scene.role] || scene.role} · ${dur.toFixed(1)}s${speedTag}${muteTag}${micTag}</span>
+        <span class="scene-chip-title"></span>
+        <span class="scene-chip-meta"></span>
       </div>
       <div class="trim-handle trim-handle-right" title="오른쪽 끝 드래그: 컷 길이(Out) 트림"></div>
     `;
+    if (hasTransOverride) {
+      const transPill = document.createElement('span');
+      transPill.className = 'scene-trans-pill';
+      transPill.title = '개별 전환 효과';
+      transPill.textContent = TRANSITION_SHORT_LABELS[scene.transition] || String(scene.transition);
+      chip.prepend(transPill);
+    }
+    const chipInfoEl = chip.querySelector('.scene-chip-info');
+    if (showThumb && asset && chipInfoEl) {
+      if (asset.type === 'video') {
+        const safeVidUrl = sanitizeVideoUrl(asset.dataUrl);
+        if (safeVidUrl) {
+          const vidEl = document.createElement('video');
+          vidEl.src = `${safeVidUrl}#t=0.2`;
+          vidEl.muted = true;
+          vidEl.playsInline = true;
+          chip.insertBefore(vidEl, chipInfoEl);
+        }
+      } else {
+        const safeImgUrl = sanitizeImageUrl(asset.dataUrl);
+        if (safeImgUrl) {
+          const imgEl = document.createElement('img');
+          imgEl.src = safeImgUrl;
+          imgEl.alt = '';
+          chip.insertBefore(imgEl, chipInfoEl);
+        }
+      }
+    }
+    const chipTitleEl = chip.querySelector('.scene-chip-title');
+    if (chipTitleEl) {
+      chipTitleEl.textContent = `${idx + 1}. ${cleanTitle || (asset?.type === 'video' ? '영상 클립' : '자막 없음')}`;
+    }
+    const chipMetaEl = chip.querySelector('.scene-chip-meta');
+    if (chipMetaEl) {
+      chipMetaEl.textContent = `${roleLabels[scene.role] || scene.role || ''} · ${dur.toFixed(1)}s${speedTag}${muteTag}${micTag}`;
+    }
 
     const leftHandle = chip.querySelector('.trim-handle-left');
     const rightHandle = chip.querySelector('.trim-handle-right');
@@ -2212,6 +2352,18 @@ function renderSceneInspector() {
     $('btnRemoveSubtitle').classList.toggle('is-active-removed', scene.showSubtitle === false);
   }
   $('sceneNarration').value = scene.narration || '';
+  if (typeof updateNarrationMismatchNotice === 'function') updateNarrationMismatchNotice(scene);
+  const cutBoxOn =
+    typeof scene.subtitleBoxEnabled === 'boolean'
+      ? scene.subtitleBoxEnabled
+      : Boolean(state.design.subtitleBoxEnabled);
+  if ($('chkSubtitleBoxEnabled')) $('chkSubtitleBoxEnabled').checked = cutBoxOn;
+  if ($('subtitleBgBoxControls')) $('subtitleBgBoxControls').classList.toggle('hidden', !cutBoxOn);
+  if ($('subtitleBoxStatePill')) {
+    $('subtitleBoxStatePill').textContent = cutBoxOn
+      ? `이 컷: 박스 ON (${Number(state.design.subtitleBgOpacity ?? 72)}%)`
+      : '이 컷: 글자만 깔끔';
+  }
   $('sceneMotion').value = scene.motion || 'slow-dolly-in';
   if ($('sceneSfx')) $('sceneSfx').value = scene.sfx || 'none';
   if ($('sceneTransition')) $('sceneTransition').value = scene.transition || 'inherit';
@@ -2409,11 +2561,11 @@ function renderSceneSubCueList(scene) {
       <div class="subcue-dual-inputs">
         <div class="subcue-field-line">
           <span class="subcue-field-tag">메인</span>
-          <input type="text" class="subcue-text-input cue-text" value="${String(cue.text || '').replace(/"/g, '&quot;')}" placeholder="이 구간 메인 자막 ([대괄호] 강조)" />
+          <input type="text" class="subcue-text-input cue-text" placeholder="이 구간 메인 자막 ([대괄호] 강조)" />
         </div>
         <div class="subcue-field-line">
           <span class="subcue-field-tag">보조</span>
-          <input type="text" class="subcue-text-input cue-subtext" value="${String(cue.subtext ?? '').replace(/"/g, '&quot;')}" placeholder="이 구간 보조 자막 (컷 안 자르고 같이 변경!)" />
+          <input type="text" class="subcue-text-input cue-subtext" placeholder="이 구간 보조 자막 (컷 안 자르고 같이 변경!)" />
         </div>
       </div>
     `;
@@ -2421,6 +2573,8 @@ function renderSceneSubCueList(scene) {
     const endInp = row.querySelector('.cue-end');
     const textInp = row.querySelector('.cue-text');
     const subInp = row.querySelector('.cue-subtext');
+    if (textInp) textInp.value = String(cue.text || '');
+    if (subInp) subInp.value = String(cue.subtext ?? '');
     const globalPill = row.querySelector('.subcue-global-pill');
     const delBtn = row.querySelector('.cue-del');
     const refreshGlobalPill = () => {
@@ -2458,6 +2612,7 @@ function renderSceneSubCueList(scene) {
       }
       seekToThisCue();
       drawCurrent();
+      scheduleFontLoadAndRedraw(false);
     });
     subInp.addEventListener('focus', () => {
       seekToThisCue();
@@ -2472,6 +2627,7 @@ function renderSceneSubCueList(scene) {
       }
       seekToThisCue();
       drawCurrent();
+      scheduleFontLoadAndRedraw(false);
     });
     delBtn.addEventListener('click', () => {
       pushHistory('다중 자막 삭제');
@@ -3263,20 +3419,24 @@ document.querySelectorAll('.tab').forEach((btn) => {
 syncCardFavoritesDock();
 
 // Product Form Inputs
-const bindInput = (id, obj, key, redraw = true) => {
-  $(id).addEventListener('input', (e) => {
-    obj[key] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+const bindInput = (id, section, key, redraw = true) => {
+  const el = $(id);
+  if (!el) return;
+  el.addEventListener('input', (e) => {
+    if (!state[section]) return;
+    state[section][key] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
     if (redraw) drawCurrent();
+    if (typeof scheduleAutoSave === 'function') scheduleAutoSave();
   });
 };
 
-bindInput('prodName', state.product, 'name', false);
-bindInput('prodCategory', state.product, 'category', false);
-bindInput('prodTone', state.product, 'tone', false);
-bindInput('prodOriginalPrice', state.product, 'originalPrice', true);
-bindInput('prodSalePrice', state.product, 'salePrice', true);
-bindInput('prodFeatures', state.product, 'features', false);
-bindInput('prodCta', state.product, 'cta', true);
+bindInput('prodName', 'product', 'name', false);
+bindInput('prodCategory', 'product', 'category', false);
+bindInput('prodTone', 'product', 'tone', false);
+bindInput('prodOriginalPrice', 'product', 'originalPrice', true);
+bindInput('prodSalePrice', 'product', 'salePrice', true);
+bindInput('prodFeatures', 'product', 'features', false);
+bindInput('prodCta', 'product', 'cta', true);
 if ($('igCaption')) $('igCaption').addEventListener('input', (e) => { state.caption = e.target.value; });
 if ($('igHashtags')) $('igHashtags').addEventListener('input', (e) => { state.hashtags = e.target.value; });
 if ($('chkAutoDuck')) {
@@ -3285,13 +3445,19 @@ if ($('chkAutoDuck')) {
     showToast(state.audio.autoDuck ? '🎚️ 목소리 나올 때 BGM 자동 줄임(Auto-Ducking) 켜짐' : '🎚️ BGM 자동 줄임 꺼짐');
   });
 }
+if ($('autoAudioMaster')) {
+  $('autoAudioMaster').addEventListener('change', (e) => {
+    state.audio.autoMaster = e.target.checked;
+    showToast(state.audio.autoMaster ? '🔊 릴스 자동 음량 마스터링(-14 dB) 켜짐' : '🔇 릴스 자동 음량 마스터링 꺼짐');
+  });
+}
 
 if ($('btnUndo')) $('btnUndo').addEventListener('click', undoHistory);
 if ($('btnRedo')) $('btnRedo').addEventListener('click', redoHistory);
 
-bindInput('accentColor', state.design, 'accentColor', true);
-bindInput('subtitlePos', state.design, 'subtitlePos', true);
-if ($('subtitleStyle')) bindInput('subtitleStyle', state.design, 'subtitleStyle', true);
+bindInput('accentColor', 'design', 'accentColor', true);
+bindInput('subtitlePos', 'design', 'subtitlePos', true);
+if ($('subtitleStyle')) bindInput('subtitleStyle', 'design', 'subtitleStyle', true);
 
 // Per-cut Subtitle Entrance Animation (Req 1)
 if ($('subtitleAnim')) {
@@ -3481,14 +3647,14 @@ if ($('aspectRatio')) {
     showToast(`📐 화면 비율이 [${label}]로 전환되었습니다!`);
   });
 }
-bindInput('transitionStyle', state.design, 'transitionStyle', true);
-if ($('colorGrade')) bindInput('colorGrade', state.design, 'colorGrade', true);
-bindInput('fontScale', state.design, 'fontScale', true);
-bindInput('fontPreset', state.design, 'fontPreset', true);
-bindInput('multiAnglePace', state.design, 'multiAnglePace', true);
-bindInput('chkMultiAngle', state.design, 'multiAngle', true);
-bindInput('chkEndBrandOnly', state.design, 'endBrandOnly', true);
-bindInput('chkShowSubtitles', state.design, 'showSubtitles', true);
+bindInput('transitionStyle', 'design', 'transitionStyle', true);
+if ($('colorGrade')) bindInput('colorGrade', 'design', 'colorGrade', true);
+bindInput('fontScale', 'design', 'fontScale', true);
+bindInput('fontPreset', 'design', 'fontPreset', true);
+bindInput('multiAnglePace', 'design', 'multiAnglePace', true);
+bindInput('chkMultiAngle', 'design', 'multiAngle', true);
+bindInput('chkEndBrandOnly', 'design', 'endBrandOnly', true);
+bindInput('chkShowSubtitles', 'design', 'showSubtitles', true);
 if ($('chkShowSubtitles')) {
   $('chkShowSubtitles').addEventListener('change', (e) => {
     const on = Boolean(e.target.checked);
@@ -3516,8 +3682,8 @@ if ($('chkShowSubtitles')) {
     drawCurrent();
   });
 }
-bindInput('chkCropWatermark', state.design, 'cropWatermark', true);
-bindInput('chkShowWatermark', state.design, 'showWatermark', true);
+bindInput('chkCropWatermark', 'design', 'cropWatermark', true);
+bindInput('chkShowWatermark', 'design', 'showWatermark', true);
 
 // Bottom-right watermark cover mode & persistent Donghwa Sports PNG Logo uploader
 const BRAND_LOGO_STORAGE_KEY = 'donghwa_reels_custom_logo_v1';
@@ -3901,11 +4067,17 @@ function renderBrandKitList() {
     row.className = 'brand-kit-item';
     row.innerHTML = `
       <button type="button" class="brand-kit-apply" title="클릭해서 이 브랜드 키트 스타일 즉시 적용">
-        <span class="brand-kit-dot" style="background:${kit.design?.accentColor || '#D4AF37'}"></span>
-        <span>${kit.name}<span class="brand-kit-sub">${kit.desc || '사용자 저장 키트'}</span></span>
+        <span class="brand-kit-dot"></span>
+        <span class="brand-kit-label"><span class="brand-kit-name"></span><span class="brand-kit-sub"></span></span>
       </button>
       <button type="button" class="btn btn-ghost btn-xs brand-kit-del" title="이 브랜드 키트 삭제">✕</button>
     `;
+    const dotEl = row.querySelector('.brand-kit-dot');
+    if (dotEl) dotEl.style.background = sanitizeCssColor(kit.design?.accentColor, '#D4AF37');
+    const nameEl = row.querySelector('.brand-kit-name');
+    if (nameEl) nameEl.textContent = String(kit.name || '');
+    const subEl = row.querySelector('.brand-kit-sub');
+    if (subEl) subEl.textContent = String(kit.desc || '사용자 저장 키트');
     row.querySelector('.brand-kit-apply').addEventListener('click', () => {
       pushHistory(`브랜드 키트(${kit.name})`);
       Object.assign(state.design, kit.design || {});
@@ -4016,9 +4188,9 @@ if ($('btnSaveBrandKit')) {
   });
 }
 renderBrandKitList();
-bindInput('chkShowProgress', state.design, 'showProgress', true);
-bindInput('chkBlurBg', state.design, 'blurBg', true);
-bindInput('chkPreserveProduct', state.design, 'preserveProduct', true);
+bindInput('chkShowProgress', 'design', 'showProgress', true);
+bindInput('chkBlurBg', 'design', 'blurBg', true);
+bindInput('chkPreserveProduct', 'design', 'preserveProduct', true);
 
 // Category-Separated Template Filter Tabs & Template Cards
 const TOPIC_TO_TPL_CAT = {
@@ -4805,20 +4977,26 @@ $('btnAutoGenerate').addEventListener('click', async () => {
 
     if (state.assets.length > 0) {
       // Exact 1:1 Media-Bin order mapping (no unwanted looping/duplicating or dropping)
+      const bodyPlanScenes = plan.scenes.length > 1 ? plan.scenes.slice(0, -1) : plan.scenes;
+      const endingPlanScene = plan.scenes[plan.scenes.length - 1];
       const orderedScenes = state.assets.map((asset, i) => {
-        const srcSc =
-          i === state.assets.length - 1 && state.assets.length > 1
-            ? plan.scenes[plan.scenes.length - 1]
-            : plan.scenes[Math.min(i, plan.scenes.length - 1)];
+        const isLast = i === state.assets.length - 1 && state.assets.length > 1;
+        const isExtraMiddle = !isLast && i >= bodyPlanScenes.length;
+        const srcSc = isLast
+          ? endingPlanScene
+          : isExtraMiddle
+            ? bodyPlanScenes[bodyPlanScenes.length - 1]
+            : bodyPlanScenes[i];
         const isVid = asset.type === 'video';
         const clipDur = isVid
           ? Math.min(3600, Math.max(0.5, Number(asset.duration) || 5))
           : Number(srcSc?.duration) || Number(state.design.multiAnglePace) || 2.5;
         return {
           ...srcSc,
+          ...(isExtraMiddle ? { badge: '', headline: '', subtext: '', narration: '', sfx: 'none' } : {}),
           id: `sc_${Date.now()}_${i}`,
           assetId: asset.id,
-          role: i === 0 ? 'hook' : i === state.assets.length - 1 ? 'cta' : srcSc?.role || 'feature',
+          role: i === 0 ? 'hook' : isLast ? 'cta' : isExtraMiddle ? 'feature' : srcSc?.role || 'feature',
           duration: Number(clipDur.toFixed(1)),
           clipStart: isVid ? 0 : undefined,
           clipEnd: isVid ? Number(clipDur.toFixed(1)) : undefined,
@@ -4873,6 +5051,9 @@ function updateSelectedScene(key, val) {
   scene[key] = val;
   renderSceneTimeline();
   drawCurrent();
+  if (key === 'headline' || key === 'subtext' || key === 'badge' || key === 'subCues') {
+    scheduleFontLoadAndRedraw(false);
+  }
   if (key === 'assetId') renderSceneInspector();
   else if (key === 'duration') drawSceneWaveform(scene, null);
 }
@@ -5073,18 +5254,58 @@ if ($('sceneColorFilterChips')) {
     showToast(`🎨 [${btn.textContent.trim()}] 색감 필터를 이 컷에 적용했습니다!`);
   });
 }
+function normalizeSubtitleForNarrationCompare(str) {
+  return String(str || '')
+    .replace(/[\[\]]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function updateNarrationMismatchNotice(scene = null) {
+  const bar = $('narrationMismatchBar');
+  if (!bar) return;
+  const sc = scene || state.scenes.find((s) => s.id === state.selectedSceneId);
+  if (!sc) {
+    bar.classList.add('hidden');
+    return;
+  }
+  const cleanSub = normalizeSubtitleForNarrationCompare(sc.headline);
+  const cleanNar = normalizeSubtitleForNarrationCompare(sc.narration);
+  const isMismatch = Boolean(cleanSub) && cleanSub !== cleanNar;
+  bar.classList.toggle('hidden', !isMismatch);
+}
+
+if ($('btnSyncNarrationFromSub')) {
+  $('btnSyncNarrationFromSub').addEventListener('click', () => {
+    const scene = state.scenes.find((s) => s.id === state.selectedSceneId);
+    if (!scene) return;
+    const synced = normalizeSubtitleForNarrationCompare(scene.headline);
+    if (!synced) return;
+    pushHistory('대본을 자막 내용으로 맞춤');
+    scene.narration = synced;
+    if ($('sceneNarration')) $('sceneNarration').value = synced;
+    updateNarrationMismatchNotice(scene);
+    scheduleAutoSave();
+    showToast('🎙️ 성우 대본을 현재 자막 내용으로 바꿨습니다.');
+  });
+}
+
 $('sceneBadge').addEventListener('input', (e) => updateSelectedScene('badge', e.target.value));
 $('sceneHeadline').addEventListener('input', (e) => {
   const scene = state.scenes.find((s) => s.id === state.selectedSceneId);
   if (scene) syncActiveCueFromHeadline(scene, e.target.value);
   updateSelectedScene('headline', e.target.value);
+  updateNarrationMismatchNotice(scene);
 });
 $('sceneSubtext').addEventListener('input', (e) => {
   const scene = state.scenes.find((s) => s.id === state.selectedSceneId);
   if (scene) syncActiveCueFromSubtext(scene, e.target.value);
   updateSelectedScene('subtext', e.target.value);
 });
-$('sceneNarration').addEventListener('input', (e) => updateSelectedScene('narration', e.target.value));
+$('sceneNarration').addEventListener('input', (e) => {
+  updateSelectedScene('narration', e.target.value);
+  updateNarrationMismatchNotice();
+});
 $('sceneMotion').addEventListener('change', (e) => updateSelectedScene('motion', e.target.value));
 if ($('sceneSfx')) $('sceneSfx').addEventListener('change', (e) => updateSelectedScene('sfx', e.target.value));
 if ($('sceneTransition')) $('sceneTransition').addEventListener('change', (e) => updateSelectedScene('transition', e.target.value));
@@ -5108,7 +5329,7 @@ function buildSyllableTimedCues(rawText, totalDur) {
   if (!clean) return [];
   const dur = Math.max(0.6, Number(totalDur) || 3);
   const rough = clean
-    .split(/(?<=[.!?])\s+|[,·]\s*|\n+/)
+    .split(/(?<=[.!?])\s+|(?:(?<!\d),|,(?!\d)|·)\s*|\n+/)
     .map((s) => s.trim())
     .filter(Boolean);
   const chunks = [];
@@ -5254,34 +5475,39 @@ if ($('btnOneClickMagic')) {
         // Build authentic genre storyboard mapped onto the user's real uploaded photos/videos!
         pushHistory('주제별 원클릭 자동 완성');
         const title = ($('prodName')?.value || state.product.name || topic.form.defaultTitle).trim();
-        const rawFeats = ($('prodFeatures')?.value || state.product.features || topic.form.defaultFeatures)
-          .split(/[\n,]+/)
-          .map((s) => s.trim())
-          .filter(Boolean);
+        const rawFeats = splitFeatures($('prodFeatures')?.value || state.product.features || topic.form.defaultFeatures);
         const cta = ($('prodCta')?.value ?? state.product.cta ?? topic.form.ctaDefault).trim();
         const plan = topic.buildStoryboard(title, rawFeats, cta);
         const assets = state.assets.length ? state.assets : [];
         // Exact 1:1 Media-Bin order when assets exist (no duplicate looping or dropping!)
         const targetCount = assets.length > 0 ? assets.length : plan.scenes.length;
+        const bodyScenes = plan.scenes.length > 1 ? plan.scenes.slice(0, -1) : plan.scenes;
+        const endingScene = plan.scenes[plan.scenes.length - 1];
+        const bodyTextPool = bodyScenes.map((s) => `${s.headline || ''} ${s.subtext || ''}`).join(' ');
+        const unusedFeats = rawFeats.filter((f) => f && !bodyTextPool.includes(f));
         const newScenes = [];
         for (let i = 0; i < targetCount; i++) {
           const isLast = i === targetCount - 1 && targetCount > 1;
+          const isBodyTpl = !isLast && i < bodyScenes.length;
           const tplSc = isLast
-            ? plan.scenes[plan.scenes.length - 1]
-            : plan.scenes[Math.min(i, plan.scenes.length - 1)];
+            ? endingScene
+            : isBodyTpl
+              ? bodyScenes[i]
+              : bodyScenes[bodyScenes.length - 1] || plan.scenes[0];
+          const extraFeat = !isLast && !isBodyTpl ? (unusedFeats[i - bodyScenes.length] || '') : '';
           const asset = assets.length ? assets[i] : null;
           const isVid = asset?.type === 'video';
           const clipDur = isVid ? Math.min(3600, Math.max(0.5, Number(asset.duration) || 5)) : tplSc.duration || 2.5;
           newScenes.push({
             id: `sc_${Date.now()}_${i}`,
             assetId: asset?.id || '',
-            role: i === 0 ? 'hook' : isLast ? 'cta' : tplSc.role,
-            badge: i < plan.scenes.length || isLast ? tplSc.badge : `CUT ${String(i + 1).padStart(2, '0')}`,
-            headline: i < plan.scenes.length || isLast ? tplSc.headline : (rawFeats[i % Math.max(1, rawFeats.length)] || ''),
-            subtext: i < plan.scenes.length || isLast ? tplSc.subtext : '',
-            narration: i < plan.scenes.length || isLast ? tplSc.narration : '',
+            role: i === 0 ? 'hook' : isLast ? 'cta' : isBodyTpl ? tplSc.role : 'feature',
+            badge: isLast || isBodyTpl ? tplSc.badge : '',
+            headline: isLast || isBodyTpl ? tplSc.headline : extraFeat,
+            subtext: isLast || isBodyTpl ? tplSc.subtext : '',
+            narration: isLast || isBodyTpl ? tplSc.narration : extraFeat,
             motion: isVid ? 'static' : tplSc.motion || 'slow-dolly-in',
-            sfx: tplSc.sfx || 'none',
+            sfx: isLast || isBodyTpl ? (tplSc.sfx || 'none') : 'none',
             transition: 'inherit',
             impactEffect: 'none',
             duration: Number(clipDur.toFixed(1)),
@@ -6600,7 +6826,7 @@ if ($('btnAutoSplitSubCues')) {
     let chunks = [];
     if (sourceText) {
       const rawParts = sourceText
-        .split(/[.!?·,]|\s{2,}/)
+        .split(/[.!?·]|(?<!\d),|,(?!\d)|\s{2,}/)
         .map((s) => s.trim())
         .filter(Boolean);
       chunks = rawParts;
@@ -7248,7 +7474,11 @@ $('btnBuildFlowKit').addEventListener('click', () => {
   const summaryBox = document.createElement('div');
   summaryBox.style.cssText =
     'font-size:11px;color:#fcd34d;background:rgba(212,175,55,0.12);border:1px solid rgba(212,175,55,0.35);border-radius:8px;padding:8px 10px;margin-bottom:6px;line-height:1.45;';
-  summaryBox.innerHTML = `<strong>🎬 3D 카메라 연출 &amp; 편집 가이드</strong><br/>${kit.directingSummary}`;
+  const summaryTitle = document.createElement('strong');
+  summaryTitle.textContent = '🎬 3D 카메라 연출 & 편집 가이드';
+  summaryBox.appendChild(summaryTitle);
+  summaryBox.appendChild(document.createElement('br'));
+  summaryBox.appendChild(document.createTextNode(String(kit.directingSummary || '')));
   out.appendChild(summaryBox);
 
   const sections = [
@@ -7267,11 +7497,13 @@ $('btnBuildFlowKit').addEventListener('click', () => {
       card.className = 'flow-prompt-card';
       card.innerHTML = `
         <div class="flow-prompt-head">
-          <span>${item.title}</span>
+          <span class="flow-prompt-title"></span>
           <button type="button" class="btn btn-ghost btn-xs">📋 복사</button>
         </div>
-        <div class="flow-prompt-text">${item.prompt}</div>
+        <div class="flow-prompt-text"></div>
       `;
+      card.querySelector('.flow-prompt-title').textContent = String(item.title || '');
+      card.querySelector('.flow-prompt-text').textContent = String(item.prompt || '');
       card.querySelector('button').addEventListener('click', async () => {
         await copyTextSafe(item.prompt);
         showToast('📋 프롬프트가 복사되었습니다! Gemini 또는 Google Flow에 붙여넣으세요.');
@@ -7300,11 +7532,13 @@ if ($('btnBuildMultiAi')) {
       card.className = 'flow-prompt-card';
       card.innerHTML = `
         <div class="flow-prompt-head">
-          <span>${item.ai}</span>
+          <span class="flow-prompt-title"></span>
           <button type="button" class="btn btn-ghost btn-xs">📋 복사</button>
         </div>
-        <div class="flow-prompt-text" style="white-space:pre-wrap;">${item.prompt}</div>
+        <div class="flow-prompt-text" style="white-space:pre-wrap;"></div>
       `;
+      card.querySelector('.flow-prompt-title').textContent = String(item.ai || '');
+      card.querySelector('.flow-prompt-text').textContent = String(item.prompt || '');
       card.querySelector('button').addEventListener('click', async () => {
         await copyTextSafe(item.prompt);
         showToast(`📋 ${item.ai.split('—')[0].trim()} 브리프 복사 완료!`);
@@ -7391,7 +7625,9 @@ $('btnGenerateOmniVideo').addEventListener('click', async () => {
 });
 
 // Export Thumbnail & Package D Pro Video Export Modal + Abort + Tab Warning + Easy/Pro UI Mode
-$('btnExportThumb').addEventListener('click', () => {
+$('btnExportThumb').addEventListener('click', async () => {
+  await ensureFontsLoaded('', 5000);
+  drawCurrent();
   exportThumbnail(canvas, state.product.name);
   showToast('📸 현재 프레임 스크린샷(PNG)을 저장했습니다!');
 });
@@ -8081,12 +8317,21 @@ $('btnExportVideo').addEventListener('click', () => {
   }
   exportSpeedState.srcTime = 0;
   if ($('exportAudioSpeedMode')) $('exportAudioSpeedMode').value = exportSpeedState.audioMode;
+  if ($('chkExportAutoLoudness')) $('chkExportAutoLoudness').checked = state.audio.autoMaster !== false;
   if ($('btnExportPreviewMute')) $('btnExportPreviewMute').textContent = exportSpeedState.muted ? '🔇 음소거' : '🔊 소리';
   updateExportSpeedUI();
   if ($('exportModal')) $('exportModal').classList.remove('hidden');
   resetTransitionCache();
   requestAnimationFrame(() => drawExportPreviewFrame(false));
 });
+
+if ($('chkExportAutoLoudness')) {
+  $('chkExportAutoLoudness').addEventListener('change', (e) => {
+    state.audio.autoMaster = Boolean(e.target.checked);
+    if ($('autoAudioMaster')) $('autoAudioMaster').checked = state.audio.autoMaster;
+    scheduleAutoSave();
+  });
+}
 
 if ($('btnCloseExportModal')) $('btnCloseExportModal').addEventListener('click', closeExportModal);
 if ($('btnCancelExportModal')) $('btnCancelExportModal').addEventListener('click', closeExportModal);
@@ -8144,6 +8389,10 @@ if ($('btnConfirmExport')) {
     activeExportAbort = { aborted: false };
 
     try {
+      await ensureFontsLoaded('', 5000);
+      const autoLoudness = $('chkExportAutoLoudness')
+        ? Boolean($('chkExportAutoLoudness').checked)
+        : state.audio.autoMaster !== false;
       const result = await exportReelsVideo({
         canvas,
         ctx,
@@ -8154,6 +8403,7 @@ if ($('btnConfirmExport')) {
         resolutionScale,
         exportSpeed,
         audioSpeedMode,
+        autoLoudness,
         abortSignal: activeExportAbort,
         onVisibilityWarning: (isHidden) => {
           if (warn) warn.classList.toggle('hidden', !isHidden);
@@ -8470,7 +8720,12 @@ if ($('btnThumbAiCopy')) {
           const card = document.createElement('button');
           card.type = 'button';
           card.className = 'thumb-variant-btn';
-          card.innerHTML = `<strong>${v.name || `안 ${i + 1}`}</strong><span>${String(v.headline || '').replace(/\n/g, ' ')}</span>`;
+          const strongName = document.createElement('strong');
+          strongName.textContent = String(v.name || `안 ${i + 1}`);
+          const spanHead = document.createElement('span');
+          spanHead.textContent = String(v.headline || '').replace(/\n/g, ' ');
+          card.appendChild(strongName);
+          card.appendChild(spanHead);
           card.addEventListener('click', () => {
             thumbState.badge = v.badge || '';
             thumbState.headline = v.headline || '';
@@ -8503,7 +8758,12 @@ if ($('btnThumbAiCopy')) {
 }
 
 if ($('btnThumbDownload')) {
-  $('btnThumbDownload').addEventListener('click', () => {
+  $('btnThumbDownload').addEventListener('click', async () => {
+    await ensureFontsLoaded(
+      [thumbState.headline, thumbState.subtext, thumbState.badge, thumbState.tag].join(''),
+      5000
+    );
+    renderThumbnailCanvas($('thumbStudioCanvas'), thumbState, getThumbBgElement());
     downloadThumbnailCanvas($('thumbStudioCanvas'), state.product.name, thumbState.ratio, thumbState.themeKey);
     showToast('💾 고화질 썸네일(PNG)이 다운로드되었습니다!');
   });
@@ -9090,9 +9350,8 @@ if ($('btnNewProject')) {
   });
 }
 
-// Save & Load Project JSON (v2: Full MP4 Video + Image + Per-Scene Audio Support!)
-$('btnSaveProject').addEventListener('click', () => {
-  const hasBlobVideo = state.assets.some((a) => a.type === 'video' && String(a.dataUrl || '').startsWith('blob:'));
+// Save & Load Project JSON (v2: Clear warning before save + Missing media relink UI!)
+function performProjectJsonDownload() {
   const payload = buildSerializableProjectPayload();
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -9101,12 +9360,172 @@ $('btnSaveProject').addEventListener('click', () => {
   a.download = `${(state.product.name || '숏폼_프로젝트').replace(/[^\w가-힣-]+/g, '_')}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 3000);
-  showToast(
-    hasBlobVideo
-      ? '💾 프로젝트 저장됨! (참고: PC에서 직접 올린 임시 MP4는 브라우저 재시작 후 재업로드가 필요할 수 있습니다)'
-      : '💾 프로젝트 파일(.json)이 모든 컷·오디오 설정과 함께 저장되었습니다!',
-    4200
-  );
+  showToast('💾 프로젝트 파일(.json)이 저장되었습니다! (영상 원본 파일은 별도로 보관해 주세요)', 4200);
+}
+
+$('btnSaveProject').addEventListener('click', () => {
+  if ($('saveProjectNoticeModal')) {
+    $('saveProjectNoticeModal').classList.remove('hidden');
+  } else {
+    performProjectJsonDownload();
+  }
+});
+
+$('btnConfirmSaveProjectJson')?.addEventListener('click', () => {
+  $('saveProjectNoticeModal')?.classList.add('hidden');
+  performProjectJsonDownload();
+});
+
+let pendingMissingRelinkItems = [];
+let activeSingleRelinkAssetId = null;
+
+function renderMissingMediaRelinkList() {
+  const list = $('missingMediaRelinkList');
+  const summary = $('missingRelinkSummary');
+  if (!list) return;
+  list.textContent = '';
+  let remaining = 0;
+
+  pendingMissingRelinkItems.forEach((item) => {
+    const isLinked = Boolean(item.linked);
+    if (!isLinked) remaining++;
+    const cutNums = state.scenes
+      .map((s, idx) => (s.assetId === item.id ? idx + 1 : -1))
+      .filter((n) => n > 0);
+    const row = document.createElement('div');
+    row.className = `relink-file-row${isLinked ? ' is-linked' : ''}`;
+
+    const meta = document.createElement('div');
+    meta.className = 'relink-file-meta';
+    const nameEl = document.createElement('div');
+    nameEl.className = 'relink-file-name';
+    nameEl.textContent = `${item.type === 'video' ? '🎬' : '🖼️'} ${item.name || '원본 파일'}`;
+    const subEl = document.createElement('div');
+    subEl.className = 'relink-file-sub';
+    subEl.textContent = isLinked
+      ? `✅ 연결 완료${item.linkedName && item.linkedName !== item.name ? ` (${item.linkedName})` : ''}`
+      : `${cutNums.length ? `${cutNums.join(', ')}번 컷` : '소재함'} · 원본 없음`;
+    meta.appendChild(nameEl);
+    meta.appendChild(subEl);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = isLinked ? 'btn btn-ghost btn-xs' : 'btn btn-outline btn-xs';
+    btn.textContent = isLinked ? '다시 선택' : '이 파일 연결';
+    btn.addEventListener('click', () => {
+      activeSingleRelinkAssetId = item.id;
+      const inp = $('inputRelinkSingleFile');
+      if (inp) {
+        inp.value = '';
+        inp.click();
+      }
+    });
+
+    row.appendChild(meta);
+    row.appendChild(btn);
+    list.appendChild(row);
+  });
+
+  if (summary) {
+    summary.textContent =
+      remaining === 0
+        ? '✅ 빠진 원본 파일이 모두 연결되었습니다!'
+        : `아직 연결되지 않은 파일: ${remaining}개`;
+  }
+}
+
+function openMissingMediaRelinkModal(missingList) {
+  pendingMissingRelinkItems = (missingList || []).map((m) => ({ ...m, linked: false, linkedName: '' }));
+  if (!pendingMissingRelinkItems.length || !$('missingMediaRelinkModal')) return;
+  renderMissingMediaRelinkList();
+  $('missingMediaRelinkModal').classList.remove('hidden');
+}
+
+async function relinkAssetWithLocalFile(missingItem, file) {
+  if (!missingItem || !file) return false;
+  const isVid = file.type.startsWith('video/') || /\.(mp4|mov|webm|m4v)$/i.test(file.name);
+  let newAsset;
+  if (isVid) {
+    const url = URL.createObjectURL(file);
+    const loaded = await loadVideoFromUrl(url, file.name);
+    newAsset = {
+      ...loaded,
+      id: missingItem.id || loaded.id,
+      angle: missingItem.angle || loaded.angle,
+      _rawFile: file,
+      _idbSaved: false,
+    };
+  } else {
+    const loaded = await loadAssetFromFile(file);
+    newAsset = {
+      ...loaded,
+      id: missingItem.id || loaded.id,
+      angle: missingItem.angle || loaded.angle,
+      _rawFile: file,
+      _idbSaved: false,
+    };
+  }
+  const existingIdx = state.assets.findIndex((a) => a.id === newAsset.id);
+  if (existingIdx >= 0) state.assets[existingIdx] = newAsset;
+  else state.assets.push(newAsset);
+
+  try {
+    await putMediaBlob(newAsset.id, file, { name: file.name, type: newAsset.type });
+    newAsset._idbSaved = true;
+  } catch {}
+
+  missingItem.linked = true;
+  missingItem.linkedName = file.name;
+  return true;
+}
+
+$('inputRelinkSingleFile')?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file || !activeSingleRelinkAssetId) return;
+  const target = pendingMissingRelinkItems.find((m) => m.id === activeSingleRelinkAssetId);
+  if (!target) return;
+  try {
+    await relinkAssetWithLocalFile(target, file);
+    renderAssetList();
+    renderSceneTimeline();
+    renderSceneInspector();
+    drawCurrent();
+    scheduleAutoSave();
+    renderMissingMediaRelinkList();
+    showToast(`🔗 [${file.name}] 원본 파일이 연결되었습니다!`);
+  } catch (err) {
+    showToast(`파일 연결 실패: ${err.message}`, 4000);
+  }
+});
+
+$('inputRelinkBatchFiles')?.addEventListener('change', async (e) => {
+  const files = Array.from(e.target.files || []);
+  e.target.value = '';
+  if (!files.length) return;
+  let linkedCount = 0;
+  for (const file of files) {
+    const target =
+      pendingMissingRelinkItems.find((m) => !m.linked && String(m.name || '').toLowerCase() === file.name.toLowerCase()) ||
+      pendingMissingRelinkItems.find((m) => !m.linked && String(m.name || '').replace(/\.[^.]+$/, '').toLowerCase() === file.name.replace(/\.[^.]+$/, '').toLowerCase());
+    if (target) {
+      try {
+        await relinkAssetWithLocalFile(target, file);
+        linkedCount++;
+      } catch {}
+    }
+  }
+  if (linkedCount > 0) {
+    renderAssetList();
+    renderSceneTimeline();
+    renderSceneInspector();
+    drawCurrent();
+    scheduleAutoSave();
+    renderMissingMediaRelinkList();
+    showToast(`🔗 파일명 매칭으로 원본 ${linkedCount}개를 자동 연결했습니다!`, 4200);
+  } else {
+    showToast('일치하는 파일명이 없습니다. 아래 목록에서 [이 파일 연결]로 직접 지정해 주세요.', 4200);
+  }
 });
 
 $('inputLoadProject').addEventListener('change', async (e) => {
@@ -9116,12 +9535,18 @@ $('inputLoadProject').addEventListener('change', async (e) => {
     const data = JSON.parse(await file.text());
     const res = await restoreProjectFromData(data);
     scheduleAutoSave();
-    showToast(
-      res.skippedVideos > 0
-        ? `📂 프로젝트 로드 완료! (만료된 임시 MP4 ${res.skippedVideos}개는 다시 올려주세요)`
-        : `📂 프로젝트를 성공적으로 불러왔습니다! (${res.restoredCount}개 소재 · ${res.sceneCount}컷)`,
-      4200
-    );
+    if (Array.isArray(res.missingAssets) && res.missingAssets.length > 0) {
+      openMissingMediaRelinkModal(res.missingAssets);
+      showToast(
+        `📂 프로젝트 불러오기 완료! 빠진 원본 ${res.missingAssets.length}개를 화면에서 다시 연결해 주세요.`,
+        4800
+      );
+    } else {
+      showToast(
+        `📂 프로젝트를 성공적으로 불러왔습니다! (${res.restoredCount}개 소재 · ${res.sceneCount}컷)`,
+        4200
+      );
+    }
   } catch (err) {
     showToast(`프로젝트 불러오기 실패: ${err.message}`, 4500);
   }
@@ -9177,7 +9602,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   closeAllTopbarMenus();
-  ['settingsModal', 'exportModal', 'thumbnailModal', 'licenseModal', 'topicWizardModal', 'shortcutsModal', 'helpFaqModal', 'visualGuideModal', 'bulkSubtitleModal', 'projectVaultModal', 'accountProfileModal', 'exportDoneModal'].forEach((id) => {
+  ['settingsModal', 'exportModal', 'thumbnailModal', 'licenseModal', 'topicWizardModal', 'shortcutsModal', 'helpFaqModal', 'visualGuideModal', 'bulkSubtitleModal', 'projectVaultModal', 'accountProfileModal', 'exportDoneModal', 'saveProjectNoticeModal', 'missingMediaRelinkModal'].forEach((id) => {
     const m = $(id);
     if (m && !m.classList.contains('hidden')) {
       m.classList.add('hidden');
@@ -9313,7 +9738,11 @@ function renderMultiTrackLanes() {
     const bgmLabel = isOff
       ? `BGM 꺼짐 · 원본 영상 볼륨 ${gVol}%`
       : `BGM · ${presetNames[state.audio.bgmPreset] || state.audio.bgmPreset} (${state.audio.bgmVolume}%) · 영상 원본음 ${gVol}%`;
-    bgmLane.innerHTML = `<span class="mt-chip">${bgmLabel}</span>`;
+    bgmLane.textContent = '';
+    const bgmChip = document.createElement('span');
+    bgmChip.className = 'mt-chip';
+    bgmChip.textContent = bgmLabel;
+    bgmLane.appendChild(bgmChip);
   }
 }
 
@@ -9363,14 +9792,14 @@ function renderActiveStickerList(scene) {
     const isMotion = st.type === 'motion-sticker';
     card.innerHTML = `
       <div class="overlay-item-head">
-        <span>${isMotion ? `모션 · ${st.text || st.name || `#${idx + 1}`}` : `움짤 · ${st.name || `GIF #${idx + 1}`}`}</span>
+        <span class="st-item-title"></span>
         <button type="button" class="btn btn-danger btn-xs st-del-btn">삭제</button>
       </div>
       ${
         isMotion
           ? `<div class="overlay-item-controls" style="margin-top:4px;">
                <span>문구</span>
-               <input type="text" class="st-text-input" value="${String(st.text || '').replace(/"/g, '&quot;')}" style="flex:1;padding:3px 6px;font-size:11px;" />
+               <input type="text" class="st-text-input" style="flex:1;padding:3px 6px;font-size:11px;" />
              </div>`
           : ''
       }
@@ -9386,6 +9815,14 @@ function renderActiveStickerList(scene) {
         </select>
       </div>
     `;
+    const stTitleEl = card.querySelector('.st-item-title');
+    if (stTitleEl) {
+      stTitleEl.textContent = isMotion
+        ? `모션 · ${st.text || st.name || `#${idx + 1}`}`
+        : `움짤 · ${st.name || `GIF #${idx + 1}`}`;
+    }
+    const stInputInit = card.querySelector('.st-text-input');
+    if (stInputInit) stInputInit.value = String(st.text || '');
 
     card.addEventListener('click', (e) => {
       if (e.target.closest('button') || e.target.closest('input') || e.target.closest('select')) return;
@@ -10075,7 +10512,7 @@ async function selectCreatorTopic(topicId, { loadSample = false, closeWizard = t
       features: topic.form.defaultFeatures,
       cta: topic.form.ctaDefault,
     };
-    const feats = topic.form.defaultFeatures.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+    const feats = splitFeatures(topic.form.defaultFeatures);
     const plan = topic.buildStoryboard(topic.form.defaultTitle, feats, topic.form.ctaDefault);
     state.scenes = plan.scenes.map((sc, i) => ({
       ...sc,
@@ -10106,6 +10543,7 @@ async function selectCreatorTopic(topicId, { loadSample = false, closeWizard = t
   renderSceneTimeline();
   renderSceneInspector();
   drawCurrent();
+  scheduleFontLoadAndRedraw(true);
 
   if (closeWizard && $('topicWizardModal')) {
     $('topicWizardModal').classList.add('hidden');
@@ -10208,14 +10646,68 @@ function initTopicWizard() {
 // STUDIO ERGONOMICS: 20-FONT SYNC, GRID GUIDES, RESIZABLE SPLITTERS,
 // DYNAMIC STAGE EXPANSION, VIDEO VOLUME, BOTTOM SPLIT & SHORTCUTS MODAL
 // ============================================================================
+let fontLoadDebounceTimer = null;
+
+function collectSubtitleFontText(extraText = '') {
+  const parts = [
+    state.product?.name || '',
+    state.product?.cta || '',
+    state.design?.endingCtaText || '',
+    state.design?.templateBadgeText || '',
+    extraText || '',
+  ];
+  for (const sc of state.scenes || []) {
+    if (sc.headline) parts.push(sc.headline);
+    if (sc.subtext) parts.push(sc.subtext);
+    if (sc.badge) parts.push(sc.badge);
+    if (Array.isArray(sc.subCues)) {
+      for (const cue of sc.subCues) {
+        if (cue.text) parts.push(cue.text);
+        if (cue.subtext) parts.push(cue.subtext);
+      }
+    }
+  }
+  const unique = Array.from(new Set(parts.join(''))).join('');
+  return unique || '가나다ABC123';
+}
+
+async function ensureFontsLoaded(extraText = '', timeoutMs = 5000) {
+  if (typeof document === 'undefined' || !document.fonts || typeof document.fonts.load !== 'function') return;
+  const preset = FONT_PRESETS[state.design.fontPreset] || FONT_PRESETS['modern-trend'];
+  const text = collectSubtitleFontText(extraText);
+  const specs = Array.from(new Set([
+    `${preset.headWeight || '400'} 64px ${preset.head}`,
+    `400 64px ${preset.sub}`,
+    `700 64px ${preset.sub}`,
+    `700 64px ${preset.badge}`,
+    `800 64px ${preset.badge}`,
+  ]));
+  const loadAll = Promise.allSettled(specs.map((spec) => document.fonts.load(spec, text)));
+  await Promise.race([loadAll, new Promise((resolve) => setTimeout(resolve, timeoutMs))]);
+}
+
+function scheduleFontLoadAndRedraw(immediate = false) {
+  if (fontLoadDebounceTimer) {
+    clearTimeout(fontLoadDebounceTimer);
+    fontLoadDebounceTimer = null;
+  }
+  const run = () => {
+    ensureFontsLoaded().then(() => drawCurrent()).catch(() => {});
+  };
+  if (immediate) {
+    run();
+  } else {
+    fontLoadDebounceTimer = setTimeout(run, 220);
+  }
+}
+
 function syncFontSelection(fontKey) {
   state.design.fontPreset = fontKey || 'modern-trend';
   if ($('fontPreset')) $('fontPreset').value = state.design.fontPreset;
   if ($('quickFontPreset')) $('quickFontPreset').value = state.design.fontPreset;
   drawCurrent();
-  if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(() => drawCurrent());
-  }
+  scheduleFontLoadAndRedraw(true);
+  if (typeof scheduleAutoSave === 'function') scheduleAutoSave();
 }
 
 if ($('quickFontPreset')) {
@@ -10555,6 +11047,17 @@ if ($('setStudioTheme')) {
 }
 
 $('btnCloseSettings').addEventListener('click', () => $('settingsModal').classList.add('hidden'));
+if ($('btnClearGeminiKey')) {
+  $('btnClearGeminiKey').addEventListener('click', () => {
+    if ($('setGeminiKey')) $('setGeminiKey').value = '';
+    state.settings.geminiKey = '';
+    try {
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(state.settings));
+    } catch {}
+    updateAiHint();
+    showToast('🗑️ 저장된 Gemini API 키를 이 브라우저에서 삭제했습니다.');
+  });
+}
 $('btnSaveSettings').addEventListener('click', () => {
   state.settings = {
     studioTheme: $('setStudioTheme')?.value || 'atelier-daylight',
@@ -10804,6 +11307,7 @@ const flowDirectorState = {
   antiAiRealism: true,
   visionRecsByAsset: new Map(),
   visionSummaryByAsset: new Map(),
+  visionHasTextByAsset: new Map(),
   analysisCache: new Map(),
   userEditedPrompt: false,
 };
@@ -11056,6 +11560,183 @@ function getFlowRecsForCurrentContext(asset) {
   return roleVariants[cutIdx % roleVariants.length];
 }
 
+const FLOW_TEXT_SIGN_RE = /간판|메뉴|가격|표지판|외관|입구|안내|포스터|전단|배너|현수막|글자|텍스트|sign|menu|price|storefront|exterior|banner|poster|text/i;
+
+function detectFlowTextSignHint(imgAsset, scHint = '') {
+  if (!imgAsset) return false;
+  if (flowDirectorState.visionHasTextByAsset.get(imgAsset.id) === true) return true;
+  const visionSum = String(flowDirectorState.visionSummaryByAsset.get(imgAsset.id) || '');
+  const hay = `${imgAsset.name || ''} ${scHint || ''} ${visionSum}`;
+  return FLOW_TEXT_SIGN_RE.test(hay);
+}
+
+function resolvePerCutFlowMotionAndCamera(imgAsset, idx, topic, scHint, fallbackRec) {
+  const visionRecs = imgAsset ? flowDirectorState.visionRecsByAsset.get(imgAsset.id) : null;
+  const hasTextSign = detectFlowTextSignHint(imgAsset, scHint);
+  if (hasTextSign) {
+    const camChoices = [
+      'very slow steady forward dolly-in keeping every letter razor sharp',
+      'ultra-smooth gentle horizontal glide with zero perspective warping',
+      'subtle slow pull-back revealing the storefront and surroundings steadily',
+    ];
+    return {
+      motionEn:
+        'Keep all visible signs, menus, and text 100% locked without distortion or morphing; move only the camera slowly (글자는 변형 없이 고정, 카메라만 천천히 이동)',
+      cameraEn: (visionRecs?.[0]?.cameraEn) || camChoices[idx % camChoices.length],
+      hasTextSign: true,
+    };
+  }
+  if (Array.isArray(visionRecs) && visionRecs.length > 0) {
+    const picked = visionRecs[Math.min(flowDirectorState.selectedRecIdx, visionRecs.length - 1)] || visionRecs[0];
+    return {
+      motionEn: picked.motionEn || fallbackRec.motionEn,
+      cameraEn: picked.cameraEn || fallbackRec.cameraEn,
+      hasTextSign: false,
+    };
+  }
+  // Local per-cut differentiation so All-Photos mode never repeats identical cafe-steam copy on every cut
+  const cueText = `${imgAsset?.name || ''} ${scHint || ''}`;
+  if (/국물|찌개|전골|탕|솥밥|조림|구이|한식|밥|라면|면|국수/i.test(cueText)) {
+    return {
+      motionEn: 'subtle warm natural steam rising gently from the hot dish while ingredients and tableware remain completely solid and authentic',
+      cameraEn: idx === 0 ? 'slow steady close-up dolly-in over the hot Korean dish' : 'gentle smooth overhead tilt-pan showcasing the full table spread',
+      hasTextSign: false,
+    };
+  }
+  if (/반찬|셀프|테이블|세팅|매장|실내|분위기|인테리어/i.test(cueText)) {
+    return {
+      motionEn: 'calm authentic restaurant ambiance with soft natural light and zero artificial morphing of dishes or furniture',
+      cameraEn: 'smooth steady horizontal tracking pan across the space',
+      hasTextSign: false,
+    };
+  }
+  const perCutLocalVariations = [
+    {
+      motionEn: 'subtle natural ambient light shift with authentic lifelike texture and zero object distortion',
+      cameraEn: 'slow inviting dolly-in reveal keeping the main subject centered',
+    },
+    {
+      motionEn: 'gentle realistic depth-of-field parallax highlighting the main subject naturally',
+      cameraEn: 'smooth steady medium showcase pan from left to right',
+    },
+    {
+      motionEn: 'crisp tactile surface detail preserved faithfully with delicate natural lighting movement',
+      cameraEn: 'gentle macro close-up glide focusing on key texture details',
+    },
+    {
+      motionEn: 'calm cohesive atmospheric finish preserving every detail cleanly without warping',
+      cameraEn: 'graceful slow pull-back finish framing the full scene',
+    },
+  ];
+  if (idx === 0 && topic.id !== 'food-cafe') {
+    return { motionEn: fallbackRec.motionEn, cameraEn: fallbackRec.cameraEn, hasTextSign: false };
+  }
+  const v = perCutLocalVariations[idx % perCutLocalVariations.length];
+  return { motionEn: v.motionEn, cameraEn: v.cameraEn, hasTextSign: false };
+}
+
+function buildSingleCutFlowPromptForAll(imgAsset, idx, opts) {
+  const { topic, prodTitle, rec, wishEn, realismLine, cutRoles } = opts;
+  const mood = analyzePhotoMoodLocal(imgAsset);
+  const role = cutRoles[idx % cutRoles.length];
+  const sc = state.scenes.find((s) => s.assetId === imgAsset.id);
+  const scHint = (sc?.headline || '').replace(/[\[\]\n]+/g, ' ').trim();
+  const visionSummary = flowDirectorState.visionSummaryByAsset.get(imgAsset.id) || '';
+  const oneTakeItem = flowDirectorState.oneTakePackMode
+    ? ONE_TAKE_FLOW_RECS[(flowDirectorState.selectedRecIdx + idx) % ONE_TAKE_FLOW_RECS.length]
+    : null;
+  const resolved = resolvePerCutFlowMotionAndCamera(imgAsset, idx, topic, scHint, rec);
+  const textRule = resolved.hasTextSign
+    ? 'Text Lock Rule: 글자는 변형 없이 고정, 카메라만 천천히 이동. Keep every existing Korean/English character on signs or menus 100% sharp and unchanged.'
+    : 'Preserve original subject & colors 100%, smooth natural continuous shot, NO added text/logos/watermarks.';
+  const motionText = oneTakeItem ? oneTakeItem.motionEn : resolved.motionEn;
+  const cameraText = oneTakeItem ? oneTakeItem.cameraEn : resolved.cameraEn;
+  const subjectHint = [visionSummary, scHint].filter(Boolean).join(' · ');
+  return [
+    `--- [사진 ${idx + 1} · ${oneTakeItem ? oneTakeItem.title : (visionSummary || role.ko)}] (Flow [시작] 칸에 ${idx + 1}번째 사진 첨부) ---`,
+    `Start seamlessly from uploaded photo #${idx + 1}${prodTitle ? ` featuring ${prodTitle}` : ''}${subjectHint ? ` (${subjectHint})` : ''}.`,
+    `Motion: ${motionText}. Camera: ${cameraText}.`,
+    mood ? `Lighting: ${mood.moodEn}.` : '',
+    wishEn ? `Custom Request: ${wishEn}.` : '',
+    realismLine,
+    textRule,
+  ].filter(Boolean).join(' ');
+}
+
+function renderFlowPerCutCopyList() {
+  const wrap = $('flowPerCutCopyList');
+  if (!wrap) return;
+  const imgs = getFlowImageAssets();
+  if (flowDirectorState.isTextOnly || imgs.length === 0) {
+    wrap.classList.add('hidden');
+    wrap.textContent = '';
+    return;
+  }
+  const topic = getTopicById(state.topicId) || CREATOR_TOPICS[0];
+  const asset = getSelectedFlowAsset();
+  const recs = getFlowRecsForCurrentContext(asset);
+  const rec = recs[Math.min(flowDirectorState.selectedRecIdx, recs.length - 1)] || recs[0];
+  const customWish = ($('flowCustomWishInput')?.value || '').trim();
+  const wishEn = translateKoreanWishToFlowEn(customWish);
+  const prodTitle = ($('prodName')?.value || state.product.name || '').trim();
+  const antiAiOn = flowDirectorState.antiAiRealism !== false;
+  const realismLine = antiAiOn ? `Realism Style: ${ANTI_AI_REALISM_EN}` : '';
+  const cutRoles = [
+    { ko: '오프닝 시선 컷', cam: 'slow inviting dolly-in reveal' },
+    { ko: '핵심 포인트 컷', cam: 'smooth steady medium showcase pan' },
+    { ko: '디테일 강조 컷', cam: 'gentle macro close-up glide' },
+    { ko: '감성 엔딩 컷', cam: 'graceful slow pull-back finish' },
+  ];
+
+  wrap.classList.remove('hidden');
+  wrap.textContent = '';
+  const titleEl = document.createElement('div');
+  titleEl.className = 'flow-percut-copy-title';
+  titleEl.textContent = `✂️ 컷별 개별 복사 (${imgs.length}장 · Flow에 1장씩 붙여넣기 편함)`;
+  wrap.appendChild(titleEl);
+
+  imgs.forEach((imgAsset, idx) => {
+    const sc = state.scenes.find((s) => s.assetId === imgAsset.id);
+    const scHint = (sc?.headline || '').replace(/[\[\]\n]+/g, ' ').trim();
+    const visionSum = flowDirectorState.visionSummaryByAsset.get(imgAsset.id) || '';
+    const hasTextSign = detectFlowTextSignHint(imgAsset, scHint);
+    const cutPrompt = buildSingleCutFlowPromptForAll(imgAsset, idx, {
+      topic,
+      prodTitle,
+      rec,
+      wishEn,
+      realismLine,
+      cutRoles,
+    });
+
+    const row = document.createElement('div');
+    row.className = 'flow-percut-row';
+
+    const info = document.createElement('div');
+    info.className = 'flow-percut-info';
+    const strong = document.createElement('strong');
+    strong.textContent = `사진 ${idx + 1}${hasTextSign ? ' · 🪧 글자 고정' : ''}`;
+    const span = document.createElement('span');
+    span.textContent = visionSum || scHint || imgAsset.name || cutRoles[idx % cutRoles.length].ko;
+    info.appendChild(strong);
+    info.appendChild(span);
+
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'btn btn-outline btn-xs flow-cut-copy-btn';
+    copyBtn.dataset.cutIndex = String(idx);
+    copyBtn.textContent = '이 컷 복사';
+    copyBtn.addEventListener('click', async () => {
+      await copyTextSafe(cutPrompt);
+      showToast(`📋 [사진 ${idx + 1}] 전용 Flow 프롬프트를 복사했습니다!`);
+    });
+
+    row.appendChild(info);
+    row.appendChild(copyBtn);
+    wrap.appendChild(row);
+  });
+}
+
 function buildLiveFlowPrompt() {
   const imgs = getFlowImageAssets();
   const asset = getSelectedFlowAsset();
@@ -11070,7 +11751,7 @@ function buildLiveFlowPrompt() {
   const antiAiOn = flowDirectorState.antiAiRealism !== false;
   const realismLine = antiAiOn ? `Realism Style: ${ANTI_AI_REALISM_EN}` : '';
 
-  // Mode 1: ALL PHOTOS Story Pack (Analyzes every uploaded photo together!)
+  // Mode 1: ALL PHOTOS Story Pack (Analyzes every uploaded photo individually!)
   if (flowDirectorState.isAllPhotos && !flowDirectorState.isTextOnly && imgs.length > 0) {
     const cutRoles = [
       { ko: '오프닝 시선 컷', cam: 'slow inviting dolly-in reveal' },
@@ -11079,24 +11760,9 @@ function buildLiveFlowPrompt() {
       { ko: '감성 엔딩 컷', cam: 'graceful slow pull-back finish' },
     ];
     const header = `[Google Flow · 전체 ${imgs.length}장 스토리 영상 프롬프트 · ${ratio} · ${topic.name}${prodTitle ? ` (${prodTitle})` : ''}${flowDirectorState.oneTakePackMode ? ' · 원테이크 전환팩' : ''}]`;
-    const perCut = imgs.map((imgAsset, idx) => {
-      const mood = analyzePhotoMoodLocal(imgAsset);
-      const role = cutRoles[idx % cutRoles.length];
-      const sc = state.scenes.find((s) => s.assetId === imgAsset.id);
-      const scHint = (sc?.headline || '').replace(/[\[\]\n]+/g, ' ').trim();
-      const oneTakeItem = flowDirectorState.oneTakePackMode
-        ? ONE_TAKE_FLOW_RECS[(flowDirectorState.selectedRecIdx + idx) % ONE_TAKE_FLOW_RECS.length]
-        : null;
-      return [
-        `--- [사진 ${idx + 1} · ${oneTakeItem ? oneTakeItem.title : role.ko}] (Flow [시작] 칸에 ${idx + 1}번째 사진 첨부) ---`,
-        `Start seamlessly from uploaded photo #${idx + 1}${prodTitle ? ` featuring ${prodTitle}` : ''}${scHint ? ` (${scHint})` : ''}.`,
-        `Motion: ${oneTakeItem ? oneTakeItem.motionEn : rec.motionEn}. Camera: ${oneTakeItem ? oneTakeItem.cameraEn : (idx === 0 ? rec.cameraEn : role.cam)}.`,
-        mood ? `Lighting: ${mood.moodEn}.` : '',
-        wishEn ? `Custom Request: ${wishEn}.` : '',
-        realismLine,
-        `Preserve original subject & colors 100%, smooth natural continuous shot, NO text/logos/watermarks.`,
-      ].filter(Boolean).join(' ');
-    });
+    const perCut = imgs.map((imgAsset, idx) =>
+      buildSingleCutFlowPromptForAll(imgAsset, idx, { topic, prodTitle, rec, wishEn, realismLine, cutRoles })
+    );
     return [header, ...perCut].join('\n\n');
   }
 
@@ -11104,15 +11770,24 @@ function buildLiveFlowPrompt() {
   if (asset) {
     const mood = analyzePhotoMoodLocal(asset);
     const visionSummary = flowDirectorState.visionSummaryByAsset.get(asset.id);
+    const sc = state.scenes.find((s) => s.assetId === asset.id);
+    const scHint = (sc?.headline || '').replace(/[\[\]\n]+/g, ' ').trim();
+    const hasTextSign = detectFlowTextSignHint(asset, scHint);
+    const motionOut = hasTextSign
+      ? 'Keep all visible signs, menus, and text 100% locked without distortion or morphing; move only the camera slowly (글자는 변형 없이 고정, 카메라만 천천히 이동)'
+      : rec.motionEn;
+    const ruleOut = hasTextSign
+      ? 'Rules: 글자는 변형 없이 고정, 카메라만 천천히 이동. Keep every existing letter on signs/menus sharp and unchanged. Preserve the original subject, colors and composition 100%.'
+      : 'Rules: Preserve the original subject, identity, colors and composition 100% faithfully. Single continuous realistic smooth shot. Strictly NO added text, NO subtitles, NO logos, NO watermarks.';
     const lines = [
       `[Google Flow · 사진→영상 (${ratio}) · ${topic.name}${prodTitle ? ` · ${prodTitle}` : ''}${flowDirectorState.oneTakePackMode ? ' · 원테이크 전환' : ''}]`,
       `Start seamlessly from this exact uploaded reference photo (${topic.name}${prodTitle ? ` · ${prodTitle}` : ''}${visionSummary ? ` · ${visionSummary}` : ''}).`,
-      `Motion: ${rec.motionEn}.`,
+      `Motion: ${motionOut}.`,
       `Camera: ${rec.cameraEn}.`,
       mood ? `Lighting & Mood: ${mood.moodEn}.` : '',
       wishEn ? `Custom Request: ${wishEn}.` : '',
       realismLine,
-      `Rules: Preserve the original subject, identity, colors and composition 100% faithfully. Single continuous realistic smooth shot. Strictly NO added text, NO subtitles, NO logos, NO watermarks.`,
+      ruleOut,
     ].filter(Boolean);
     return lines.join('\n');
   }
@@ -11180,7 +11855,17 @@ function renderFlowDirector() {
     btn.type = 'button';
     btn.className = `flow-photo-chip${!flowDirectorState.isAllPhotos && !flowDirectorState.isTextOnly && selectedAsset?.id === asset.id ? ' active' : ''}`;
     btn.title = `사진 ${idx + 1}만 선택 — 이 사진 1장에 맞춘 Flow 프롬프트 만들기`;
-    btn.innerHTML = `<img src="${asset.dataUrl}" alt="${asset.name || `사진 ${idx + 1}`}" /><span class="flow-photo-num">사진 ${idx + 1}</span>`;
+    const safeImgUrl = sanitizeImageUrl(asset.dataUrl);
+    if (safeImgUrl) {
+      const imgEl = document.createElement('img');
+      imgEl.src = safeImgUrl;
+      imgEl.alt = String(asset.name || `사진 ${idx + 1}`);
+      btn.appendChild(imgEl);
+    }
+    const numSpan = document.createElement('span');
+    numSpan.className = 'flow-photo-num';
+    numSpan.textContent = `사진 ${idx + 1}`;
+    btn.appendChild(numSpan);
     btn.addEventListener('click', () => {
       flowDirectorState.isAllPhotos = false;
       flowDirectorState.isTextOnly = false;
@@ -11217,7 +11902,23 @@ function renderFlowDirector() {
       const roleNames = ['오프닝 훅 컷', '핵심 전개 컷', '디테일 강조 컷', '감성 엔딩 컷'];
       const roleName = roleNames[(idx - 1) % roleNames.length];
       selCard.classList.remove('hidden');
-      selCard.innerHTML = `<img src="${selectedAsset.dataUrl}" alt="사진 ${idx}" /><div class="flow-selected-card-info"><strong>✅ [사진 ${idx}] 전용 프롬프트 모드 · ${roleName}</strong><span>${mood.moodKo} · ${mood.orientKo} 기준으로 아래 3안이 맞춤 생성됐습니다</span></div>`;
+      selCard.textContent = '';
+      const safeSelUrl = sanitizeImageUrl(selectedAsset.dataUrl);
+      if (safeSelUrl) {
+        const selImg = document.createElement('img');
+        selImg.src = safeSelUrl;
+        selImg.alt = `사진 ${idx}`;
+        selCard.appendChild(selImg);
+      }
+      const infoDiv = document.createElement('div');
+      infoDiv.className = 'flow-selected-card-info';
+      const strongMode = document.createElement('strong');
+      strongMode.textContent = `✅ [사진 ${idx}] 전용 프롬프트 모드 · ${roleName}`;
+      const spanMood = document.createElement('span');
+      spanMood.textContent = `${mood.moodKo} · ${mood.orientKo} 기준으로 아래 3안이 맞춤 생성됐습니다`;
+      infoDiv.appendChild(strongMode);
+      infoDiv.appendChild(spanMood);
+      selCard.appendChild(infoDiv);
     } else {
       selCard.classList.add('hidden');
       selCard.innerHTML = '';
@@ -11227,15 +11928,36 @@ function renderFlowDirector() {
     if (flowDirectorState.isAllPhotos && !flowDirectorState.isTextOnly && imgs.length > 0) {
       const firstMood = analyzePhotoMoodLocal(imgs[0]);
       const titleTag = prodTitle ? ` · ${prodTitle}` : '';
-      badge.innerHTML = `✨ <strong>전체 사진 ${imgs.length}장 일괄 분석 ([${topic.name}]${titleTag}):</strong> ${firstMood.moodKo} · ${imgs.length}장 스토리 연결 프롬프트 준비됨!`;
+      badge.textContent = '';
+      badge.appendChild(document.createTextNode('✨ '));
+      const strongAll = document.createElement('strong');
+      strongAll.textContent = `전체 사진 ${imgs.length}장 일괄 분석 ([${topic.name}]${titleTag}):`;
+      badge.appendChild(strongAll);
+      badge.appendChild(document.createTextNode(` ${firstMood.moodKo} · ${imgs.length}장 스토리 연결 프롬프트 준비됨!`));
     } else if (selectedAsset) {
       const idx = imgs.findIndex((a) => a.id === selectedAsset.id) + 1;
       const visionNote = flowDirectorState.visionSummaryByAsset.get(selectedAsset.id);
-      badge.innerHTML = visionNote
-        ? `🔍 <strong>AI 정밀 분석 ([사진 ${idx}] · ${topic.name}):</strong> ${visionNote}`
-        : `💡 다른 사진을 누르면 <strong>그 사진의 역할·색감에 맞춰</strong> 아래 3가지 추천이 즉시 바뀝니다!`;
+      badge.textContent = '';
+      if (visionNote) {
+        badge.appendChild(document.createTextNode('🔍 '));
+        const strongVis = document.createElement('strong');
+        strongVis.textContent = `AI 정밀 분석 ([사진 ${idx}] · ${topic.name}):`;
+        badge.appendChild(strongVis);
+        badge.appendChild(document.createTextNode(` ${visionNote}`));
+      } else {
+        badge.appendChild(document.createTextNode('💡 다른 사진을 누르면 '));
+        const strongTip = document.createElement('strong');
+        strongTip.textContent = '그 사진의 역할·색감에 맞춰';
+        badge.appendChild(strongTip);
+        badge.appendChild(document.createTextNode(' 아래 3가지 추천이 즉시 바뀝니다!'));
+      }
     } else {
-      badge.innerHTML = `✍️ <strong>글로만 영상 만들기 ([${topic.name}]):</strong> 아래 칸에 원하는 장면을 적으면 프롬프트가 완성됩니다.`;
+      badge.textContent = '';
+      badge.appendChild(document.createTextNode('✍️ '));
+      const strongTxt = document.createElement('strong');
+      strongTxt.textContent = `글로만 영상 만들기 ([${topic.name}]):`;
+      badge.appendChild(strongTxt);
+      badge.appendChild(document.createTextNode(' 아래 칸에 원하는 장면을 적으면 프롬프트가 완성됩니다.'));
     }
   }
   if ($('chkFlowAutoCropWm')) $('chkFlowAutoCropWm').checked = Boolean(state.design.cropWatermark);
@@ -11257,7 +11979,12 @@ function renderFlowDirector() {
     const card = document.createElement('button');
     card.type = 'button';
     card.className = `flow-rec-card${flowDirectorState.selectedRecIdx === i ? ' active' : ''}`;
-    card.innerHTML = `<strong>${rec.title}</strong><span>${rec.desc}</span>`;
+    const recStrong = document.createElement('strong');
+    recStrong.textContent = String(rec.title || '');
+    const recSpan = document.createElement('span');
+    recSpan.textContent = String(rec.desc || '');
+    card.appendChild(recStrong);
+    card.appendChild(recSpan);
     card.addEventListener('click', () => {
       flowDirectorState.selectedRecIdx = i;
       flowDirectorState.userEditedPrompt = false;
@@ -11281,8 +12008,9 @@ function renderFlowDirector() {
     }
   }
 
-  // 5. Update live prompt preview
+  // 5. Update live prompt preview & per-cut copy buttons
   syncFlowPromptBox(false);
+  renderFlowPerCutCopyList();
 }
 
 function openFlowDirectorForAsset(assetId) {
@@ -11355,71 +12083,105 @@ $('inputFlowPhotoFile')?.addEventListener('change', async (e) => {
   }
 });
 
-// Optional Gemini Vision Deep Analysis (works with free-tier Gemini API key; free local analysis works without key!)
+async function analyzeSingleFlowPhotoWithGemini(asset, apiKey, topic) {
+  const c = document.createElement('canvas');
+  const srcW = asset.img?.naturalWidth || asset.width || 512;
+  const srcH = asset.img?.naturalHeight || asset.height || 512;
+  const scale = Math.min(1, 512 / Math.max(srcW, srcH));
+  c.width = Math.max(64, Math.round(srcW * scale));
+  c.height = Math.max(64, Math.round(srcH * scale));
+  c.getContext('2d').drawImage(asset.img, 0, 0, c.width, c.height);
+  const b64 = c.toDataURL('image/jpeg', 0.82).split(',')[1];
+
+  const res = await fetch(
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              {
+                text: `You are an expert Google Flow (Veo) Image-to-Video director. Look carefully at THIS specific photo (category: "${topic.name}").
+1. Identify the exact real subject in the photo (e.g., Korean tofu stew & stone-pot rice, restaurant exterior signboard, menu board, side-dish bar, dessert, portrait, etc.). NEVER invent unrelated cafe steam or sparkling drinks if not actually in the photo.
+2. Detect if the photo prominently features readable text such as a storefront signboard, menu board, price list, poster, or banner (set "hasTextSign": true).
+3. If "hasTextSign" is true, every recommendation MUST instruct to keep all visible text completely fixed without distortion and move only the camera slowly ("글자는 변형 없이 고정, 카메라만 천천히 이동").
+Return ONLY valid JSON with this exact schema:
+{"sceneSummaryKo":"사진 속 핵심 피사체/장면 18자 이내 한글 요약","hasTextSign":false,"recs":[{"title":"이모지 포함 짧은 추천명 (16자 이내)","desc":"한글 1줄 설명 (32자 이내)","motionEn":"concise realistic English motion prompt matching ONLY the real objects in this photo","cameraEn":"concise smooth English camera direction"}]}
+Provide exactly 3 distinct, natural, morph-free Image-to-Video recommendations.`,
+              },
+              { inlineData: { mimeType: 'image/jpeg', data: b64 } },
+            ],
+          },
+        ],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.45 },
+      }),
+    }
+  );
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  const parsed = JSON.parse(txt);
+  if (!Array.isArray(parsed?.recs) || parsed.recs.length < 1) {
+    throw new Error('응답 형식 오류');
+  }
+  flowDirectorState.visionRecsByAsset.set(asset.id, parsed.recs.slice(0, 3));
+  if (parsed.sceneSummaryKo) flowDirectorState.visionSummaryByAsset.set(asset.id, String(parsed.sceneSummaryKo).trim());
+  flowDirectorState.visionHasTextByAsset.set(asset.id, Boolean(parsed.hasTextSign));
+  return parsed;
+}
+
+// Optional Gemini Vision Deep Analysis (supports BOTH single-photo & All-Photos per-cut analysis!)
 $('btnFlowVisionAnalyze')?.addEventListener('click', async () => {
-  const asset = getSelectedFlowAsset();
-  if (!asset) {
+  const imgs = getFlowImageAssets();
+  const singleAsset = getSelectedFlowAsset();
+  const targets = flowDirectorState.isAllPhotos && imgs.length > 0
+    ? imgs
+    : singleAsset
+    ? [singleAsset]
+    : [];
+  if (!targets.length) {
     showToast('먼저 분석할 기준 사진을 선택하거나 [+ 사진 추가]로 올려주세요!');
     return;
   }
   const apiKey = (state.settings.geminiKey || '').trim();
   if (!apiKey) {
-    flowDirectorState.analysisCache.delete(asset.id);
+    targets.forEach((a) => flowDirectorState.analysisCache.delete(a.id));
     flowDirectorState.userEditedPrompt = false;
     renderFlowDirector();
-    showToast('✨ 무료 사진 색감·비율 + 카테고리 자동 분석 완료! (원하는 점을 ③번에 적으면 바로 반영됩니다)', 4200);
+    showToast('✨ 사진별 색감·자막 키워드 기반 자동 분석 완료! (Gemini API 키를 넣으면 사진 속 피사체·간판 글자까지 AI가 직접 분석합니다)', 4600);
     return;
   }
   const btn = $('btnFlowVisionAnalyze');
-  const origText = btn?.textContent || '🔍 정밀분석';
-  if (btn) { btn.disabled = true; btn.textContent = '분석 중…'; }
+  const origText = btn?.textContent || '🔍 AI 정밀분석';
+  if (btn) { btn.disabled = true; btn.textContent = targets.length > 1 ? `분석 중 (1/${targets.length})…` : '분석 중…'; }
+  const topic = getTopicById(state.topicId) || CREATOR_TOPICS[0];
+  let okCount = 0;
   try {
-    // Downscale image to 512px JPEG for super-fast Gemini Vision call
-    const c = document.createElement('canvas');
-    const srcW = asset.img?.naturalWidth || asset.width || 512;
-    const srcH = asset.img?.naturalHeight || asset.height || 512;
-    const scale = Math.min(1, 512 / Math.max(srcW, srcH));
-    c.width = Math.max(64, Math.round(srcW * scale));
-    c.height = Math.max(64, Math.round(srcH * scale));
-    c.getContext('2d').drawImage(asset.img, 0, 0, c.width, c.height);
-    const b64 = c.toDataURL('image/jpeg', 0.82).split(',')[1];
-    const topic = getTopicById(state.topicId) || CREATOR_TOPICS[0];
-
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                {
-                  text: `You are an expert Google Flow (Veo) Image-to-Video director. Look carefully at this photo (category: "${topic.name}"). Return ONLY valid JSON with this exact schema:
-{"sceneSummaryKo":"사진 속 핵심 피사체/장면 18자 이내 한글 요약","recs":[{"title":"이모지 포함 짧은 추천명 (16자 이내)","desc":"한글 1줄 설명 (32자 이내)","motionEn":"concise realistic English motion prompt referencing the exact objects in this photo","cameraEn":"concise smooth English camera direction"}]}
-Provide exactly 3 distinct, natural, morph-free Image-to-Video recommendations.`,
-                },
-                { inlineData: { mimeType: 'image/jpeg', data: b64 } },
-              ],
-            },
-          ],
-          generationConfig: { responseMimeType: 'application/json', temperature: 0.5 },
-        }),
+    for (let i = 0; i < targets.length; i++) {
+      if (btn && targets.length > 1) {
+        btn.textContent = `분석 중 (${i + 1}/${targets.length})…`;
       }
-    );
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    const parsed = JSON.parse(txt);
-    if (Array.isArray(parsed?.recs) && parsed.recs.length >= 2) {
-      flowDirectorState.visionRecsByAsset.set(asset.id, parsed.recs.slice(0, 3));
-      if (parsed.sceneSummaryKo) flowDirectorState.visionSummaryByAsset.set(asset.id, parsed.sceneSummaryKo);
+      try {
+        await analyzeSingleFlowPhotoWithGemini(targets[i], apiKey, topic);
+        okCount++;
+      } catch (innerErr) {
+        console.warn(`Flow vision analyze photo #${i + 1} skipped:`, innerErr);
+      }
+    }
+    if (okCount > 0) {
       flowDirectorState.selectedRecIdx = 0;
       flowDirectorState.userEditedPrompt = false;
       renderFlowDirector();
-      showToast('🔍 AI가 사진 속 장면을 직접 보고 초정밀 움직임 3안을 새로 추천했습니다!', 4500);
+      showToast(
+        targets.length > 1
+          ? `🔍 AI가 사진 ${okCount}장을 각각 분석해 피사체 맞춤 움직임과 글자 고정 규칙을 반영했습니다!`
+          : '🔍 AI가 사진 속 장면을 직접 보고 초정밀 움직임 3안을 새로 추천했습니다!',
+        4600
+      );
     } else {
-      throw new Error('응답 형식 오류');
+      throw new Error('분석 가능한 응답을 받지 못했습니다');
     }
   } catch (err) {
     console.warn('Flow vision analyze fallback:', err);
@@ -11690,7 +12452,12 @@ function renderSceneAutoSubRecs(scene) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'auto-sub-rec-btn';
-    btn.innerHTML = `<strong>${rec.h}</strong><span>${rec.s || ''}</span>`;
+    const subStrong = document.createElement('strong');
+    subStrong.textContent = String(rec.h || '');
+    const subSpan = document.createElement('span');
+    subSpan.textContent = String(rec.s || '');
+    btn.appendChild(subStrong);
+    btn.appendChild(subSpan);
     btn.addEventListener('click', () => {
       pushSceneEditHistory('추천 자막 1클릭 적용');
       scene.showSubtitle = true;
@@ -11737,10 +12504,10 @@ $('btnRefreshAutoSubRecs')?.addEventListener('click', async () => {
     const prodName = ($('prodName')?.value || state.product.name || '').trim();
 
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({
           contents: [
             {
@@ -12153,10 +12920,11 @@ if ($('btnCopyPromptToGemini')) {
 
     const copied = await copyTextSafe(promptPack);
     window.open('https://gemini.google.com/app', '_blank', 'noopener,noreferrer');
-    const escapedPreview = promptPack.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const escapedPreview = escapeHtmlText(promptPack);
+    const escapedCleanTitle = escapeHtmlText(cleanTitle);
     setAiGenStatus(
       'success',
-      `✅ <strong>[${cleanTitle}] ${desiredCount}컷 프롬프트 ${copied ? '복사' : '생성'} + Gemini 열기 완료!</strong><br/>` +
+      `✅ <strong>[${escapedCleanTitle}] ${desiredCount}컷 프롬프트 ${copied ? '복사' : '생성'} + Gemini 열기 완료!</strong><br/>` +
         `① 열린 Gemini 창에서 <strong>무료 구글 로그인</strong> → ② <code>Ctrl+V</code> 붙여넣어 이미지 생성 → ③ 다운받은 이미지를 찰킵 화면에 끌어다 놓으세요!` +
         `<details style="margin-top:6px;"><summary style="cursor:pointer;font-weight:700;">📋 방금 복사된 프롬프트 확인하기</summary><pre style="white-space:pre-wrap;font-size:10.5px;margin:5px 0 0;padding:6px;border-radius:6px;background:rgba(0,0,0,0.06);max-height:140px;overflow:auto;">${escapedPreview}</pre></details>`
     );
@@ -12285,13 +13053,13 @@ if ($('btnAiGenAllScenes')) {
         scheduleAutoSave();
         const doneMsg = usedFreeMode
           ? `✅ <strong>AI 이미지 생성 완료!</strong> 아래 컷 목록과 중앙 화면에 자동 배치됐습니다.<br/>👉 <strong>2단계 제목</strong>을 확인한 뒤 맨 아래 <strong>[3단계 원클릭 자동 완성]</strong>을 눌러주세요!`
-          : `✅ <strong>나노바나나(${lastModel}) ${okCount}장 생성 완료!</strong><br/>👉 <strong>2단계 제목</strong> 확인 후 <strong>[3단계 원클릭 자동 완성]</strong>을 눌러 마무리하세요!`;
+          : `✅ <strong>나노바나나(${escapeHtmlText(lastModel)}) ${okCount}장 생성 완료!</strong><br/>👉 <strong>2단계 제목</strong> 확인 후 <strong>[3단계 원클릭 자동 완성]</strong>을 눌러 마무리하세요!`;
         setAiGenStatus('success', doneMsg);
         showToast('✨ AI 이미지 생성 완료! 중앙 화면과 아래 컷 목록을 확인해 보세요.', 4800);
         $('assetList')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
     } catch (err) {
-      setAiGenStatus('error', `⚠️ <strong>생성 대기/오류:</strong> ${err.message}`);
+      setAiGenStatus('error', `⚠️ <strong>생성 대기/오류:</strong> ${escapeHtmlText(err.message)}`);
       showToast(`AI 이미지 생성 안내: ${err.message}`, 5500);
     } finally {
       btn.disabled = false;
@@ -12436,10 +13204,12 @@ function openExportDoneModal(result) {
         ? `<div><strong>최종 배속 · 길이:</strong> ⚡ ${Number(result.speed).toFixed(1)}x · <strong>${formatDurationKorean(result.durationSec)}</strong>${result.baseDurationSec ? ` (원본 ${formatDurationKorean(result.baseDurationSec)})` : ''}</div>`
         : '';
     $('exportDoneFileInfo').innerHTML = `
-      <div><strong>저장 파일명:</strong> ${result.filename}</div>
-      <div><strong>해상도 · 용량:</strong> ${result.width} × ${result.height} (${result.fps} FPS) · <strong>${result.sizeMB} MB</strong></div>
+      <div><strong>저장 파일명:</strong> <span class="export-done-filename"></span></div>
+      <div><strong>해상도 · 용량:</strong> ${Number(result.width) || 0} × ${Number(result.height) || 0} (${Number(result.fps) || 30} FPS) · <strong>${escapeHtmlText(result.sizeMB)} MB</strong></div>
       ${spdText}
     `;
+    const fnSpan = $('exportDoneFileInfo').querySelector('.export-done-filename');
+    if (fnSpan) fnSpan.textContent = String(result.filename || '');
   }
   const fmtTip = $('exportDoneFormatTip');
   if (fmtTip) {
@@ -12802,9 +13572,7 @@ async function renderVaultModalList() {
     const vCnt = rec.videoCount ?? (rec.payload?.assets || []).filter((a) => a.type === 'video').length;
     const mediaLabel = [pCnt ? `사진 ${pCnt}` : '', vCnt ? `영상 ${vCnt}` : ''].filter(Boolean).join(' · ') || '소재 보존';
     const safeTitle = escapeCaptureHtml(rec.title || '이름 없는 작업');
-    const thumbHtml = rec.thumbDataUrl
-      ? `<img src="${rec.thumbDataUrl}" alt="${safeTitle}" />`
-      : `<div class="ws-card-thumb-placeholder">🎬 ${cuts}컷 프로젝트</div>`;
+    const safeThumbUrl = sanitizeImageUrl(rec.thumbDataUrl);
     const badgeLabel = isAuto
       ? rec.id === 'autosave_current'
         ? '🟢 최신 자동 임시저장'
@@ -12813,7 +13581,7 @@ async function renderVaultModalList() {
 
     card.innerHTML = `
       <div class="ws-card-thumb">
-        ${thumbHtml}
+        ${safeThumbUrl ? '' : `<div class="ws-card-thumb-placeholder">🎬 ${cuts}컷 프로젝트</div>`}
         <span class="ws-card-badge">${badgeLabel}</span>
         <span class="ws-card-media-pill">${mediaLabel} · ${cuts}컷</span>
       </div>
@@ -12827,6 +13595,15 @@ async function renderVaultModalList() {
         </div>
       </div>
     `;
+    if (safeThumbUrl) {
+      const thumbWrap = card.querySelector('.ws-card-thumb');
+      if (thumbWrap) {
+        const thumbImg = document.createElement('img');
+        thumbImg.src = safeThumbUrl;
+        thumbImg.alt = String(rec.title || '이름 없는 작업');
+        thumbWrap.prepend(thumbImg);
+      }
+    }
 
     card.querySelector('.ws-open-btn')?.addEventListener('click', async () => {
       pushHistory('워크스페이스 작업 열기 전');
@@ -13309,7 +14086,7 @@ $('btnInsertEndcardCut')?.addEventListener('click', async () => {
   const preset = ASPECT_PRESETS[state.design.aspectRatio] || ASPECT_PRESETS['9:16'];
   const brand = ($('endcardBrandInput')?.value || '').trim() || 'CHALKIP';
   const tagline = ($('endcardTaglineInput')?.value || '').trim();
-  const dur = Math.max(0.8, Math.min(5, Number($('endcardDurationSelect')?.value || 2.0)));
+  const dur = Math.max(0.8, Math.min(5, Number($('endcardDurationSelect')?.value || 1.5)));
   const wideTrack = $('chkEndcardWideTrack')?.checked !== false;
 
   const off = document.createElement('canvas');
@@ -13595,6 +14372,31 @@ async function renderSeamFrames() {
       if (lbl) lbl.textContent = i === 0 ? '시작 (사진)' : '사진 유지';
     }
   }
+
+  // Seam Guard Auto-Warning: check RGB difference between outgoing edge (seamCanvas2) & incoming edge (seamCanvas3)
+  try {
+    const cvOut = $('seamCanvas2');
+    const cvIn = $('seamCanvas3');
+    if (cvOut && cvIn && $('seamStatusNote')) {
+      const ctxOut = cvOut.getContext('2d');
+      const ctxIn = cvIn.getContext('2d');
+      const d1 = ctxOut.getImageData(0, 0, cvOut.width, cvOut.height).data;
+      const d2 = ctxIn.getImageData(0, 0, cvIn.width, cvIn.height).data;
+      let diffSum = 0;
+      let pxCount = 0;
+      for (let i = 0; i < d1.length; i += 16) {
+        diffSum += (Math.abs(d1[i] - d2[i]) + Math.abs(d1[i + 1] - d2[i + 1]) + Math.abs(d1[i + 2] - d2[i + 2])) / 3;
+        pxCount++;
+      }
+      const avgDiff = pxCount ? diffSum / pxCount : 0;
+      const effTrans = rightSc.transition && rightSc.transition !== 'inherit'
+        ? rightSc.transition
+        : (state.design?.transitionStyle || 'none');
+      if (avgDiff > 42 && effTrans === 'none') {
+        $('seamStatusNote').innerHTML = `<span style="color:#f59e0b;font-weight:700;">⚠️ 점프컷 경고 (프레임 변화 ${avgDiff.toFixed(1)}):</span> 앞/뒤 컷 차이가 커서 하드 컷 시 뚝 끊겨 보입니다. <b>whip-blur(고속 휩 팬)</b> 또는 <b>whip-zoom(원테이크 줌 블러)</b> 전환을 적용하거나 트림을 조정하세요.`;
+      }
+    }
+  } catch {}
 }
 
 async function loadSeamPair(pairIdx) {
@@ -13964,23 +14766,27 @@ function applyCaptureConcept(idx, { announce = true } = {}) {
   const hasAnyVideo = state.assets.some((a) => a.type === 'video');
   const shouldExpandSinglePhoto = !hasAnyVideo && state.assets.length === 1 && state.scenes.length === 1;
   if (state.scenes.length > 0 && !shouldExpandSinglePhoto) {
+    const bodyCScenes = cScenes.length > 1 ? cScenes.slice(0, -1) : cScenes;
+    const endingCScene = cScenes[cScenes.length - 1];
     state.scenes.forEach((sc, i) => {
-      const src = cScenes[i % cScenes.length];
+      const isLast = i === state.scenes.length - 1 && state.scenes.length > 1;
+      const isBody = !isLast && i < bodyCScenes.length;
+      const src = isLast ? endingCScene : isBody ? bodyCScenes[i] : bodyCScenes[bodyCScenes.length - 1];
       if (!src) return;
       const asset = state.assets.find((a) => a.id === sc.assetId);
       const isVid = asset?.type === 'video';
-      sc.role = i === 0 ? 'hook' : i === state.scenes.length - 1 ? 'cta' : src.role;
-      sc.badge = i < cScenes.length ? src.badge : `CUT ${String(i + 1).padStart(2, '0')}`;
-      sc.headline = i < cScenes.length ? src.headline : sc.headline;
-      sc.subtext = i < cScenes.length ? src.subtext : sc.subtext;
-      sc.narration = i < cScenes.length ? src.narration : sc.narration;
+      sc.role = i === 0 ? 'hook' : isLast ? 'cta' : isBody ? src.role : 'feature';
+      sc.badge = isLast || isBody ? src.badge : '';
+      sc.headline = isLast || isBody ? src.headline : sc.headline;
+      sc.subtext = isLast || isBody ? src.subtext : sc.subtext;
+      sc.narration = isLast || isBody ? src.narration : sc.narration;
       if (!isVid) {
         sc.motion = src.motion || sc.motion;
         if (state.isDemoMode && src.duration) {
           sc.duration = src.duration;
         }
       }
-      sc.sfx = src.sfx || 'none';
+      sc.sfx = isLast || isBody ? (src.sfx || 'none') : 'none';
       sc.transition = 'inherit';
     });
   } else {
@@ -14415,23 +15221,61 @@ if ($('captureNoteInput')) {
    CHALKIP v2.14 — Subtitle BgBox Tool, Final-Cut Ending CTA Manager & Persistent Account Profile
    ============================================================================ */
 
-// --- Item 5: Direct Subtitle Background Box Controller (Default OFF = Clean Text Only!) ---
+// --- Item 5: Per-Cut Subtitle Background Box Controller (Default OFF = Clean Text Only!) ---
 $('chkSubtitleBoxEnabled')?.addEventListener('change', (e) => {
   pushHistory('자막 배경 박스 토글');
-  state.design.subtitleBoxEnabled = Boolean(e.target.checked);
+  const on = Boolean(e.target.checked);
+  const curSc = state.scenes.find((s) => s.id === state.selectedSceneId);
+  if (curSc) {
+    curSc.subtitleBoxEnabled = on;
+  } else {
+    state.design.subtitleBoxEnabled = on;
+  }
   syncAllControlsFromState();
   drawCurrent();
   scheduleAutoSave();
   showToast(
-    state.design.subtitleBoxEnabled
-      ? '🟫 자막 뒤 배경 박스를 켰습니다. 모양·색상·투명도를 바로 조절해 보세요!'
-      : '✨ 배경 박스를 끄고 깔끔한 글자 전용 모드로 전환했습니다.'
+    on
+      ? '🟫 이 컷에 자막 배경 박스를 켰습니다. (전체 컷에 넣으려면 [전체 적용]을 누르세요)'
+      : '✨ 이 컷의 자막 배경 박스를 껐습니다.'
   );
+});
+
+$('btnApplySubBoxAll')?.addEventListener('click', () => {
+  if (!state.scenes.length) return;
+  const curSc = state.scenes.find((s) => s.id === state.selectedSceneId);
+  const targetOn =
+    curSc && typeof curSc.subtitleBoxEnabled === 'boolean'
+      ? curSc.subtitleBoxEnabled
+      : Boolean($('chkSubtitleBoxEnabled')?.checked);
+  pushHistory('자막 배경 박스 전체 적용');
+  state.design.subtitleBoxEnabled = targetOn;
+  state.scenes.forEach((sc) => {
+    sc.subtitleBoxEnabled = targetOn;
+  });
+  syncAllControlsFromState();
+  drawCurrent();
+  scheduleAutoSave();
+  showToast(
+    targetOn
+      ? `🟫 전체 ${state.scenes.length}컷에 자막 배경 박스를 일괄 켰습니다.`
+      : `✨ 전체 ${state.scenes.length}컷의 자막 배경 박스를 일괄 껐습니다.`
+  );
+});
+
+$('endingCtaPosY')?.addEventListener('input', (e) => {
+  const val = Math.max(15, Math.min(90, Number(e.target.value) || 81));
+  state.design.endingCtaPosY = val;
+  if ($('endingCtaPosYVal')) $('endingCtaPosYVal').textContent = `${val}%`;
+  drawCurrent();
+  scheduleAutoSave();
 });
 
 $('subtitleBoxShape')?.addEventListener('change', (e) => {
   pushHistory('자막 박스 모양');
-  state.design.subtitleBoxEnabled = true;
+  const curSc = state.scenes.find((s) => s.id === state.selectedSceneId);
+  if (curSc) curSc.subtitleBoxEnabled = true;
+  else state.design.subtitleBoxEnabled = true;
   state.design.subtitleBoxShape = e.target.value;
   syncAllControlsFromState();
   drawCurrent();
@@ -14446,7 +15290,9 @@ $('subtitleBoxRadius')?.addEventListener('change', (e) => {
 });
 
 $('subtitleBoxColor')?.addEventListener('input', (e) => {
-  state.design.subtitleBoxEnabled = true;
+  const curSc = state.scenes.find((s) => s.id === state.selectedSceneId);
+  if (curSc) curSc.subtitleBoxEnabled = true;
+  else state.design.subtitleBoxEnabled = true;
   state.design.subtitleBoxColor = e.target.value;
   syncAllControlsFromState();
   drawCurrent();
@@ -14457,7 +15303,9 @@ $('subtitleBoxSwatches')?.addEventListener('click', (e) => {
   const sw = e.target.closest('.sub-box-swatch');
   if (!sw) return;
   pushHistory('자막 박스 색상');
-  state.design.subtitleBoxEnabled = true;
+  const curSc = state.scenes.find((s) => s.id === state.selectedSceneId);
+  if (curSc) curSc.subtitleBoxEnabled = true;
+  else state.design.subtitleBoxEnabled = true;
   const rawCol = sw.dataset.boxColor;
   state.design.subtitleBoxColor = rawCol === 'accent' ? state.design.accentColor || '#f5d08a' : rawCol || '#0b0d14';
   syncAllControlsFromState();
@@ -14807,7 +15655,8 @@ $('inputImportAccountBackup')?.addEventListener('change', async (e) => {
     if (Array.isArray(data.brandKits)) saveCustomBrandKits(data.brandKits);
     if (Array.isArray(data.hiddenBuiltinKits)) saveHiddenBuiltinKitIds(data.hiddenBuiltinKits);
     if (data.settings) {
-      state.settings = { ...state.settings, ...data.settings };
+      const { geminiKey: _ignoredKey, ...safeImportedSettings } = data.settings;
+      state.settings = { ...state.settings, ...safeImportedSettings };
       try { localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(state.settings)); } catch {}
     }
     cachedAccountProfile = await saveAccountProfile({

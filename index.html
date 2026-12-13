@@ -96,7 +96,7 @@
             </button>
             <button id="btnSaveProject" type="button" class="dropdown-item">
               <span>프로젝트 파일 저장 (.json)</span>
-              <small>내 컴퓨터에 백업 파일로 저장</small>
+              <small>설정·자막만 저장 (영상 원본 미포함)</small>
             </button>
             <label class="dropdown-item file-btn">
               <span>프로젝트 파일 열기 (.json)</span>
@@ -422,8 +422,9 @@
                 </details>
 
                 <button id="btnCopyPromptToFlow" type="button" class="btn btn-primary full-width btn-hero-cta" title="맞춤 프롬프트를 복사하고 Google Flow(flow.google) 창을 바로 엽니다">
-                  🎬 프롬프트 복사 → Google Flow 열기 ↗
+                  🎬 전체 프롬프트 복사 → Google Flow 열기 ↗
                 </button>
+                <div id="flowPerCutCopyList" class="flow-percut-copy-list hidden" aria-label="컷별 Flow 프롬프트 복사"></div>
                 <div id="flowReplaceRow" class="flow-replace-row">
                   <button id="btnReplaceCutWithFlowMp4" type="button" class="btn btn-accent btn-sm full-width" title="Google Flow에서 완성한 MP4를 선택하면 자막·순서는 유지한 채 영상으로 반영합니다">
                     🔄 완성된 Flow 영상(MP4) 불러오기
@@ -889,6 +890,7 @@
                   <select id="transitionStyle" data-detail-trigger="transitionStyle">
                     <option value="fade">부드럽게 겹쳐 전환 (추천)</option>
                     <option value="whip-blur">빠른 화면 넘김 (숏폼 인기)</option>
+                    <option value="whip-zoom">원테이크 줌 블러 (초고속 돌파)</option>
                     <option value="dip-black">검게 어두워지며 전환</option>
                     <option value="flash">화이트 플래시 전환</option>
                     <option value="zoom">확대(줌) 전환</option>
@@ -1099,6 +1101,7 @@
                         <option value="none">하드 컷 (전환 없음)</option>
                         <option value="fade">부드러운 크로스페이드</option>
                         <option value="whip-blur">고속 휩 팬</option>
+                        <option value="whip-zoom">원테이크 줌 블러 (초고속 돌파)</option>
                         <option value="dip-black">시네마 딥 투 블랙</option>
                         <option value="flash">화이트 플래시 컷</option>
                         <option value="zoom">스피드 줌 크로스</option>
@@ -1244,6 +1247,10 @@
                 <label for="sfxVolume">효과음(SFX) 볼륨: <span id="sfxVolumeVal">55%</span></label>
                 <input id="sfxVolume" type="range" min="0" max="100" value="55" />
               </div>
+              <label class="checkbox" style="margin:2px 0 6px 0;" title="렌더 시 최종 오디오 평균 음량을 릴스 표준(-14.5 dB)에 맞춰 자동 정규화하고 피크 클리핑을 방지합니다.">
+                <input id="autoAudioMaster" type="checkbox" checked />
+                릴스 자동 음량 마스터링 (-14 dB)
+              </label>
               <div class="field-row">
                 <div class="field">
                   <label for="bgmFadeIn">BGM 페이드 인: <span id="bgmFadeInVal">0.8초</span></label>
@@ -1303,6 +1310,10 @@
                   </div>
                 </div>
                 <textarea id="sceneNarration" rows="2" placeholder="성우가 읽을 문장을 입력하고 [AI성우] 또는 [타이밍자막]을 눌러보세요"></textarea>
+                <div id="narrationMismatchBar" class="narration-mismatch-bar hidden" role="status">
+                  <span>⚠️ 자막과 내용이 다릅니다</span>
+                  <button id="btnSyncNarrationFromSub" type="button" class="btn btn-outline btn-xs">자막 내용으로 바꾸기</button>
+                </div>
               </div>
               <!-- #1 Recommended 0-Cost Unlimited High-Quality Korean Neural Voice Workflow -->
               <div class="free-tts-box">
@@ -1483,18 +1494,6 @@
                   <p>단색 배경을 실시간으로 지워 영상 위에 자연스럽게 겹치기</p>
                 </div>
               </button>
-            </div>
-
-            <div class="template-badge-control-box" id="templateBadgeControlBox">
-              <div class="template-badge-control-head">
-                <label class="checkbox-label" style="font-size:11.5px;font-weight:700;gap:6px;">
-                  <input type="checkbox" id="chkShowTemplateBadge" checked />
-                  <span>상단 템플릿 배지 표시 (예: 오늘의 미식)</span>
-                </label>
-                <button id="btnResetTemplateBadge" type="button" class="btn btn-ghost btn-xs" title="배지 위치·크기·문구를 기본값으로 되돌립니다">↺ 초기화</button>
-              </div>
-              <input id="templateBadgeText" type="text" placeholder="직접 입력 (비우면 템플릿 기본 문구)" />
-              <div class="hint" style="margin:2px 0 0;font-size:10.5px;">💡 캔버스에서 배지 드래그=이동 · 우하단 핸들=크기 · 더블클릭=문구 수정 · ✕=숨기기</div>
             </div>
 
             <!-- SUB-PANEL A: Talking Circular Avatar Controls -->
@@ -1783,9 +1782,12 @@
                 <div class="subtitle-bgbox-head">
                   <label class="checkbox-label" style="font-size:11.5px;font-weight:800;gap:6px;">
                     <input type="checkbox" id="chkSubtitleBoxEnabled" />
-                    <span>자막 뒤 배경 박스 넣기</span>
+                    <span>이 컷 자막 뒤 배경 박스</span>
                   </label>
-                  <span id="subtitleBoxStatePill" class="pill">기본: 글자만 깔끔</span>
+                  <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+                    <button id="btnApplySubBoxAll" type="button" class="flow-mini-link" title="현재 컷의 배경 박스 켜기/끄기 상태를 전체 컷에 일괄 적용">전체 적용</button>
+                    <span id="subtitleBoxStatePill" class="pill">이 컷: 글자만 깔끔</span>
+                  </div>
                 </div>
                 <div id="subtitleBgBoxControls" class="subtitle-bgbox-controls hidden">
                   <div class="field-row">
@@ -1979,6 +1981,10 @@
                     <input type="checkbox" id="chkShowEndingPill" checked />
                     <span>하단 유도 버튼 배지 표시</span>
                   </label>
+                </div>
+                <div class="field" style="margin-top:2px;">
+                  <label for="endingCtaPosY" style="font-size:11px;">저장 유도 버튼 세로 위치: <span id="endingCtaPosYVal">81%</span></label>
+                  <input id="endingCtaPosY" type="range" min="15" max="90" step="1" value="81" />
                 </div>
                 <div class="ending-cta-input-row">
                   <input id="prodCta" type="text" value="평생 간직할 우리의 기록 ✨" placeholder="예: 저장해 두고 주말에 꼭 가보세요 📌" />
@@ -2344,8 +2350,11 @@
         </div>
         <div class="field">
           <label for="setGeminiKey">🔑 개인 Gemini API 키 (선택 · 앱 내 직접 AI 생성 시)</label>
-          <input id="setGeminiKey" name="gemini_api_key" type="password" autocomplete="new-password" spellcheck="false" placeholder="AIza… (없어도 무료 웹 연동으로 사용 가능)" />
-          <span class="hint">키는 내 컴퓨터 브라우저에만 안전하게 저장되며 외부 서버로 전송되지 않습니다.</span>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <input id="setGeminiKey" name="gemini_api_key" type="password" autocomplete="new-password" spellcheck="false" placeholder="AIza… (없어도 무료 웹 연동으로 사용 가능)" style="flex:1;" />
+            <button id="btnClearGeminiKey" type="button" class="btn btn-ghost btn-sm" title="브라우저에 저장된 Gemini API 키 즉시 삭제">키 삭제</button>
+          </div>
+          <span class="hint">키는 이 브라우저에 저장되며 공용 PC에서는 사용하지 마세요. 외부 서버로 수집되지 않습니다.</span>
         </div>
         <div class="field">
           <label for="setGeminiModel">Gemini AI 모델 선택</label>
@@ -2463,6 +2472,13 @@
               <option value="14000000" selected>선명한 고화질 (릴스·유튜브 추천)</option>
               <option value="20000000">최고 화질 (광고·대화면용)</option>
             </select>
+          </div>
+          <div class="field" style="margin-top:2px;">
+            <label class="checkbox-label" style="font-size:12px;font-weight:700;gap:6px;">
+              <input type="checkbox" id="chkExportAutoLoudness" checked />
+              <span>🔊 음량 자동 맞춤 (약 -14 LUFS · -1 dBTP 리미터)</span>
+            </label>
+            <span class="hint">최종 믹스 음량을 릴스·쇼츠 표준(-14 LUFS)으로 자동 조정하고 피크(-1 dBTP)를 보호합니다.</span>
           </div>
           <div id="exportSummaryBox" class="export-summary-box"></div>
           <span class="hint">💡 영상 저장이 끝날 때까지 이 브라우저 창을 닫지 말고 잠시만 기다려 주세요.</span>
@@ -3085,8 +3101,8 @@
             </label>
             <div class="field" style="flex:0.65;">
               <select id="endcardDurationSelect" aria-label="엔드카드 유지 시간">
-                <option value="1.5">1.5초</option>
-                <option value="2.0" selected>유지 2.0초 (추천)</option>
+                <option value="1.5" selected>유지 1.5초 (추천)</option>
+                <option value="2.0">2.0초</option>
                 <option value="2.5">2.5초</option>
                 <option value="3.0">3.0초</option>
               </select>
@@ -3175,6 +3191,54 @@
         <span class="hint" style="margin:0;margin-right:auto;">💡 겹친 동작이 보이면 뒤 컷 시작을 <code>+0.15s ~ +0.35s</code> 뒤로 밀어 바로 해결하세요.</span>
         <button id="btnCancelSeamModal" type="button" class="btn btn-outline btn-sm">닫기</button>
         <button id="btnApplySeamEdits" type="button" class="btn btn-primary btn-sm">✅ 경계 수정 적용</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Save Project Notice Modal (Warns that original video files are not embedded in .json) -->
+  <div id="saveProjectNoticeModal" class="modal hidden">
+    <div class="modal-backdrop" data-close-modal="saveProjectNoticeModal"></div>
+    <div class="modal-card" style="max-width:460px;">
+      <div class="modal-header">
+        <h2>💾 프로젝트 파일(.json) 저장 안내</h2>
+        <button id="btnCloseSaveNotice" type="button" class="btn btn-ghost btn-sm" data-close-modal="saveProjectNoticeModal">✕</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px;font-size:12.5px;line-height:1.55;">
+        <div class="save-notice-alert">
+          <strong>⚠️ 영상 원본은 포함되지 않습니다</strong>
+          <p style="margin:4px 0 0;">프로젝트 파일(<code>.json</code>)에는 자막·컷 순서·길이·디자인 설정만 저장됩니다. 업로드한 영상 원본은 지금 사용 중인 브라우저 안에만 보관됩니다.</p>
+        </div>
+        <p class="hint" style="margin:0;">다른 컴퓨터나 다른 브라우저에서 이 파일을 열 때는 <strong>원본 영상 파일도 함께 옮긴 뒤</strong> 불러오기 화면에서 다시 연결해 주세요.</p>
+      </div>
+      <div class="modal-footer" style="margin-top:14px;">
+        <button id="btnCancelSaveNotice" type="button" class="btn btn-ghost" data-close-modal="saveProjectNoticeModal">취소</button>
+        <button id="btnConfirmSaveProjectJson" type="button" class="btn btn-primary">💾 이해했습니다 · 파일 저장 (.json)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Missing Media Relink Modal (Shown when loaded .json references missing video/image originals) -->
+  <div id="missingMediaRelinkModal" class="modal hidden">
+    <div class="modal-backdrop" data-close-modal="missingMediaRelinkModal"></div>
+    <div class="modal-card" style="max-width:540px;">
+      <div class="modal-header">
+        <h2>🔗 빠진 원본 파일 다시 연결하기</h2>
+        <button id="btnCloseRelinkModal" type="button" class="btn btn-ghost btn-sm" data-close-modal="missingMediaRelinkModal">✕</button>
+      </div>
+      <p class="hint" style="margin:0 0 10px;">
+        프로젝트에 기록된 아래 원본 파일이 이 브라우저에 없습니다. 원본 영상·사진 파일을 선택하면 <strong>파일명으로 자동 매칭</strong>되어 기존 컷·자막에 그대로 연결됩니다.
+      </p>
+      <div style="display:flex;gap:6px;margin-bottom:10px;">
+        <label class="btn btn-primary btn-sm file-btn" style="flex:1;justify-content:center;">
+          📂 원본 파일 한꺼번에 선택 (파일명 자동 매칭)
+          <input type="file" id="inputRelinkBatchFiles" accept="video/*,image/*,.mp4,.mov,.webm" multiple hidden />
+        </label>
+        <input type="file" id="inputRelinkSingleFile" accept="video/*,image/*,.mp4,.mov,.webm" hidden />
+      </div>
+      <div id="missingMediaRelinkList" class="relink-file-list"></div>
+      <div class="modal-footer" style="margin-top:12px;">
+        <span id="missingRelinkSummary" class="hint" style="margin:0;margin-right:auto;"></span>
+        <button id="btnDoneRelinkModal" type="button" class="btn btn-outline" data-close-modal="missingMediaRelinkModal">닫기</button>
       </div>
     </div>
   </div>

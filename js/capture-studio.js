@@ -570,7 +570,7 @@ export function parseCaptureNoteKeywords(noteText = '', topicId = 'travel-vlog')
     .trim();
 
   const segments = strippedTitle
-    .split(/[,/|·]+/)
+    .split(/(?:(?<!\d),|,(?!\d)|[/|·])+/)
     .map((s) => s.trim())
     .filter(Boolean);
 
@@ -925,10 +925,10 @@ export async function analyzeCaptureWithGeminiVision({
 
   for (const m of candidateModels) {
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(key)}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`;
       const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({
           contents: [
             {
